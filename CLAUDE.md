@@ -1,0 +1,39 @@
+# Video Editor
+
+Adam's personal Descript-style video editor: a native macOS app (Swift, SwiftUI + AppKit,
+macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's direction.
+
+## Docs (read before working on an area)
+- `docs/video-editor-requirements.md`: every feature, with IDs (`TXT-002`, `REC-010`…).
+- `docs/video-editor-design.md`: architecture, data model, operations, build plan (§11).
+- `docs/DESIGN_BRIEF.md`: UI/UX brief. §2 holds Adam's newer decisions, which **override**
+  the requirements and design docs where they disagree.
+- `docs/handoff/HANDOFF.md` + `tokens.json` + `mockups/`: the approved main-window design.
+  For the main window, the handoff wins over the brief.
+- `docs/spike/`: the M0 spike brief, report and notes (measured performance and gotchas).
+  The spike code lives in `~/Documents/personal/video_editor` (reference only).
+
+## Layout
+- `Packages/EditorCore/`: model, operations, `Editor` (undo), resolver, script tokens,
+  persistence. Foundation + Observation only. `cd Packages/EditorCore && swift test`.
+- `VideoEditor/`: the app target (synchronized folder: new files are picked up automatically).
+- `VideoEditor.xcodeproj`: links EditorCore as a local package.
+
+## Rules
+- Every edit goes through `Editor.apply` with an `Operation` (NFR-006). No direct mutation
+  of the project from views.
+- Items anchor to words, not seconds. Positions are normalised (0–1 of the output frame).
+- Keep EditorCore free of UI and AVFoundation so it stays unit-testable; add tests with
+  every new operation.
+- Transcript and timeline are custom AppKit views; everything else SwiftUI.
+- Colours and sizes come from `Theme.swift` (generated from `docs/handoff/tokens.json`).
+- Apple frameworks only unless Adam agrees (whisper.cpp is already agreed for M2).
+- Adam is new to Swift: keep code simple, comment non-obvious Apple-framework choices.
+- Keep `NOTES.md` updated with surprises and decisions made while building.
+
+## Build and run
+```bash
+xcodebuild -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
+  -derivedDataPath build build
+open build/Build/Products/Debug/VideoEditor.app
+```
