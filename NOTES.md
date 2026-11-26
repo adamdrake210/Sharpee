@@ -74,3 +74,27 @@ Running log of surprises and decisions made while building. Newest at the bottom
   one language. Ideas: vocabulary as the initial prompt (TXT-010), and re-recognising short
   Czech-looking stretches with `-l cs`. Needs testing on mostly-Czech videos.
 - Paragraphs: break after a sentence end followed by a pause ≥ 1.2 s, or after ~90 words.
+
+## 2026-11-26: transcription language fix, drag selection
+
+- **whisper translated half of Adam's all-Czech video into English.** Its language detection
+  said "English" for 15 of 23 chunks (p 0.38–0.85), probably because of the accent, and whisper
+  *writes* in whatever language it's set to. Comparing decodes: told "Czech", Czech chunks score
+  far higher than told "English" (avg log-prob −0.15…−0.31 vs −0.45…−0.75), and English speech
+  still comes out in English (whole 5-min studna video checked), with better Czech words inside
+  it ("studnu", "studnami"). So **whisper always runs with `-l cs`**, and each sentence is
+  tagged CS/EN from its text by `NLLanguageRecognizer` (limited to Czech + English; unsure
+  sentences keep the previous one's tag).
+- Result on the 9½-min Czech video: 791 words, all Czech, tagged CS.
+- Not yet tried: an English video by another speaker with `-l cs` (might get translated into
+  Czech). If that happens, decode suspicious chunks both ways and keep the higher-scoring one.
+- **Edit Video ▸ Transcribe Again** re-runs every recording. Items anchored to words move to
+  the new word at the same time, and word corrections carry over when the new transcript heard
+  the same word there (`Project.setTranscript`).
+- **whisper's `-tr` translates to English** locally. Worth a look for translated subtitles
+  (CAP-005), though the requirements plan an LLM (CAP-007), which should translate better.
+- **Drag selection** stored the selection on every mouse event, so preview, inspector and
+  timeline updated dozens of times a second, and the transcript repainted a turn later. Now
+  only real changes are stored and the transcript repaints in the same event.
+- Test script `~/tmp/vea-media.sh` now saves and restores the app's settings (it used to wipe
+  Adam's last-project and pane sizes).

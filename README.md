@@ -55,8 +55,10 @@ directly from a terminal may not open a window):
 - Every edit saves `project.json` and appends to `log/operations.jsonl`.
 - **Transcription** starts by itself for every recording without a transcript, one at a time
   (progress in the transcript and the jobs indicator). The audio is cut into ~25 s chunks at
-  pauses and the language is detected per chunk, so Czech and English stretches both work.
-  A transcript isn't an edit: it isn't undoable and survives undo.
+  pauses; whisper writes what's spoken (Czech or English, never translated) and each
+  sentence is tagged CS or EN. A transcript isn't an edit: it isn't undoable and survives undo.
+- **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
+  corrected words carry over.
 
 ## What works in the shell
 
