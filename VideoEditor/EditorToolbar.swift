@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import EditorCore
 
@@ -78,24 +79,30 @@ struct ProjectSwitcherButton: View {
 }
 
 struct RecordMenu: View {
+    /// Toolbar menus draw label images as one-colour templates. An `NSImage` with
+    /// `isTemplate = false` keeps its own colour, so the dot stays red.
+    private static let redDot: NSImage = {
+        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            Theme.recordRed.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }()
+
     var body: some View {
-        // Menus in toolbars draw their label images as monochrome templates, so the red dot is
-        // drawn by SwiftUI next to the menu instead of inside its label.
         Menu {
             Button("Camera") { }
             Button("Screen & Camera") { }
             Button("Screen only") { }
         } label: {
-            Text("Record").padding(.leading, 16)
+            Label { Text("Record") } icon: { Image(nsImage: Self.redDot) }
+                .labelStyle(.titleAndIcon)
         }
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .fixedSize()
-        .overlay(alignment: .leading) {
-            Circle().fill(Color(Theme.recordRed)).frame(width: 8, height: 8)
-                .padding(.leading, 9)
-                .allowsHitTesting(false)
-        }
         .help("Record (⌘⇧R) — not built yet")
     }
 }

@@ -97,13 +97,17 @@ final class EditorSplitController: NSSplitViewController {
         let key = "EditorDefaultSizesApplied"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
-        let height = splitView.bounds.height
-        splitView.setPosition(height - Theme.Laptop.timeline, ofDividerAt: 0)
+        // Big windows (external displays) get the handoff's larger defaults.
+        let large = splitView.bounds.width >= 2200
+        let library = large ? Theme.External.library : Theme.Laptop.library
+        let preview = large ? Theme.External.previewColumn : Theme.Laptop.previewColumn
+        let inspector = large ? Theme.External.inspector : Theme.Laptop.inspector
+        let timeline = large ? Theme.External.timeline : Theme.Laptop.timeline
+        splitView.setPosition(splitView.bounds.height - timeline, ofDividerAt: 0)
         let s = middle.splitView
-        let lib = Theme.Laptop.library
-        s.setPosition(lib, ofDividerAt: 0)
-        s.setPosition(lib + Theme.Laptop.previewColumn, ofDividerAt: 1)
-        s.setPosition(s.bounds.width - Theme.Laptop.inspector, ofDividerAt: 2)
+        s.setPosition(library, ofDividerAt: 0)
+        s.setPosition(library + preview, ofDividerAt: 1)
+        s.setPosition(s.bounds.width - inspector, ofDividerAt: 2)
     }
 
     func setLibraryCollapsed(_ collapsed: Bool) {

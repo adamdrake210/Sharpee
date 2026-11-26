@@ -19,8 +19,11 @@ struct TimelineMetrics {
     static let external = TimelineMetrics(rowHeaderWidth: 168, rulerHeight: 24, layerRow: 30, sceneRow: 96,
                                           audioRow: 28, waveformHeight: 28, clipLabelHeight: 18, zoomMarkerHeight: 14)
 
-    /// The external sizes kick in when the pane is about as wide as a 2560-px window.
-    static func forWidth(_ width: CGFloat) -> TimelineMetrics { width >= 2000 ? .external : .laptop }
+    /// The external sizes kick in when the pane is about as wide as a 2560-px window *and* tall
+    /// enough to show every row at those sizes; otherwise the compact laptop sizes are used.
+    static func forSize(_ size: CGSize) -> TimelineMetrics {
+        size.width >= 2000 && size.height >= 300 ? .external : .laptop
+    }
 
     func height(of kind: TimelineData.RowKind) -> CGFloat {
         switch kind {
@@ -84,7 +87,7 @@ final class TimelineView: NSView {
 
     // MARK: - Geometry
 
-    var metrics: TimelineMetrics { .forWidth(bounds.width) }
+    var metrics: TimelineMetrics { .forSize(bounds.size) }
     var lanesX: CGFloat { metrics.rowHeaderWidth }
     var lanesWidth: CGFloat { max(1, bounds.width - lanesX) }
     var pixelsPerSecond: CGFloat { lanesWidth / CGFloat(viewport.visibleDuration) }

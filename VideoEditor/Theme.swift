@@ -95,6 +95,14 @@ enum Theme {
         static let timeline: CGFloat = 262
     }
 
+    /// Default pane sizes for a large external display (2560×1440 window).
+    enum External {
+        static let library: CGFloat = 300
+        static let inspector: CGFloat = 340
+        static let previewColumn: CGFloat = 1190
+        static let timeline: CGFloat = 334
+    }
+
     // MARK: Helpers
     static func dynamic(_ light: String, _ dark: String) -> NSColor {
         dynamic(light: NSColor(hex: light), dark: NSColor(hex: dark))
