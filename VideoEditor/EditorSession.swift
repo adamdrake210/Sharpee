@@ -95,13 +95,30 @@ final class EditorSession {
     @ObservationIgnored private var transcriptionRunning = false
     /// Recordings whose transcription failed this session; not retried until the project reopens.
     @ObservationIgnored private var failedTranscriptions: Set<SourceID> = []
+    /// Recordings to transcribe again even though they have a transcript (Transcribe Again).
+    @ObservationIgnored private var transcribeAgainQueue: Set<SourceID> = []
+
+    /// True when there's at least one recording that can be transcribed.
+    var canTranscribeAgain: Bool { packageURL != nil && project.sources.contains { $0.kind != .image } }
+
+    /// Transcribes every recording in the project again, e.g. after the recogniser improved.
+    /// The old transcript stays until the new one is ready; titles anchored to words and word
+    /// corrections carry over (`Project.setTranscript`).
+    func transcribeAgain() {
+        for source in project.sources where source.kind != .image {
+            transcribeAgainQueue.insert(source.id)
+            failedTranscriptions.remove(source.id)
+        }
+        startNextTranscription()
+    }
 
     /// Transcribes the next recording that has no transcript yet. One at a time, because
     /// whisper uses the whole GPU.
     private func startNextTranscription() {
         guard let packageURL, !transcriptionRunning else { return }
         guard let source = project.sources.first(where: {
-            $0.kind != .image && project.transcript(for: $0.id) == nil && !failedTranscriptions.contains($0.id)
+            $0.kind != .image && !failedTranscriptions.contains($0.id)
+                && (project.transcript(for: $0.id) == nil || transcribeAgainQueue.contains($0.id))
                 && MediaFiles.url(for: $0, package: packageURL) != nil
         }), let url = MediaFiles.url(for: source, package: packageURL) else { return }
 
@@ -125,6 +142,7 @@ final class EditorSession {
     private func finishTranscription(_ id: SourceID, words: [Word]) {
         transcribing[id] = nil
         transcriptionRunning = false
+        transcribeAgainQueue.remove(id)
         // Not an edit: not undoable, and kept in every undo snapshot (Editor.addAnalysis).
         // The revision change saves the project and starts the next transcription.
         editor.addAnalysis { $0.setTranscript(Transcript(source: id, words: words)) }
@@ -134,6 +152,7 @@ final class EditorSession {
         transcribing[id] = nil
         transcriptionRunning = false
         failedTranscriptions.insert(id)
+        transcribeAgainQueue.remove(id)
         lastError = "Couldn't transcribe \"\(name)\". \(error.localizedDescription)"
         startNextTranscription()
     }

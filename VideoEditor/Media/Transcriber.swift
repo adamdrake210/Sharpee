@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import NaturalLanguage
 import EditorCore
 
 /// Transcribes a recording with whisper.cpp (design doc §7, TXT-001/005).
@@ -8,9 +9,10 @@ import EditorCore
 /// 1. Read the soundtrack as 16 kHz mono 16-bit audio (what whisper expects) with AVAssetReader.
 /// 2. Measure loudness every 10 ms and cut the audio into ~25 s chunks at pauses
 ///    (`AudioChunker`), skipping silent ones.
-/// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, with
-///    language detection per chunk, so Czech and English stretches are both recognised.
+/// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, set to Czech
+///    (see `runWhisper` for why that also works for English speech).
 /// 4. Read whisper's JSON (one word per entry) and build the transcript (`TranscriptAssembly`).
+/// 5. Tag each sentence Czech or English from its text with Apple's language recogniser.
 ///
 /// whisper.cpp runs as a separate program (Homebrew's `whisper-cli`) with Metal acceleration.
 /// `nonisolated`: all of this runs in the background, off the main thread.
@@ -79,8 +81,22 @@ nonisolated struct Transcriber {
                 recognized.append(chunk)
             }
         }
+        var words = TranscriptAssembly.words(from: recognized)
+        TranscriptAssembly.tagLanguages(&words, detect: Self.sentenceLanguage)
         progress(1)
-        return TranscriptAssembly.words(from: recognized)
+        return words
+    }
+
+    /// Czech or English for one sentence, or nil when the text doesn't say clearly (short
+    /// sentences like "OK." or names). Uses Apple's NaturalLanguage framework, limited to the
+    /// two languages Adam speaks.
+    static func sentenceLanguage(_ text: String) -> Language? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.languageConstraints = [.czech, .english]
+        recognizer.processString(text)
+        let hypotheses = recognizer.languageHypotheses(withMaximum: 2)
+        guard let (best, p) = hypotheses.max(by: { $0.value < $1.value }), p >= 0.7 else { return nil }
+        return best == .czech ? .cs : .en
     }
 
     // MARK: Audio
@@ -161,7 +177,12 @@ nonisolated struct Transcriber {
         process.executableURL = exe
         var args = [
             "-m", modelURL.path,
-            "-l", "auto",          // detect the language for each chunk
+            // Always decode as Czech. whisper's own language detection is unreliable for a
+            // speaker with an accent (on Adam's all-Czech video it said "English" for 15 of 23
+            // chunks), and whatever language it's told, it *writes* in, i.e. it translated those
+            // chunks. Told "Czech", it still writes English speech in English (tested on a
+            // 5-minute English video), and Czech words inside English come out better.
+            "-l", "cs",
             "-oj",                 // write <file>.json next to each input
             "-ml", "1", "-sow",    // one entry per word, split at word boundaries
             "-t", "8",

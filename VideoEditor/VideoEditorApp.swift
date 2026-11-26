@@ -93,6 +93,9 @@ struct EditorCommands: Commands {
                 .disabled(!session.editor.canRedo)
         }
         CommandMenu("Edit Video") {
+            Button("Transcribe Again") { session.transcribeAgain() }
+                .disabled(!session.canTranscribeAgain)
+            Divider()
             Button("Split at Playhead") { session.splitAtPlayhead() }
             Divider()
             Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
