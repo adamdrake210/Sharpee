@@ -25,7 +25,11 @@ public struct RecognizedWord: Sendable, Hashable {
     public var text: String
     public var start: Double
     public var end: Double
-    public init(text: String, start: Double, end: Double) { self.text = text; self.start = start; self.end = end }
+    /// When the word starts according to whisper's DTW timing (more accurate than `start`).
+    public var onset: Double?
+    public init(text: String, start: Double, end: Double, onset: Double? = nil) {
+        self.text = text; self.start = start; self.end = end; self.onset = onset
+    }
 }
 
 public enum TranscriptAssembly {
@@ -35,42 +39,63 @@ public enum TranscriptAssembly {
     public static let maxParagraphWords = 90
 
     /// Builds the words of a transcript from recognised chunks (in source order).
-    public static func words(from chunks: [RecognizedChunk]) -> [Word] {
+    /// With `levels` (the recording's loudness), word edges are matched to the audio
+    /// (`WordTiming.refine`); `levelsStart` is the source time of the first level frame.
+    public static func words(from chunks: [RecognizedChunk], levels: AudioChunker.Levels? = nil,
+                             levelsStart: Double = 0) -> [Word] {
         var words: [Word] = []
-        var wordsInParagraph = 0
         for chunk in chunks.sorted(by: { $0.offset < $1.offset }) {
             let language = Language(code: chunk.languageCode)
+            var chunkWords: [Word] = []
+            var onsets: [Bool] = []
             for raw in chunk.words {
                 let text = raw.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty, !isNonSpeech(text) else { continue }
                 // Punctuation on its own (",", ".") belongs to the previous word.
-                if text.allSatisfy({ $0.isPunctuation }), let last = words.indices.last {
-                    words[last].text += text
-                    words[last].originalText += text
-                    words[last].sentenceEnd = endsSentence(words[last].text)
+                if text.allSatisfy({ $0.isPunctuation }), let last = chunkWords.indices.last {
+                    chunkWords[last].text += text
+                    chunkWords[last].originalText += text
                     continue
                 }
-                var start = chunk.offset + raw.start
-                var end = chunk.offset + max(raw.end, raw.start)
-                // Keep words in order and non-overlapping (recogniser times can wobble).
-                if let previous = words.last {
-                    start = max(start, previous.range.end)
-                    end = max(end, start)
-                }
-                var word = Word(text: text, range: TimeRange(start, end), language: language)
-                word.sentenceEnd = endsSentence(text)
-                if let previous = words.last {
-                    let pause = start - previous.range.end
-                    let longParagraph = wordsInParagraph >= maxParagraphWords
-                    word.paragraphStart = previous.sentenceEnd && (pause >= paragraphPause || longParagraph)
-                } else {
-                    word.paragraphStart = true
-                }
-                wordsInParagraph = word.paragraphStart ? 1 : wordsInParagraph + 1
-                words.append(word)
+                let start = chunk.offset + (raw.onset ?? raw.start)
+                let end = chunk.offset + max(raw.end, raw.start)
+                chunkWords.append(Word(text: text, range: TimeRange(start, max(start, end)), language: language))
+                onsets.append(raw.onset != nil)
             }
+            // With onsets, a word lasts until the next one starts (refinement then finds the
+            // pauses); the last word of the chunk keeps whisper's end.
+            for i in chunkWords.indices where onsets[i] && i + 1 < chunkWords.count {
+                chunkWords[i].range.end = max(chunkWords[i].range.start, chunkWords[i + 1].range.start)
+            }
+            words += chunkWords
         }
+        // Keep words in order and non-overlapping (recogniser times can wobble).
+        for i in words.indices.dropFirst() {
+            let previous = words[i - 1].range
+            if words[i].range.start < previous.start + 0.02 { words[i].range.start = previous.start + 0.02 }
+            if words[i - 1].range.end > words[i].range.start { words[i - 1].range.end = words[i].range.start }
+            if words[i].range.end < words[i].range.start { words[i].range.end = words[i].range.start }
+        }
+        if let levels { WordTiming.refine(&words, levels: levels, start: levelsStart) }
+        markSentencesAndParagraphs(&words)
         return words
+    }
+
+    /// Sentence ends from punctuation; a paragraph starts after a sentence end followed by a
+    /// long pause, or once a paragraph gets long.
+    static func markSentencesAndParagraphs(_ words: inout [Word]) {
+        var wordsInParagraph = 0
+        for i in words.indices {
+            words[i].sentenceEnd = endsSentence(words[i].text)
+            if i == 0 {
+                words[i].paragraphStart = true
+            } else {
+                let pause = words[i].range.start - words[i - 1].range.end
+                let longParagraph = wordsInParagraph >= maxParagraphWords
+                words[i].paragraphStart = words[i - 1].sentenceEnd && (pause >= paragraphPause || longParagraph)
+            }
+            wordsInParagraph = words[i].paragraphStart ? 1 : wordsInParagraph + 1
+        }
     }
 
     /// Sets each sentence's language from its text. `detect` returns the language of a

@@ -327,6 +327,58 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@Suite struct WordTimingTests {
+    /// 10 s of levels at 10 ms: speech (-20 dB) except the given quiet stretches (-60 dB).
+    func levels(quiet: [ClosedRange<Double>]) -> AudioChunker.Levels {
+        var db = [Float](repeating: -20, count: 1000)
+        for q in quiet { for i in Int(q.lowerBound * 100)..<Int(q.upperBound * 100) { db[i] = -60 } }
+        return .init(db: db, frameSeconds: 0.01)
+    }
+
+    @Test func findsPausesButNotShortStops() {
+        let l = levels(quiet: [2.0...3.0, 5.0...5.1, 7.0...7.4])
+        let p = WordTiming.pauses(l)
+        #expect(p.count == 2)                       // the 0.1 s stop isn't a pause
+        #expect(abs(p[0].start - 2.0) < 0.011 && abs(p[0].end - 3.0) < 0.011)
+    }
+
+    @Test func wordEdgesFollowThePauses() {
+        // whisper stretched "A" over the pause, and "B"'s onset is a little late.
+        let chunk = RecognizedChunk(offset: 0, languageCode: "cs", words: [
+            .init(text: "A.", start: 1.0, end: 2.9, onset: 1.0),
+            .init(text: "B", start: 2.9, end: 3.5, onset: 3.15),
+            .init(text: "C", start: 3.5, end: 4.0, onset: 3.6),
+        ])
+        let words = TranscriptAssembly.words(from: [chunk], levels: levels(quiet: [2.0...3.0]))
+        #expect(abs(words[0].range.end - 2.05) < 0.011)       // ends where the quiet starts, + pad
+        #expect(abs(words[1].range.start - 2.95) < 0.011)     // starts where the sound returns, - pad
+        #expect(words[1].range.end == words[2].range.start)   // no pause: words touch
+        #expect(!words[1].paragraphStart)                     // 0.9 s pause < 1.2 s
+    }
+
+    @Test func aWordCantStartInsideAPause() {
+        let chunk = RecognizedChunk(offset: 0, languageCode: "cs", words: [
+            .init(text: "A", start: 1.0, end: 1.5, onset: 1.0),
+            .init(text: "B", start: 2.2, end: 3.5, onset: 2.2),   // onset inside the 2–3 s pause
+        ])
+        let words = TranscriptAssembly.words(from: [chunk], levels: levels(quiet: [2.0...3.0]))
+        #expect(abs(words[1].range.start - 2.95) < 0.011)
+        #expect(abs(words[0].range.end - 2.05) < 0.011)
+    }
+
+    @Test func boundaryInContinuousSpeechGoesToTheQuietestMoment() {
+        var l = levels(quiet: [])
+        l.db[395] = -35                                  // a dip at 3.95 s, near B's onset (4.0)
+        let chunk = RecognizedChunk(offset: 0, languageCode: "cs", words: [
+            .init(text: "A", start: 3.0, end: 4.0, onset: 3.0),
+            .init(text: "B", start: 4.0, end: 5.0, onset: 4.0),
+            .init(text: "C", start: 5.0, end: 6.0, onset: 5.0),
+        ])
+        let words = TranscriptAssembly.words(from: [chunk], levels: l)
+        #expect(abs(words[1].range.start - 3.95) < 0.001 && words[0].range.end == words[1].range.start)
+    }
+}
+
 @Suite struct ChunkerTests {
     @Test func cutsAtPausesAndSkipsSilence() {
         // 70 s at 10 ms frames: speech everywhere except pauses at 22 s and 47 s,
