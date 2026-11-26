@@ -181,6 +181,6 @@ extension Project {
                 }
             }
         }
-        transcripts[i] = Transcript(source: transcript.source, words: new)
+        transcripts[i] = Transcript(source: transcript.source, words: new, pauses: transcript.pauses)
     }
 }

@@ -81,17 +81,18 @@ public enum Script {
                 guard let time = resolved.wordTimes[w.id],
                       seg.range.contains((w.range.start + w.range.end) / 2) else { continue }
 
+                // Pause pill between consecutive kept words (measured on the timeline, so a
+                // shortened pause shows its new length). Before a new paragraph it ends the
+                // previous one, so every pause is visible (EDIT-006).
+                if let prev = previousWord, let prevTime = resolved.wordTimes[prev.word.id] {
+                    let pause = time.start - prevTime.end
+                    if pause >= minimumGap { tokens.append(.gap(afterWord: prev.word.id, duration: pause)) }
+                }
                 if w.paragraphStart || paragraphLanguage == nil {
                     tokens.append(.paragraph(time: time.start, language: w.language))
                     paragraphLanguage = w.language
-                } else {
-                    // Pause pill between consecutive kept words (measured on the timeline, so
-                    // a shortened pause shows its new length).
-                    if let prev = previousWord, let prevTime = resolved.wordTimes[prev.word.id] {
-                        let pause = time.start - prevTime.end
-                        if pause >= minimumGap { tokens.append(.gap(afterWord: prev.word.id, duration: pause)) }
-                    }
-                    if w.language != lastLanguage { tokens.append(.languageSwitch(w.language)) }
+                } else if w.language != lastLanguage {
+                    tokens.append(.languageSwitch(w.language))
                 }
                 tokens.append(.word(id: w.id, text: w.text, time: time))
                 previousWord = (w, index)

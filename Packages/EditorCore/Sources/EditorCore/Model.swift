@@ -98,7 +98,23 @@ public struct Transcript: Codable, Sendable {
     public var source: SourceID
     /// In source order.
     public var words: [Word]
-    public init(source: SourceID, words: [Word]) { self.source = source; self.words = words }
+    /// Stretches where the audio is quiet (source time, in order), found from the loudness
+    /// at transcription time (`WordTiming.pauses`). The pause tools only ever remove time
+    /// inside these, so they can't cut anything audible (EDIT-005).
+    public var pauses: [TimeRange]
+
+    public init(source: SourceID, words: [Word], pauses: [TimeRange] = []) {
+        self.source = source; self.words = words; self.pauses = pauses
+    }
+
+    // Projects saved before pauses existed have no "pauses" key.
+    private enum CodingKeys: String, CodingKey { case source, words, pauses }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        source = try c.decode(SourceID.self, forKey: .source)
+        words = try c.decode([Word].self, forKey: .words)
+        pauses = try c.decodeIfPresent([TimeRange].self, forKey: .pauses) ?? []
+    }
 }
 
 /// One transcribed word. Its ID never changes, which is what lets titles, captions and

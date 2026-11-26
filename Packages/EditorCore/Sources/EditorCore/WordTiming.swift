@@ -94,8 +94,10 @@ public enum WordTiming {
             }
             if let first = between.first, nextStart != nil || first.start < words[i].range.end {
                 words[i].range.end = max(s + 0.05, first.start + pad)
-                if let next = nextStart, let last = between.last, next - last.end < 0.3 {
-                    // The onset lags a little behind the real start of the sound: move it back.
+                if let next = nextStart, let last = between.last {
+                    // The next word starts where the sound comes back after the pause, even if
+                    // its onset says later: sound running straight into a word is part of it
+                    // (DTW onsets can lag), so a cut in the pause never clips its start.
                     words[i + 1].range.start = max(words[i].range.end, min(next, last.end - pad))
                 }
             } else if let next = nextStart {

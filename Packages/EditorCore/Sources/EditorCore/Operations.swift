@@ -15,6 +15,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case deleteWords(VideoID, from: WordID, through: WordID)        // TXT-002: cut by text
     case restore(VideoID, source: SourceID, range: TimeRange)       // click a cut marker
     case split(VideoID, at: Double)                                 // EDIT-001: "S"
+    case shortenPauses(VideoID, longerThan: Double, to: Double)     // EDIT-003/004: the Pauses tool
+    case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
     /// the end of the scene. Undo takes it out of the scene and the project again.
@@ -76,6 +78,20 @@ extension Project {
 
         case .restore(let videoID, let source, let range):
             try editVideo(videoID) { video, _ in Spine.restore(in: &video, source: source, range: range) }
+
+        case .shortenPauses(let videoID, let minimum, let length):
+            try editVideo(videoID) { video, project in
+                let pauses = Pauses.find(project: project, video: video).filter { $0.time.duration > minimum + 0.001 }
+                guard !pauses.isEmpty else { throw EditError.nothingToCut }
+                Pauses.shorten(pauses, to: length, in: &video, project: project)
+            }
+
+        case .shortenPausesAfter(let videoID, let word, let length):
+            try editVideo(videoID) { video, project in
+                let pauses = Pauses.find(project: project, video: video).filter { $0.afterWord == word }
+                guard pauses.contains(where: { $0.time.duration > length + 0.001 }) else { throw EditError.nothingToCut }
+                Pauses.shorten(pauses, to: length, in: &video, project: project)
+            }
 
         case .split(let videoID, let time):
             try editVideo(videoID) { video, project in try Spine.split(in: &video, project: project, at: time) }

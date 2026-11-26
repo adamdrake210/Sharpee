@@ -379,6 +379,62 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@Suite struct PauseTests {
+    /// The simple project, with the audio quiet in every 0.5 s gap between words, except
+    /// between w2 and w3, where only the first 0.2 s is quiet (an untranscribed sound follows).
+    func project() -> (Project, VideoID, [Word]) {
+        var (p, vid, words) = makeSimpleProject()
+        var pauses: [TimeRange] = []
+        for i in 0..<9 {
+            let start = 1.5 * Double(i) + 1
+            pauses.append(i == 2 ? TimeRange(4.0, 4.2) : TimeRange(start, start + 0.5))
+        }
+        p.transcripts[0].pauses = pauses
+        return (p, vid, words)
+    }
+
+    @Test func findsQuietTimeBetweenWordsOnly() {
+        let (p, _, words) = project()
+        let pauses = Pauses.find(project: p, video: p.videos[0])
+        #expect(pauses.count == 9)
+        #expect(abs(pauses[0].time.duration - 0.4) < 1e-9)       // 0.5 s minus 0.05 s pad each side
+        #expect(pauses[0].afterWord == words[0].id)
+        #expect(abs(pauses[2].time.duration - 0.1) < 1e-9)       // only the quiet part
+    }
+
+    @Test func shortenAllRemovesTheMiddleAndNeverTheSound() throws {
+        var (p, vid, words) = project()
+        try p.apply(.shortenPauses(vid, longerThan: 0.3, to: 0.2))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        // 8 pauses lost 0.2 s each; the one with a sound in it (0.1 s of quiet) is untouched.
+        #expect(abs(r.duration - (15 - 8 * 0.2)) < 1e-9)
+        #expect(r.keptWords.count == 10)
+        // Every word keeps its full length.
+        for w in words { #expect(abs(r.wordTimes[w.id]!.duration - 1) < 1e-9) }
+        // The gap after w0 is now 0.05 + 0.2 + 0.05.
+        #expect(abs(r.wordTimes[words[1].id]!.start - r.wordTimes[words[0].id]!.end - 0.3) < 1e-9)
+        // Nothing to shorten any more.
+        #expect(throws: EditError.self) { try p.apply(.shortenPauses(vid, longerThan: 0.3, to: 0.2)) }
+    }
+
+    @Test func shortenOneGap() throws {
+        var (p, vid, words) = project()
+        try p.apply(.shortenPausesAfter(vid, words[0].id, to: 0))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.duration - (15 - 0.4)) < 1e-9)
+        #expect(abs(r.wordTimes[words[1].id]!.start - r.wordTimes[words[0].id]!.end - 0.1) < 1e-9)
+        // Cutting words still works afterwards.
+        try p.apply(.deleteWords(vid, from: words[3].id, through: words[3].id))
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).keptWords.count == 9)
+    }
+
+    @Test func oldTranscriptsWithoutPausesStillLoad() throws {
+        let json = #"{"source":"\#(UUID().uuidString)","words":[]}"#
+        let t = try JSONDecoder().decode(Transcript.self, from: Data(json.utf8))
+        #expect(t.pauses.isEmpty)
+    }
+}
+
 @Suite struct ChunkerTests {
     @Test func cutsAtPausesAndSkipsSilence() {
         // 70 s at 10 ms frames: speech everywhere except pauses at 22 s and 47 s,
