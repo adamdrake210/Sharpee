@@ -1,11 +1,127 @@
 import SwiftUI
+import AppKit
 import EditorCore
 
-/// The transcript pane (handoff §3.3). Placeholder until the custom AppKit view lands.
+/// The transcript pane (handoff §3.3): a 36 pt SwiftUI header over the custom AppKit body.
 struct TranscriptPane: View {
     let session: EditorSession
+
     var body: some View {
-        Text("Transcript").frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(Theme.contentBackground))
+        VStack(spacing: 0) {
+            TranscriptHeader(session: session)
+            TranscriptBody(session: session)
+        }
+        .background(Color(Theme.contentBackground))
     }
+}
+
+/// "Transcript · 2,814 words · EN + CS detected" with Pauses…, Find and Copy script.
+/// Kept as its own view so it only redraws when the project or focus changes, never on
+/// playhead ticks.
+struct TranscriptHeader: View {
+    let session: EditorSession
+    @State private var width: CGFloat = 0
+    /// Double-clicking the header maximises the pane (handoff §7). The window layout owns pane
+    /// sizes, so for now this is only a hook: flip the flag; the split view will observe it later.
+    @State private var isMaximised = false
+
+    private var summary: String {
+        let (words, languages) = Script.summary(project: session.project, video: session.video)
+        let count = words.formatted(.number)
+        let langs = languages.map(\.tag).joined(separator: " + ")
+        return langs.isEmpty ? "\(count) words" : "\(count) words · \(langs) detected"
+    }
+
+    var body: some View {
+        let focused = session.focusedPane == .transcript
+        HStack(spacing: 10) {
+            Text("Transcript")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color(Theme.label))
+            if width > 480 {
+                Text(summary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            HeaderButton(title: "Pauses…", symbol: "pause", compact: width < 400) {
+                // The silence tool comes later (EDIT-006).
+            }
+            HeaderButton(title: "Find", symbol: "magnifyingglass", compact: width < 400) {
+                // Find & replace comes later.
+            }
+            .keyboardShortcut("f", modifiers: [.command, .shift])
+            HeaderButton(title: "Copy script", symbol: "doc.on.doc", compact: width < 400) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(session.scriptPlainText, forType: .string)
+            }
+            .help("Copy the edited script as plain text")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 12)
+        .frame(height: Theme.transcriptHeaderHeight)
+        // Double-click on the empty parts of the header (buttons keep their own clicks).
+        .background(
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture(count: 2) { isMaximised.toggle() }
+        )
+        .overlay(alignment: .bottom) {
+            // The focused pane gets a subtle accent line along its header (handoff §7).
+            Rectangle()
+                .fill(focused ? Color(Theme.accent).opacity(0.55) : Color(Theme.separatorSubtle))
+                .frame(height: focused ? 2 : 1)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// A borderless header button: SF Symbol + label in 12 pt secondary (mockup), icon-only when narrow.
+private struct HeaderButton: View {
+    let title: String
+    let symbol: String
+    var compact = false
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 11.5))
+                if !compact { Text(title).font(.system(size: 12)) }
+            }
+            .foregroundStyle(Color(Theme.secondaryLabel))
+            .padding(.horizontal, 8)
+            .frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? Color(Theme.fieldFill) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(title)
+    }
+}
+
+/// Hosts `TranscriptTextView` in a scroll view. The view follows the session by itself (see
+/// `observeSession`), so SwiftUI never needs to push updates here.
+struct TranscriptBody: NSViewRepresentable {
+    let session: EditorSession
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = true
+        scroll.backgroundColor = Theme.contentBackground
+        scroll.borderType = .noBorder
+
+        let text = TranscriptTextView(session: session)
+        // The clip view stretches the document's width to fit; the view sets its own height.
+        text.autoresizingMask = [.width]
+        text.frame = CGRect(x: 0, y: 0, width: scroll.contentSize.width, height: 100)
+        scroll.documentView = text
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {}
 }
