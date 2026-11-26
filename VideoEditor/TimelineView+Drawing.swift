@@ -1,0 +1,463 @@
+import AppKit
+import EditorCore
+
+/// Drawing for `TimelineView`. Everything is drawn with AppKit (`NSBezierPath`, string
+/// drawing) in the view's flipped coordinates (y = 0 at the top). Theme colours are dynamic
+/// `NSColor`s; `performAsCurrentDrawingAppearance` makes them resolve to the light or dark
+/// value for this view while we draw.
+extension TimelineView {
+    override func draw(_ dirtyRect: NSRect) {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            drawTimeline()
+        }
+    }
+
+    private func drawTimeline() {
+        let m = metrics
+        let rows = rowRects()
+        let lanes = NSRect(x: lanesX, y: m.rulerHeight, width: lanesWidth, height: max(0, bounds.height - m.rulerHeight))
+
+        Theme.contentBackground.setFill()
+        bounds.fill()
+
+        // Lanes: clip so nothing spills into the headers or the ruler.
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: lanes).addClip()
+        drawLanes(rows: rows)
+        NSGraphicsContext.restoreGraphicsState()
+
+        drawRuler()
+        drawRowHeaders(rows: rows)
+    }
+
+    // MARK: - Lanes
+
+    private func drawLanes(rows: [NSRect]) {
+        let selectedID: ItemID? = { if case .item(let id) = session.selection { id } else { nil } }()
+        let selectedGroup = selectedID.flatMap { id in data.rows.lazy.flatMap(\.clips).first { $0.item.id == id }?.item.groupID }
+
+        for (row, rect) in zip(data.rows, rows) where rect.maxY > metrics.rulerHeight && rect.minY < bounds.maxY {
+            if row.kind == .scene {
+                Theme.spineTrack.setFill()
+                rect.fill()
+                drawSpine(in: rect)
+            } else if let kind = row.layerKind {
+                let colors = Theme.layer(kind)
+                for clip in row.clips where isVisible(clip.time) && clip.item.id != selectedID {
+                    let sibling = selectedGroup != nil && clip.item.groupID == selectedGroup
+                    drawClip(clip, in: rect, colors: colors, selected: false, sibling: sibling)
+                }
+                // The selected clip last, so its ring sits above its neighbours.
+                if let clip = row.clips.first(where: { $0.item.id == selectedID }), isVisible(clip.time) {
+                    drawClip(clip, in: rect, colors: colors, selected: true, sibling: false)
+                }
+            }
+            // Row divider.
+            Theme.separatorSubtle.setFill()
+            NSRect(x: lanesX, y: rect.maxY - 1, width: lanesWidth, height: 1).fill()
+        }
+
+        drawAnchorLine(rows: rows, selectedID: selectedID)
+    }
+
+    private func isVisible(_ t: TimeRange) -> Bool {
+        t.end >= viewport.visibleStart - 0.001 && t.start <= viewport.visibleEnd
+    }
+
+    /// A layer clip: radius 4, inset 3 pt top and bottom, 1 pt border, 11 pt label.
+    private func drawClip(_ clip: TimelineData.Clip, in row: NSRect, colors: Theme.LayerColors,
+                          selected: Bool, sibling: Bool) {
+        let x0 = x(for: clip.time.start)
+        let x1 = max(x(for: clip.time.end), x0 + 4)
+        var r = NSRect(x: x0, y: row.minY + 3, width: x1 - x0, height: row.height - 6)
+        if selected { r = r.insetBy(dx: 0, dy: -1) }     // the mockup's selected clip is 1 pt taller
+        let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
+
+        if selected {
+            colors.stroke.setFill()
+            path.fill()
+            // 2 pt selection ring, just outside the clip.
+            let ring = NSBezierPath(roundedRect: r.insetBy(dx: -1, dy: -1), xRadius: 5, yRadius: 5)
+            ring.lineWidth = 2
+            Theme.accentSelectionRing.setStroke()
+            ring.stroke()
+            // 3 pt trim grips on both edges.
+            colors.onSolid.withAlphaComponent(0.6).setFill()
+            if r.width > 14 {
+                NSBezierPath(roundedRect: NSRect(x: r.minX + 1, y: r.minY + 3, width: 3, height: r.height - 6), xRadius: 1.5, yRadius: 1.5).fill()
+                NSBezierPath(roundedRect: NSRect(x: r.maxX - 4, y: r.minY + 3, width: 3, height: r.height - 6), xRadius: 1.5, yRadius: 1.5).fill()
+            }
+        } else {
+            colors.fill.setFill()
+            path.fill()
+            let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
+            border.lineWidth = 1
+            colors.stroke.setStroke()
+            border.stroke()
+        }
+        if sibling {
+            // Combo siblings of the selected item: a 1 pt accent ring.
+            let ring = NSBezierPath(roundedRect: r.insetBy(dx: -0.5, dy: -0.5), xRadius: 4.5, yRadius: 4.5)
+            ring.lineWidth = 1
+            Theme.accentSelectionRing.setStroke()
+            ring.stroke()
+        }
+
+        // Label, kept in view when the clip starts off the left edge.
+        guard r.width > 12 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: r.insetBy(dx: selected ? 4 : 1, dy: 0)).addClip()
+        var tx = max(r.minX, lanesX) + (selected ? 8 : 7)
+        let textColor = selected ? colors.onSolid : Theme.label
+        // Link icon for speech-locked media, and for the selected item when anchored to a word.
+        if clip.speechLocked || (selected && clip.anchoredToWord) {
+            let iconColor = selected ? colors.onSolid : colors.stroke
+            if let icon = Self.linkIcon(color: iconColor) {
+                let s = icon.size
+                icon.draw(in: NSRect(x: tx, y: r.midY - s.height / 2, width: s.width, height: s.height))
+                tx += s.width + 4
+            }
+        }
+        let font = NSFont.systemFont(ofSize: metrics.layerRow > 24 ? 12 : 11, weight: selected ? .semibold : .regular)
+        drawText(clip.label, x: tx, midY: r.midY, font: font, color: textColor)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// SF Symbol "link", tinted.
+    private static func linkIcon(color: NSColor) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 9, weight: .bold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        return NSImage(systemSymbolName: "link", accessibilityDescription: "Anchored")?
+            .withSymbolConfiguration(config)
+    }
+
+    // MARK: - Spine
+
+    private func drawSpine(in row: NSRect) {
+        let m = metrics
+        let top = row.minY + 3, height = row.height - 6
+
+        for run in data.runs where isVisible(run.time) {
+            // 1 pt in from each end, so different recordings meet with a 2 pt gap.
+            let x0 = x(for: run.time.start) + 1
+            let x1 = x(for: run.time.end) - 1
+            guard x1 - x0 > 1 else { continue }
+            let r = NSRect(x: x0, y: top, width: x1 - x0, height: height)
+            let shape = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)
+            Theme.clipBackground.setFill()
+            shape.fill()
+
+            NSGraphicsContext.saveGraphicsState()
+            shape.addClip()
+            let film = NSRect(x: r.minX, y: r.minY + m.clipLabelHeight,
+                              width: r.width, height: r.height - m.clipLabelHeight - m.waveformHeight)
+            drawFilmstrip(in: film, runStart: x0)
+            drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.waveformHeight))
+            // Label strip: file name (semibold) + "Recording N".
+            let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+            // The label stays in view when the run starts off screen, and steps around zoom
+            // markers (which share the top strip) so they never overlap.
+            var labelX = max(r.minX, lanesX) + 7
+            var labelEnd = r.maxX
+            for z in data.zooms where z.time.overlaps(run.time) {
+                let zx0 = x(for: z.time.start), zx1 = x(for: z.time.end)
+                if zx0 - 4 <= labelX && labelX < zx1 { labelX = zx1 + 6 }
+            }
+            for z in data.zooms where z.time.overlaps(run.time) && x(for: z.time.start) > labelX {
+                labelEnd = min(labelEnd, x(for: z.time.start) - 4)
+            }
+            let midY = r.minY + m.clipLabelHeight / 2 + 0.5
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: labelX, y: r.minY, width: max(0, labelEnd - labelX), height: m.clipLabelHeight)).addClip()
+            let w = drawText(run.name, x: labelX, midY: midY, font: font, color: Theme.label)
+            drawText("Recording \(run.recordingNumber)", x: labelX + w + 6, midY: midY,
+                     font: .systemFont(ofSize: 11), color: Theme.secondaryLabel)
+            NSGraphicsContext.restoreGraphicsState()
+            // Split points inside the run (same recording, nothing removed): a faint line.
+            Theme.clipBorder.setFill()
+            for s in data.splits where s > run.time.start && s < run.time.end && isVisible(TimeRange(s, s)) {
+                NSRect(x: x(for: s).rounded() - 0.5, y: film.minY, width: 1, height: film.height + m.waveformHeight).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+
+            let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5)
+            Theme.clipBorder.setStroke()
+            border.lineWidth = 1
+            border.stroke()
+        }
+
+        // Selected words (or a selected gap) from the transcript: highlight that span.
+        if let span = session.selectedWordSpan ?? session.selectedGapSpan, isVisible(span) {
+            Theme.accentFill.setFill()
+            NSRect(x: x(for: span.start), y: row.minY, width: max(2, x(for: span.end) - x(for: span.start)), height: row.height - 1).fill()
+        }
+
+        for gap in data.gaps where isVisible(gap) {
+            drawGap(NSRect(x: x(for: gap.start), y: top, width: x(for: gap.end) - x(for: gap.start), height: height))
+        }
+        for zoom in data.zooms where isVisible(zoom.time) {
+            drawZoomMarker(zoom.amount, x0: x(for: zoom.time.start) + 2, x1: x(for: zoom.time.end) - 2, top: top + 1)
+        }
+        Theme.cutMarker.setFill()
+        for cut in data.cuts where isVisible(TimeRange(cut, cut)) {
+            drawCutMarker(at: x(for: cut).rounded(), row: row)
+        }
+    }
+
+    /// No real thumbnails yet: a quiet row of 16:9 frames with a head-and-shoulders shape.
+    /// Frames are laid out from the start of the recording so they don't crawl when panning.
+    private func drawFilmstrip(in rect: NSRect, runStart: CGFloat) {
+        guard rect.height > 4 else { return }
+        let frameWidth = (rect.height * 16 / 9).rounded()
+        let first = max(0, Int(((max(rect.minX, lanesX) - runStart) / frameWidth).rounded(.down)))
+        let last = Int(((min(rect.maxX, bounds.maxX) - runStart) / frameWidth).rounded(.up))
+        guard last >= first else { return }
+        let tile = Theme.secondaryLabel.withAlphaComponent(0.13)
+        let figure = Theme.secondaryLabel.withAlphaComponent(0.16)
+        let divider = Theme.clipBorder
+        for i in first...last {
+            let f = NSRect(x: runStart + CGFloat(i) * frameWidth, y: rect.minY, width: frameWidth, height: rect.height)
+            tile.setFill()
+            f.fill()
+            // Head and shoulders.
+            figure.setFill()
+            let head = rect.height * 0.36
+            NSBezierPath(ovalIn: NSRect(x: f.midX - head / 2, y: f.minY + rect.height * 0.18, width: head, height: head)).fill()
+            let body = NSRect(x: f.midX - head * 1.1, y: f.minY + rect.height * 0.62, width: head * 2.2, height: rect.height * 0.6)
+            NSBezierPath(roundedRect: body, xRadius: head, yRadius: head).fill()
+            divider.setFill()
+            NSRect(x: f.maxX - 1, y: f.minY, width: 1, height: f.height).fill()
+        }
+    }
+
+    /// A made-up but stable waveform: loud bars where words are spoken, quiet ones in pauses.
+    /// Bars are 1 pt wide every 2 pt; their height comes from a hash of the source time, so
+    /// the same moment always looks the same.
+    private func drawWaveform(_ run: TimelineData.SpineRun, in rect: NSRect) {
+        let step: CGFloat = 2
+        let bars = NSBezierPath()
+        let words = data.speech[run.source]
+        let seed = Self.seed(run.source)
+        let secondsPerBar = Double(step / pixelsPerSecond)
+        let left = max(rect.minX, lanesX), right = min(rect.maxX, bounds.maxX)
+        guard right > left else { return }
+        // Bars sit on a fixed grid in timeline time, so they don't shimmer while panning.
+        var t = (time(for: left) / secondsPerBar).rounded(.down) * secondsPerBar
+        var segIndex = 0
+        while true {
+            let bx = x(for: t)
+            if bx > right { break }
+            defer { t += secondsPerBar }
+            while segIndex < run.segments.count - 1 && run.segments[segIndex].timeline.end <= t { segIndex += 1 }
+            let seg = run.segments[segIndex]
+            guard seg.timeline.contains(t) || (segIndex == run.segments.count - 1 && t < run.time.end) else { continue }
+            let sourceTime = seg.segment.range.start + (t - seg.timeline.start)
+            let level: Double
+            if let words {
+                let loud = Self.speechLevel(at: sourceTime, words: words)
+                level = 0.08 + loud * (0.35 + 0.6 * Self.noise(sourceTime, seed: seed)) + 0.06 * Self.noise(sourceTime * 3.1, seed: seed &+ 7)
+            } else {
+                level = 0.2 + 0.45 * Self.noise(sourceTime, seed: seed)   // not transcribed yet
+            }
+            let h = max(1, (rect.height - 4) * CGFloat(min(level, 1)))
+            bars.append(NSBezierPath(rect: NSRect(x: bx.rounded(), y: rect.midY - h / 2, width: 1, height: h)))
+        }
+        Theme.waveform.setFill()
+        bars.fill()
+    }
+
+    /// 1 inside a word, fading to 0 within 60 ms outside it.
+    private static func speechLevel(at t: Double, words: [TimeRange]) -> Double {
+        // Binary search for the last word starting at or before t.
+        var lo = 0, hi = words.count - 1, found = -1
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if words[mid].start <= t { found = mid; lo = mid + 1 } else { hi = mid - 1 }
+        }
+        var distance = Double.infinity
+        if found >= 0 { distance = words[found].end > t ? 0 : t - words[found].end }
+        if found + 1 < words.count { distance = min(distance, words[found + 1].start - t) }
+        return max(0, 1 - distance / 0.06)
+    }
+
+    /// Smooth pseudo-random value in 0…1 for a time (20 values per second, interpolated).
+    private static func noise(_ t: Double, seed: UInt64) -> Double {
+        let p = t * 20
+        let i = Int64(p.rounded(.down))
+        let f = p - Double(i)
+        func h(_ n: Int64) -> Double {
+            var z = UInt64(bitPattern: n) &+ seed &* 0x9E3779B97F4A7C15
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            z ^= z >> 31
+            return Double(z % 10_000) / 10_000
+        }
+        return h(i) * (1 - f) + h(i + 1) * f
+    }
+
+    /// A per-recording seed from the ID's bytes (stable, unlike `hashValue`).
+    private static func seed(_ source: SourceID) -> UInt64 {
+        withUnsafeBytes(of: source.uuid.uuid) { $0.loadUnaligned(as: UInt64.self) }
+    }
+
+    /// Gap region: 135° hatching (2 pt on, 4 pt off) with 1 pt edges.
+    private func drawGap(_ r: NSRect) {
+        guard r.width > 0.5 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: r).addClip()
+        let stripes = NSBezierPath()
+        stripes.lineWidth = 2
+        let period: CGFloat = 6 * 1.4142   // 6 pt measured across the stripes
+        var sx = r.minX - r.height
+        while sx < r.maxX {
+            stripes.move(to: NSPoint(x: sx, y: r.maxY))
+            stripes.line(to: NSPoint(x: sx + r.height, y: r.minY))
+            sx += period
+        }
+        Theme.gapHatch.setStroke()
+        stripes.stroke()
+        Theme.gapHatch.setFill()
+        NSRect(x: r.minX, y: r.minY, width: 1, height: r.height).fill()
+        NSRect(x: r.maxX - 1, y: r.minY, width: 1, height: r.height).fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// Zoom marker: a 12–14 pt bar at the top of the spine, "Z 111%".
+    private func drawZoomMarker(_ amount: Double, x0: CGFloat, x1: CGFloat, top: CGFloat) {
+        guard x1 - x0 > 2 else { return }
+        let r = NSRect(x: x0, y: top, width: x1 - x0, height: metrics.zoomMarkerHeight)
+        let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+        Theme.zoomMarkerFill.setFill()
+        path.fill()
+        Theme.zoomMarker.setStroke()
+        path.lineWidth = 1
+        path.stroke()
+        let text = "Z \(Int((amount * 100).rounded()))%"
+        let font = NSFont.systemFont(ofSize: 9.5, weight: .semibold)
+        let size = (text as NSString).size(withAttributes: [.font: font])
+        guard size.width + 6 < r.width else { return }
+        let visible = r.intersection(NSRect(x: lanesX, y: r.minY, width: lanesWidth, height: r.height))
+        drawText(text, x: visible.midX - size.width / 2, midY: r.midY, font: font, color: Theme.label)
+    }
+
+    /// Cut marker: a 2 pt line through the spine with an 8×8 tab at the top (rounded at the
+    /// bottom). The fill colour is set by the caller.
+    private func drawCutMarker(at cx: CGFloat, row: NSRect) {
+        NSRect(x: cx - 1, y: row.minY, width: 2, height: row.height - 1).fill()
+        let tab = NSRect(x: cx - 4, y: row.minY, width: 8, height: 8)
+        NSBezierPath(roundedRect: tab, xRadius: 4, yRadius: 4).fill()
+        NSRect(x: tab.minX, y: tab.minY, width: 8, height: 4).fill()
+    }
+
+    // MARK: - Anchor line
+
+    /// When a layer item is selected: a 1.5 pt dashed line in its layer colour from its start
+    /// to the spine, ending in a 7 pt dot.
+    private func drawAnchorLine(rows: [NSRect], selectedID: ItemID?) {
+        guard let selectedID,
+              let rowIndex = data.rows.firstIndex(where: { $0.clips.contains { $0.item.id == selectedID } }),
+              let clip = data.rows[rowIndex].clips.first(where: { $0.item.id == selectedID }),
+              let kind = data.rows[rowIndex].layerKind else { return }
+        let spine = rows[data.sceneRowIndex]
+        let itemRow = rows[rowIndex]
+        let ax = x(for: clip.time.start).rounded() + 0.25
+        let above = itemRow.minY < spine.minY
+        let from = above ? itemRow.maxY - 2 : itemRow.minY + 2
+        let to = above ? spine.minY : spine.maxY - 1
+        let color = Theme.layer(kind).stroke
+
+        let line = NSBezierPath()
+        line.move(to: NSPoint(x: ax, y: from))
+        line.line(to: NSPoint(x: ax, y: to))
+        line.lineWidth = 1.5
+        line.setLineDash([3, 2], count: 2, phase: 0)
+        color.setStroke()
+        line.stroke()
+        color.setFill()
+        NSBezierPath(ovalIn: NSRect(x: ax - 3.5, y: to - 3.5, width: 7, height: 7)).fill()
+    }
+
+    // MARK: - Ruler
+
+    /// Mono 10 pt labels; the tick spacing adapts so labels are at least ~120 pt apart
+    /// (the mockup: every 5 s at 40 s across).
+    private func drawRuler() {
+        let m = metrics
+        let ruler = NSRect(x: lanesX, y: 0, width: lanesWidth, height: m.rulerHeight)
+        Theme.contentBackground.setFill()
+        ruler.fill()
+        Theme.separatorSubtle.setFill()
+        NSRect(x: lanesX, y: ruler.maxY - 1, width: lanesWidth, height: 1).fill()
+
+        let steps: [Double] = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
+        let step = steps.first { CGFloat($0) * pixelsPerSecond >= 120 } ?? 3600
+        let minor = step / 5
+        let font = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: ruler).addClip()
+        // Minor ticks: short marks at the bottom.
+        Theme.separator.setFill()
+        var t = (viewport.visibleStart / minor).rounded(.down) * minor
+        while t <= viewport.visibleEnd {
+            NSRect(x: x(for: t).rounded(), y: ruler.maxY - 5, width: 1, height: 4).fill()
+            t += minor
+        }
+        // Major ticks: full-height line and a label.
+        t = (viewport.visibleStart / step).rounded(.down) * step
+        while t <= viewport.visibleEnd {
+            let tx = x(for: t).rounded()
+            Theme.separator.setFill()
+            NSRect(x: tx, y: 0, width: 1, height: ruler.height - 1).fill()
+            drawText(Timecode.string(t, decimals: step < 1 ? 1 : 0), x: tx + 5, midY: ruler.midY,
+                     font: font, color: Theme.secondaryLabel)
+            t += step
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    // MARK: - Row headers
+
+    private func drawRowHeaders(rows: [NSRect]) {
+        let m = metrics
+        let column = NSRect(x: 0, y: 0, width: lanesX, height: bounds.height)
+        Theme.sidebarBackground.setFill()
+        column.fill()
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: NSRect(x: 0, y: m.rulerHeight, width: lanesX, height: bounds.height)).addClip()
+        let nameFont = NSFont.systemFont(ofSize: m.layerRow > 24 ? 12.5 : 11.5)
+        let numberFont = NSFont.systemFont(ofSize: m.layerRow > 24 ? 11.5 : 10.5)
+        for (row, rect) in zip(data.rows, rows) where rect.maxY > m.rulerHeight && rect.minY < bounds.maxY {
+            let square = row.layerKind.map { Theme.layer($0).stroke } ?? Theme.secondaryLabel
+            square.setFill()
+            NSBezierPath(roundedRect: NSRect(x: 14, y: (rect.midY - 4).rounded(), width: 8, height: 8), xRadius: 2, yRadius: 2).fill()
+            let numberWidth = (row.number as NSString).size(withAttributes: [.font: numberFont]).width
+            let numberX = lanesX - 10 - numberWidth
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: 29, y: rect.minY, width: numberX - 33, height: rect.height)).addClip()
+            drawText(row.name, x: 29, midY: rect.midY, font: nameFont, color: Theme.label)
+            NSGraphicsContext.restoreGraphicsState()
+            drawText(row.number, x: numberX, midY: rect.midY, font: numberFont, color: Theme.secondaryLabel)
+            Theme.separatorSubtle.setFill()
+            NSRect(x: 0, y: rect.maxY - 1, width: lanesX, height: 1).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        // Bottom of the ruler corner, and the column's right edge.
+        Theme.separatorSubtle.setFill()
+        NSRect(x: 0, y: m.rulerHeight - 1, width: lanesX, height: 1).fill()
+        NSRect(x: lanesX - 1, y: 0, width: 1, height: bounds.height).fill()
+    }
+
+    // MARK: - Text
+
+    /// Draws one line of text vertically centred on `midY`; returns its width.
+    @discardableResult
+    private func drawText(_ s: String, x: CGFloat, midY: CGFloat, font: NSFont, color: NSColor) -> CGFloat {
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        let size = (s as NSString).size(withAttributes: attrs)
+        (s as NSString).draw(at: NSPoint(x: x, y: (midY - size.height / 2).rounded()), withAttributes: attrs)
+        return size.width
+    }
+}

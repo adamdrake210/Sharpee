@@ -1,0 +1,170 @@
+import Foundation
+import EditorCore
+
+/// Everything the timeline draws, worked out once per project revision from the session's
+/// resolved video and script tokens. Keeping this separate from the view means the drawing
+/// code only loops over ready-made arrays, and nothing here is recomputed while the playhead
+/// moves or the view pans.
+struct TimelineData {
+    /// A title, caption, image, sound… placed on the timeline.
+    struct Clip {
+        let item: Item
+        let time: TimeRange
+        let label: String
+        /// Draw the link icon (speech-locked media, or an anchored item when selected).
+        let speechLocked: Bool
+        let anchoredToWord: Bool
+    }
+
+    enum RowKind: Equatable {
+        case layer(LayerKind)
+        case scene
+        case audio(LayerKind)
+    }
+
+    /// One row of the timeline, top to bottom.
+    struct Row {
+        let layerID: LayerID?
+        let name: String
+        /// "5", "1" (Scene), "A1"…
+        let number: String
+        let kind: RowKind
+        let clips: [Clip]
+
+        var layerKind: LayerKind? {
+            switch kind {
+            case .layer(let k), .audio(let k): k
+            case .scene: nil
+            }
+        }
+    }
+
+    /// Consecutive spine segments from the same recording, drawn as one continuous clip.
+    struct SpineRun {
+        let source: SourceID
+        let name: String
+        let recordingNumber: Int
+        let time: TimeRange
+        let segments: [ResolvedVideo.PlacedSegment]
+    }
+
+    var rows: [Row] = []
+    var runs: [SpineRun] = []
+    /// Timeline times of cut markers (words removed between two pieces of one recording).
+    var cuts: [Double] = []
+    /// Pauses shown as gap pills in the transcript; hatched on the spine.
+    var gaps: [TimeRange] = []
+    /// Spine stretches with a zoom.
+    var zooms: [(time: TimeRange, amount: Double)] = []
+    /// Split points inside a run (same recording, nothing removed): a faint line.
+    var splits: [Double] = []
+    /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
+    var speech: [SourceID: [TimeRange]] = [:]
+    var duration: Double = 0
+
+    init() {}
+
+    init(session: EditorSession) {
+        let resolved = session.resolved
+        let tokens = session.scriptTokens
+        let project = session.project
+        let video = session.video
+        duration = resolved.duration
+
+        // MARK: Rows. Visual layers front→back, then the scene, then audio.
+        let visual = video.layers.filter { !$0.kind.isAudio }
+        let audio = video.layers.filter { $0.kind.isAudio }
+        func clips(_ layer: Layer) -> [Clip] {
+            layer.items.compactMap { item in
+                guard let t = resolved.itemTimes[item.id] else { return nil }
+                return Clip(item: item, time: t, label: Self.label(for: item, project: project),
+                            speechLocked: Self.isSpeechLocked(item),
+                            anchoredToWord: { if case .word = item.start { true } else { false } }())
+            }
+            .sorted { $0.time.start < $1.time.start }
+        }
+        // Layer numbers: 1 = Scene, then 2, 3… from back to front (as in the mockup).
+        for (i, layer) in visual.enumerated().reversed() {
+            rows.append(Row(layerID: layer.id, name: layer.name, number: "\(i + 2)",
+                            kind: .layer(layer.kind), clips: clips(layer)))
+        }
+        rows.append(Row(layerID: nil, name: "Scene", number: "1", kind: .scene, clips: []))
+        for (i, layer) in audio.enumerated() {
+            rows.append(Row(layerID: layer.id, name: layer.name, number: "A\(i + 1)",
+                            kind: .audio(layer.kind), clips: clips(layer)))
+        }
+
+        // MARK: Spine runs, splits and zooms.
+        var numbers: [SourceID: Int] = [:]
+        var current: [ResolvedVideo.PlacedSegment] = []
+        func closeRun() {
+            guard let first = current.first, let last = current.last else { return }
+            let source = first.segment.source
+            if numbers[source] == nil { numbers[source] = numbers.count + 1 }
+            runs.append(SpineRun(source: source, name: project.source(source)?.name ?? "Recording",
+                                 recordingNumber: numbers[source]!,
+                                 time: TimeRange(first.timeline.start, last.timeline.end), segments: current))
+            current = []
+        }
+        for placed in resolved.segments {
+            if let prev = current.last, prev.segment.source != placed.segment.source { closeRun() }
+            if let prev = current.last, abs(placed.segment.range.start - prev.segment.range.end) < 0.001 {
+                splits.append(placed.timeline.start)
+            }
+            current.append(placed)
+            if let z = placed.segment.zoom { zooms.append((placed.timeline, z.amount)) }
+        }
+        closeRun()
+
+        // MARK: Cuts and gaps, from the same script tokens the transcript uses, so the
+        // counts always agree with the transcript's cut markers and gap pills.
+        (cuts, gaps) = Self.cutsAndGaps(resolved: resolved, tokens: tokens)
+
+        // MARK: Speech ranges for the waveform.
+        for t in project.transcripts {
+            speech[t.source] = t.words.map(\.range).sorted { $0.start < $1.start }
+        }
+    }
+
+    /// Cut-marker positions and gap ranges on the timeline.
+    static func cutsAndGaps(resolved: ResolvedVideo, tokens: [ScriptToken]) -> (cuts: [Double], gaps: [TimeRange]) {
+        var cuts: [Double] = [], gaps: [TimeRange] = []
+        for token in tokens {
+            switch token {
+            case .cut(let marker):
+                // The marker sits where the piece after the removed words begins.
+                if let next = resolved.segments.first(where: {
+                    $0.segment.source == marker.source && abs($0.segment.range.start - marker.range.end) < 0.001
+                }) {
+                    cuts.append(next.timeline.start)
+                }
+            case .gap(let afterWord, let duration):
+                if let w = resolved.wordTimes[afterWord] { gaps.append(TimeRange(w.end, w.end + duration)) }
+            default:
+                break
+            }
+        }
+        return (cuts, gaps)
+    }
+
+    /// The clip label as in the mockup: captions show their style, screen recordings their
+    /// file name.
+    static func label(for item: Item, project: Project) -> String {
+        switch item.content {
+        case .caption(let text, let style):
+            return "\(style) · “\(text)”"
+        case .media(let source, let locked):
+            let name = project.source(source)?.name ?? "Media"
+            return locked ? "\(name) · speech-locked" : name
+        default:
+            return item.label
+        }
+    }
+
+    static func isSpeechLocked(_ item: Item) -> Bool {
+        if case .media(_, let locked) = item.content { return locked }
+        return false
+    }
+
+    var sceneRowIndex: Int { rows.firstIndex { $0.kind == .scene } ?? 0 }
+}
