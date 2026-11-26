@@ -134,17 +134,17 @@ public enum SampleProject {
         let takeIndex = r1w.firstIndex { $0.text == "Take" }!
         let image = Item(start: .word(word("hard", in: r1w).id, edge: .start, offset: 0),
                          end: .word(r1w[takeIndex].id, edge: .start, offset: 0),
-                         content: .image(name: "ř-diagram.png"), transform: Transform(x: 0.5, y: 0.5, scale: 0.4))
+                         content: .image(name: "ř-diagram.png"), transform: Transform(x: 0.55, y: 0.1, scale: 0.4))
         let soIndex = r2w.firstIndex { $0.text == "So" }!
         let screenShare = Item(start: .word(r2w[soIndex].id, edge: .start, offset: 0),
                                end: .word(word("once.", in: r2w).id, edge: .end, offset: 0),
-                               content: .media(screen.id, speechLocked: true))
+                               content: .media(screen.id, speechLocked: true), transform: Transform(x: 0, y: 0, scale: 1))
         let capA = Item(start: .word(word("So", in: r1w).id, edge: .start, offset: 0),
                         end: .word(word("speakers.", in: r1w).id, edge: .end, offset: 0),
-                        content: .caption(text: "So today we're going to talk about…", style: "Clean white"))
+                        content: .caption(text: "So today we're going to talk about…", style: "Clean white"), transform: Transform(x: 0.135, y: 0.84))
         let capB = Item(start: .word(r2w[0].id, edge: .start, offset: 0),
                         end: .word(word("stříkaček.“", in: r2w).id, edge: .end, offset: 0),
-                        content: .caption(text: "Tak jsem se ptal lidí na ulici…", style: "Clean white"))
+                        content: .caption(text: "Tak jsem se ptal lidí na ulici…", style: "Clean white"), transform: Transform(x: 0.135, y: 0.84))
         let music = Item(start: .absolute(0), end: .absolute(7), content: .sound(name: "rock intro"))
 
         project.videos[0].layers = [

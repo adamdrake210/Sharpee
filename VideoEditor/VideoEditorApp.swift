@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import EditorCore
 
 @main
@@ -13,6 +14,7 @@ struct VideoEditorApp: App {
                 .frame(minWidth: 1200, minHeight: 760)
         }
         .defaultSize(width: 1512, height: 982)
+        .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands { EditorCommands(session: session) }
     }
@@ -26,6 +28,12 @@ struct EditorRootView: View {
         EditorSplitView(session: session)
             .ignoresSafeArea(.container, edges: .bottom)
             .toolbar { EditorToolbar(session: session) }
+            .onAppear {
+                // Wait a moment so this runs after macOS restores the saved window frame.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    LaunchOptions.apply(to: NSApp.windows.first { $0.isVisible })
+                }
+            }
             .alert("Can't do that", isPresented: Binding(get: { session.lastError != nil },
                                                          set: { if !$0 { session.lastError = nil } })) {
                 Button("OK") { session.lastError = nil }
@@ -70,6 +78,26 @@ struct EditorCommands: Commands {
                 session.focusedPane = session.focusedPane == .transcript ? .timeline : .transcript
             }
             .keyboardShortcut("`", modifiers: .control)
+        }
+    }
+}
+
+/// Launch options for testing and screenshots, e.g.
+/// `VideoEditor -windowSize 1512x982 -appearance light`.
+/// (A tiling window manager such as Amethyst will override the window size.)
+enum LaunchOptions {
+    static func apply(to window: NSWindow?) {
+        let defaults = UserDefaults.standard
+        if let size = defaults.string(forKey: "windowSize")?.split(separator: "x").compactMap({ Double($0) }),
+           size.count == 2, let window {
+            window.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true)
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+        }
+        switch defaults.string(forKey: "appearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: break
         }
     }
 }

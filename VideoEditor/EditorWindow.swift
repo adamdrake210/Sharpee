@@ -19,6 +19,12 @@ struct EditorSplitView: NSViewControllerRepresentable {
         EditorSplitController(session: session)
     }
 
+    /// Take whatever size the window offers. Without this, SwiftUI asks the split view for its
+    /// "fitting" size, which can be huge, and the window grows to fill the screen.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsViewController: EditorSplitController, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 1512, height: 982))
+    }
+
     func updateNSViewController(_ controller: EditorSplitController, context: Context) {
         // Reading these here makes SwiftUI call update again when they change.
         controller.setLibraryCollapsed(!session.libraryVisible)
@@ -52,7 +58,6 @@ final class EditorSplitController: NSSplitViewController {
         libraryItem = NSSplitViewItem(sidebarWithViewController: host(LibrarySidebar(session: session)))
         libraryItem.minimumThickness = 200
         libraryItem.maximumThickness = 360
-        libraryItem.preferredThicknessFraction = Theme.Laptop.library / 1512
         libraryItem.canCollapse = true
 
         let preview = NSSplitViewItem(viewController: host(PreviewColumn(session: session)))

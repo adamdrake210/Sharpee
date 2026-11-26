@@ -1,7 +1,329 @@
 import SwiftUI
 import EditorCore
 
+/// The preview column (handoff §3.2): the 16:9 output frame, centred, with the transport
+/// directly below it.
+///
+/// There's no media playback yet (that arrives with import, reusing the spike's compositor),
+/// so the frame shows a placeholder picture. The overlays on top are real: they come from the
+/// project's layers, appear when the playhead is inside their time range, and can be selected
+/// and dragged.
 struct PreviewColumn: View {
     let session: EditorSession
-    var body: some View { Text("Preview").frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(Theme.viewerBackground)) }
+
+    var body: some View {
+        GeometryReader { geo in
+            let frame = frameSize(in: geo.size)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                PreviewCanvas(session: session)
+                    .frame(width: frame.width, height: frame.height)
+                TransportBar(session: session)
+                    .frame(width: frame.width, height: Theme.transportHeight)
+                Spacer(minLength: 0)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .background(Color(Theme.viewerBackground))
+    }
+
+    /// The largest 16:9 frame that fits, leaving room for the transport and a margin.
+    private func frameSize(in size: CGSize) -> CGSize {
+        let maxW = max(160, size.width - 28)
+        let maxH = max(90, size.height - Theme.transportHeight - 28)
+        let w = min(maxW, maxH * 16 / 9)
+        return CGSize(width: w.rounded(), height: (w * 9 / 16).rounded())
+    }
+}
+
+/// The output frame plus editable overlays.
+struct PreviewCanvas: View {
+    let session: EditorSession
+    /// While dragging the selected overlay: the new top-left, in normalised coordinates.
+    @State private var dragPosition: CGPoint?
+    @State private var snappedToGuide = false
+
+    /// Title-safe margin: 5% in from each edge.
+    private let titleSafe = 0.05
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack(alignment: .topLeading) {
+                PlaceholderPicture()
+                    .contentShape(Rectangle())
+                    .onTapGesture { session.selection = .none }
+
+                ForEach(visibleItems(), id: \.item.id) { entry in
+                    overlay(entry.item, kind: entry.kind, canvas: size)
+                }
+
+                if snappedToGuide || isSelectedOnGuide {
+                    SnapGuide(label: "Title-safe")
+                        .frame(height: size.height)
+                        .offset(x: size.width * titleSafe)
+                }
+
+                if session.video.spine.contains(where: { $0.blur != nil }) {
+                    DraftBlurChip()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(10)
+                }
+            }
+            .clipped()
+        }
+    }
+
+    // MARK: Overlays
+
+    private struct Entry { let item: Item; let kind: LayerKind }
+
+    /// Visual items whose time range contains the playhead, back to front. The selected item is
+    /// always shown, so it can be adjusted even when the playhead has moved off it.
+    private func visibleItems() -> [Entry] {
+        let t = session.playhead
+        var entries: [Entry] = []
+        for layer in session.video.layers where !layer.kind.isAudio {
+            for item in layer.items {
+                let isSelected = session.selection == .item(item.id)
+                if let r = session.resolved.itemTimes[item.id], r.contains(t) || isSelected {
+                    entries.append(Entry(item: item, kind: layer.kind))
+                }
+            }
+        }
+        return entries
+    }
+
+    @ViewBuilder
+    private func overlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
+        let selected = session.selection == .item(item.id)
+        let origin = selected ? (dragPosition ?? CGPoint(x: item.transform.x, y: item.transform.y))
+                              : CGPoint(x: item.transform.x, y: item.transform.y)
+        OverlayContent(item: item, kind: kind, canvasHeight: canvas.height)
+            .overlay {
+                if selected { OverlaySelectionBox() }
+            }
+            .overlay(alignment: .topLeading) {
+                if selected, let tag = anchorText(item) {
+                    AnchorTag(text: tag, color: Color(Theme.layer(kind).stroke))
+                        .fixedSize()
+                        .offset(x: -5, y: -30)
+                }
+            }
+            .fixedSize()
+            .offset(x: origin.x * canvas.width, y: origin.y * canvas.height)
+            .onTapGesture { session.selection = .item(item.id) }
+            .gesture(dragGesture(item, canvas: canvas))
+    }
+
+    /// Drag the selected overlay. It snaps to the title-safe line, and the new position is
+    /// saved as one undoable edit when the drag ends.
+    private func dragGesture(_ item: Item, canvas: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                session.selection = .item(item.id)
+                var x = item.transform.x + value.translation.width / canvas.width
+                let y = item.transform.y + value.translation.height / canvas.height
+                snappedToGuide = abs(x - titleSafe) < 0.012
+                if snappedToGuide { x = titleSafe }
+                dragPosition = CGPoint(x: min(max(x, -0.5), 1), y: min(max(y, -0.5), 1))
+            }
+            .onEnded { _ in
+                if let p = dragPosition {
+                    var moved = item
+                    moved.transform.x = p.x
+                    moved.transform.y = p.y
+                    session.updateItem(moved, label: "Move \(item.label)")
+                }
+                dragPosition = nil
+                snappedToGuide = false
+            }
+    }
+
+    private var isSelectedOnGuide: Bool {
+        guard let item = session.selectedItem?.item else { return false }
+        return abs(item.transform.x - titleSafe) < 0.001
+    }
+
+    /// `on "ř." · 02:13.4` — which word the item is attached to.
+    private func anchorText(_ item: Item) -> String? {
+        guard case .word(let id, _, _) = item.start, let word = session.project.word(id)?.word else { return nil }
+        let t = session.resolved.resolve(item.start)
+        return "on “\(word.text)” · \(Timecode.string(t, decimals: 1))"
+    }
+}
+
+/// Draws one overlay item at its natural size for the given canvas height.
+struct OverlayContent: View {
+    let item: Item
+    let kind: LayerKind
+    let canvasHeight: CGFloat
+
+    var body: some View {
+        let unit = canvasHeight / 1080          // 1 output pixel, in points
+        switch item.content {
+        case .title(let text, _):
+            // "Bold lower · yellow": first letter in a yellow tile, the rest on a dark bar.
+            let first = String(text.prefix(1)), rest = String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
+            HStack(spacing: 0) {
+                Text(first)
+                    .font(.system(size: 92 * unit, weight: .heavy))
+                    .foregroundStyle(.black)
+                    .frame(width: 118 * unit, height: 128 * unit)
+                    .background(Color(nsColor: NSColor(hex: "#FFD60A")))
+                Text(rest.hasPrefix("—") ? String(rest.dropFirst()).trimmingCharacters(in: .whitespaces) : rest)
+                    .font(.system(size: 46 * unit, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 30 * unit)
+                    .frame(height: 128 * unit)
+                    .background(Color.black.opacity(0.82))
+            }
+            .scaleEffect(item.transform.scale, anchor: .topLeading)
+        case .caption(let text, _):
+            Text(text)
+                .font(.system(size: 44 * unit, weight: .semibold))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.6), radius: 4 * unit)
+                .frame(width: 1400 * unit)
+        case .image(let name):
+            RoundedRectangle(cornerRadius: 8 * unit)
+                .fill(Color.white.opacity(0.9))
+                .overlay(Label(name, systemImage: "photo").font(.system(size: 30 * unit)).foregroundStyle(.secondary))
+                .frame(width: 1920 * unit * item.transform.scale, height: 1080 * unit * item.transform.scale)
+        case .media:
+            Rectangle()
+                .fill(Color(Theme.layer(.screen).fill))
+                .overlay(Label("Screen recording", systemImage: "rectangle.on.rectangle")
+                    .font(.system(size: 36 * unit)).foregroundStyle(Color(Theme.layer(.screen).stroke)))
+                .frame(width: 1920 * unit * item.transform.scale, height: 1080 * unit * item.transform.scale)
+        case .sound:
+            EmptyView()
+        }
+    }
+}
+
+/// 1.5 pt accent outline offset 5 pt, with eight 7×7 white handles (resizing comes later).
+struct OverlaySelectionBox: View {
+    var body: some View {
+        GeometryReader { geo in
+            let r = CGRect(origin: .zero, size: geo.size).insetBy(dx: -5, dy: -5)
+            ZStack(alignment: .topLeading) {
+                Rectangle().stroke(Color(Theme.accent), lineWidth: 1.5)
+                    .frame(width: r.width, height: r.height)
+                    .offset(x: r.minX, y: r.minY)
+                ForEach(0..<8, id: \.self) { i in
+                    let p = handlePoint(i, in: r)
+                    Rectangle().fill(.white)
+                        .overlay(Rectangle().stroke(Color(Theme.accent), lineWidth: 1))
+                        .frame(width: 7, height: 7)
+                        .offset(x: p.x - 3.5, y: p.y - 3.5)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func handlePoint(_ i: Int, in r: CGRect) -> CGPoint {
+        let xs = [r.minX, r.midX, r.maxX], ys = [r.minY, r.midY, r.maxY]
+        let positions = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)]
+        return CGPoint(x: xs[positions[i].0], y: ys[positions[i].1])
+    }
+}
+
+/// Small tag above the selected overlay: link icon plus the word it's attached to.
+struct AnchorTag: View {
+    let text: String
+    let color: Color
+    var body: some View {
+        Label(text, systemImage: "link")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4).fill(color))
+    }
+}
+
+/// 1 pt dashed vertical line with a small filled label at its top.
+struct SnapGuide: View {
+    let label: String
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Path { p in p.move(to: .zero); p.addLine(to: CGPoint(x: 0, y: 4000)) }
+                .stroke(Color(Theme.snapGuide), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .frame(width: 1)
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 3).fill(Color(Theme.snapGuide)))
+                .fixedSize()
+                .offset(y: 8)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// "Blur · draft quality": shown while blur preparation hasn't finished (spike finding).
+struct DraftBlurChip: View {
+    var body: some View {
+        Label("Blur · draft quality", systemImage: "circle.lefthalf.filled")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.58)))
+            .help("The final blur is still being prepared. The preview uses a quicker, rougher version until then.")
+    }
+}
+
+/// Stand-in for the video frame until media playback is wired up.
+struct PlaceholderPicture: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(white: 0.32), Color(white: 0.18)], startPoint: .top, endPoint: .bottom)
+            Image(systemName: "person.fill")
+                .resizable().scaledToFit()
+                .foregroundStyle(Color(white: 0.45))
+                .padding(.top, 40)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+}
+
+/// Timecode on the left, J / play / L in the middle, format and zoom menu on the right.
+struct TransportBar: View {
+    let session: EditorSession
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 4) {
+                Text(Timecode.string(session.playhead))
+                    .foregroundStyle(Color(Theme.label))
+                Text("/ \(Timecode.string(session.duration))")
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+                Spacer()
+                Text("1080p · 30 fps").foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 12))
+                Menu("Fit") {
+                    Button("Fit") { }
+                    Button("50%") { }
+                    Button("100%") { }
+                }
+                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+                .font(.system(size: 12))
+            }
+            .font(.system(size: 12, design: .monospaced))
+            HStack(spacing: 18) {
+                Button { session.skip(-5) } label: { Image(systemName: "backward.fill") }
+                    .help("Back 5 s (J)").accessibilityLabel("Back")
+                Button { session.togglePlay() } label: {
+                    Image(systemName: session.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 15))
+                }
+                .help("Play or pause (Space)").accessibilityLabel(session.isPlaying ? "Pause" : "Play")
+                Button { session.skip(5) } label: { Image(systemName: "forward.fill") }
+                    .help("Forward 5 s (L)").accessibilityLabel("Forward")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(Theme.label))
+        }
+        .padding(.horizontal, 2)
+    }
 }

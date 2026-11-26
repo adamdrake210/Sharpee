@@ -254,8 +254,10 @@ public enum ItemContent: Codable, Sendable, Hashable {
 }
 
 /// Normalised: (0,0) is the top-left of the output frame, (1,1) the bottom-right.
+/// `x`, `y` are the item's top-left corner, matching the inspector's X / Y fields
+/// (e.g. a lower-third title at X 7%, Y 85%). `scale` 1 = the item's natural size.
 public struct Transform: Codable, Sendable, Hashable {
-    public var x: Double = 0.5               // centre of the item
+    public var x: Double = 0.5
     public var y: Double = 0.5
     public var scale: Double = 1
     public init(x: Double = 0.5, y: Double = 0.5, scale: Double = 1) {

@@ -1,11 +1,313 @@
 import SwiftUI
 import EditorCore
 
+/// The unified title-bar toolbar (handoff §2), left to right:
+/// library toggle · project/video switcher · Record ▾ · command field · jobs · agent ·
+/// history · HQ · loudness · Export · inspector toggle.
+///
+/// Most items are visual placeholders until their features exist (recording, the command bar,
+/// background jobs, agents, export). History is live: it lists real transactions.
 struct EditorToolbar: ToolbarContent {
     @Bindable var session: EditorSession
+
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
             Button { session.libraryVisible.toggle() } label: { Image(systemName: "sidebar.left") }
+                .help("Show or hide the library (⌃⌘S)")
+                .accessibilityLabel("Toggle library")
         }
+        ToolbarItem(placement: .navigation) {
+            ProjectSwitcherButton(session: session)
+        }
+
+        // One principal item holding both views, so the toolbar keeps them together and centred.
+        ToolbarItem(placement: .principal) {
+            HStack(spacing: 10) {
+                RecordMenu()
+                CommandField()
+            }
+        }
+        .sharedBackgroundVisibility(.hidden)   // macOS 26: no glass capsule behind custom views
+
+        ToolbarItem(placement: .primaryAction) {
+            HStack(spacing: 16) {
+                JobsIndicator(session: session)
+                AgentIndicator(name: "Claude Code", isEditing: false)
+            }
+            .padding(.horizontal, 6)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .primaryAction) { HistoryButton(session: session) }
+        ToolbarItem(placement: .primaryAction) { HQToggle() }
+        ToolbarItem(placement: .primaryAction) {
+            HStack(spacing: 14) {
+                LoudnessMeter(lufs: -15.1, target: -14)
+                ExportButton()
+            }
+            .padding(.leading, 6)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        ToolbarItem(placement: .primaryAction) {
+            Button { session.inspectorVisible.toggle() } label: { Image(systemName: "sidebar.right") }
+                .help("Show or hide the inspector (⌥⌘I)")
+                .accessibilityLabel("Toggle inspector")
+        }
+    }
+}
+
+/// Project name over "Long-form · 18:42 ▾". In V2 this menu lists the Shorts too.
+struct ProjectSwitcherButton: View {
+    let session: EditorSession
+
+    var body: some View {
+        Menu {
+            Button(session.video.name) { }
+            Divider()
+            Button("New Short…") { }.disabled(true)
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.project.name).font(.system(size: 13, weight: .semibold))
+                Text("\(session.video.name) · \(Timecode.string(session.duration, decimals: 0))")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+    }
+}
+
+struct RecordMenu: View {
+    var body: some View {
+        // Menus in toolbars draw their label images as monochrome templates, so the red dot is
+        // drawn by SwiftUI next to the menu instead of inside its label.
+        Menu {
+            Button("Camera") { }
+            Button("Screen & Camera") { }
+            Button("Screen only") { }
+        } label: {
+            Text("Record").padding(.leading, 16)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .fixedSize()
+        .overlay(alignment: .leading) {
+            Circle().fill(Color(Theme.recordRed)).frame(width: 8, height: 8)
+                .padding(.leading, 9)
+                .allowsHitTesting(false)
+        }
+        .help("Record (⌘⇧R) — not built yet")
+    }
+}
+
+/// Looks like a search field; clicking it will open the command bar over the preview.
+struct CommandField: View {
+    var body: some View {
+        Button { } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").foregroundStyle(Color(Theme.accent))
+                Text("Ask AI or run a command…").foregroundStyle(Color(Theme.secondaryLabel))
+                Spacer(minLength: 8)
+                Text("⌘K")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color(Theme.fieldFill)))
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 300, height: 28)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color(Theme.fieldFill)))
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("k", modifiers: .command)
+        .help("Ask AI or run a command (⌘K) — not built yet")
+    }
+}
+
+/// Progress ring plus "2 jobs"; the popover lists each background job.
+struct JobsIndicator: View {
+    let session: EditorSession
+    @State private var showing = false
+
+    /// Jobs derived from the project for now: proxies being built and transcripts in progress.
+    private var jobs: [(name: String, progress: Double)] {
+        var list: [(String, Double)] = []
+        for s in session.project.sources {
+            if case .building(let p) = s.proxy { list.append(("Preview copy · \(s.name)", p)) }
+        }
+        for (id, p) in session.transcribing {
+            list.append(("Transcribing · \(session.project.source(id)?.name ?? "recording")", p))
+        }
+        return list
+    }
+
+    var body: some View {
+        let jobs = self.jobs
+        Button { showing.toggle() } label: {
+            HStack(spacing: 5) {
+                ProgressRing(progress: jobs.isEmpty ? 1 : jobs.map(\.progress).reduce(0, +) / Double(jobs.count))
+                    .frame(width: 13, height: 13)
+                Text(jobs.isEmpty ? "No jobs" : "\(jobs.count) job\(jobs.count == 1 ? "" : "s")")
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+            }
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Background jobs").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                if jobs.isEmpty { Text("Nothing running.") }
+                ForEach(jobs, id: \.name) { job in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(job.name).font(.system(size: 12))
+                        ProgressView(value: job.progress)
+                    }
+                }
+                Text("Editing is never blocked while these run.").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .frame(width: 280)
+        }
+        .accessibilityLabel("Background jobs")
+    }
+}
+
+struct ProgressRing: View {
+    let progress: Double
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color(Theme.separator), lineWidth: 2)
+            Circle().trim(from: 0, to: progress)
+                .stroke(Color(Theme.accent), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
+/// Green dot plus the agent's name; shown only while an MCP agent is connected (always shown
+/// in the shell, to match the mockup). The dot pulses while the agent is editing.
+struct AgentIndicator: View {
+    let name: String
+    let isEditing: Bool
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle().fill(Color(Theme.statusOK)).frame(width: 7, height: 7)
+                .symbolEffect(.pulse, isActive: isEditing)
+            Text(name).foregroundStyle(Color(Theme.secondaryLabel))
+        }
+        .help("\(name) is connected over MCP")
+    }
+}
+
+/// Undo history and AI runs, each with "Revert to before this run" (AI-009).
+struct HistoryButton: View {
+    let session: EditorSession
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing.toggle() } label: { Image(systemName: "clock.arrow.circlepath") }
+            .help("History")
+            .accessibilityLabel("History")
+            .popover(isPresented: $showing, arrowEdge: .bottom) {
+                HistoryPopover(session: session) { showing = false }
+            }
+    }
+}
+
+struct HistoryPopover: View {
+    let session: EditorSession
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("History").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+            if session.editor.history.isEmpty {
+                Text("No edits yet.").foregroundStyle(.secondary)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(session.editor.history.reversed()) { tx in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tx.label).font(.system(size: 12))
+                                Text(originText(tx.origin) + " · " + tx.timestamp.formatted(date: .omitted, time: .shortened))
+                                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Revert") { session.editor.revert(to: tx.id); dismiss() }
+                                .controlSize(.small)
+                                .help("Revert to before this edit")
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+        }
+        .padding(14)
+        .frame(width: 320)
+    }
+
+    private func originText(_ origin: Origin) -> String {
+        switch origin {
+        case .user: "You"
+        case .assistant(let cost): "AI" + (cost.map { String(format: " · $%.3f", $0) } ?? "")
+        case .agent(let name): name
+        case .recorder: "Recorder"
+        }
+    }
+}
+
+/// Small bordered toggle: preview from the 4K originals instead of the 1080p copies.
+struct HQToggle: View {
+    @State private var on = false
+    var body: some View {
+        Toggle(isOn: $on) { Text("HQ").font(.system(size: 11, weight: .semibold)) }
+            .toggleStyle(.button)
+            .keyboardShortcut("h", modifiers: [.command, .shift])
+            .help("Preview from the 4K originals (⌘⇧H)")
+    }
+}
+
+/// 64×6 level bar with a tick at the −14 LUFS target, and the value in mono.
+struct LoudnessMeter: View {
+    let lufs: Double
+    let target: Double
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Canvas { ctx, size in
+                // Map −30…0 LUFS onto the bar.
+                func x(_ v: Double) -> CGFloat { CGFloat((v + 30) / 30) * size.width }
+                let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3)
+                ctx.fill(track, with: .color(Color(Theme.fieldFill)))
+                let level = Path(roundedRect: CGRect(x: 0, y: 0, width: x(lufs), height: size.height), cornerRadius: 3)
+                ctx.fill(level, with: .color(Color(Theme.statusOK)))
+                ctx.fill(Path(CGRect(x: x(target) - 1, y: -2, width: 2, height: size.height + 4)),
+                         with: .color(Color(Theme.label)))
+            }
+            .frame(width: 64, height: 6)
+            Text(String(format: "%.1f LUFS", lufs).replacingOccurrences(of: "-", with: "−"))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color(Theme.secondaryLabel))
+        }
+        .help("Loudness against the YouTube target (−14 LUFS)")
+    }
+}
+
+/// Filled accent button. Drawn by hand because toolbar buttons are restyled by the system.
+struct ExportButton: View {
+    var body: some View {
+        Button { } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "square.and.arrow.up")
+                Text("Export")
+            }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 7).fill(Color(Theme.accent)))
+        }
+        .buttonStyle(.plain)
+        .help("Export the video (not built yet)")
     }
 }
