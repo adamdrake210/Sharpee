@@ -5,8 +5,9 @@ transcript, with titles, captions, zooms, background blur, screen recording over
 an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+, local only.
 
 **Status:** early. The core model (EditorCore) and the main window are built. Real recordings
-can be imported and played through the custom compositor (HDR footage is tone-mapped, 4K plays
-directly). No transcription, proxies or export yet. Without a project open, the app shows a
+can be imported, played through the custom compositor (HDR footage is tone-mapped, 4K plays
+directly) and are transcribed automatically in the background with whisper.cpp, so they can be
+edited by text. No proxies or export yet. Without a project open, the app shows a
 sample project that reproduces the design mockups.
 
 ## Layout
@@ -36,6 +37,13 @@ directly from a terminal may not open a window):
 - `-windowSize 1512x982`, `-appearance light|dark`
 - `-projectsFolder ~/tmp/projects -newProjectFrom movie.mov -seekTo 12.5 -autoplay YES`
 
+## Requirements
+
+- macOS 26, Xcode 26.
+- Transcription: `brew install whisper-cpp` and the model
+  `~/Library/Application Support/VideoEditor/models/ggml-large-v3-turbo.bin`
+  (from https://huggingface.co/ggerganov/whisper.cpp, 1.6 GB).
+
 ## Projects and media
 
 - **File ▸ New Project from Video… (⌘N)** makes a project around one or more recordings, saved
@@ -45,6 +53,10 @@ directly from a terminal may not open a window):
 - **File ▸ Open Project… (⇧⌘O)**; the last project reopens at launch. **Open Sample Project**
   goes back to the mockup sample.
 - Every edit saves `project.json` and appends to `log/operations.jsonl`.
+- **Transcription** starts by itself for every recording without a transcript, one at a time
+  (progress in the transcript and the jobs indicator). The audio is cut into ~25 s chunks at
+  pauses and the language is detected per chunk, so Czech and English stretches both work.
+  A transcript isn't an edit: it isn't undoable and survives undo.
 
 ## What works in the shell
 

@@ -57,3 +57,20 @@ Running log of surprises and decisions made while building. Newest at the bottom
   works.
 - Not done yet: real filmstrip/waveform on the timeline, proxies, deleting a clip on the timeline
   (cutting needs a transcript until then), titles in the compositor.
+
+## 2026-11-26: transcription (whisper.cpp)
+
+- **whisper.cpp runs as Homebrew's `whisper-cli`** (1.9.6, Metal), not linked into the app:
+  no build-system work, easy to update. Model: `ggml-large-v3-turbo.bin` in Application Support.
+- **Chunks at pauses (~18–28 s, quietest 0.3 s window), language auto-detected per chunk**,
+  all chunks in one `whisper-cli` run so the model loads once. Silent chunks are skipped
+  (whisper invents words for silence). Output `-oj -ml 1 -sow` = one JSON entry per word, which
+  also avoids Czech letters split across tokens.
+- **Speed (M5):** 19 s Short in ~15 s including model load; 5 min video in 18 s (~17× real time).
+- **Transcripts are analysis results, not edits:** `Editor.addAnalysis` writes them into the
+  current project *and* every undo/redo snapshot, so undo never removes them.
+- **Quality:** English is excellent. **Czech words inside English speech get anglicised**
+  ("do Prahi" for "do Prahy", "spraho" for "s Prahou", "Zahradje"), because a chunk is decoded in
+  one language. Ideas: vocabulary as the initial prompt (TXT-010), and re-recognising short
+  Czech-looking stretches with `-l cs`. Needs testing on mostly-Czech videos.
+- Paragraphs: break after a sentence end followed by a pause ≥ 1.2 s, or after ~90 words.
