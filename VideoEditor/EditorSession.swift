@@ -1,0 +1,175 @@
+import Foundation
+import Observation
+import EditorCore
+
+/// What's selected. One selection is shared by the transcript, timeline, preview and
+/// inspector, so selecting something in one view shows it in all of them (handoff §6).
+enum Selection: Equatable {
+    case none
+    /// A run of kept words, in play order (`from` may come after `through` while dragging).
+    case words(from: WordID, through: WordID)
+    /// A layer item (title, caption, image…).
+    case item(ItemID)
+    /// The pause after a word.
+    case gap(afterWord: WordID)
+}
+
+/// Which pane has keyboard focus (⌃` toggles between transcript and timeline).
+enum FocusedPane { case transcript, timeline }
+
+/// Everything one editor window needs: the project (via `Editor`), the playhead, the
+/// selection, and cached derived data. Views read from it and call its methods; they never
+/// change the project directly.
+@MainActor
+@Observable
+final class EditorSession {
+    let editor: Editor
+    var videoID: VideoID
+
+    // MARK: Playhead and playback
+    /// Timeline time in seconds. The transcript's current word, the timeline playhead and the
+    /// preview frame all follow this one value (handoff §6.1).
+    var playhead: Double = 0
+    private(set) var isPlaying = false
+    /// No real media playback yet: a timer moves the playhead so the views can be tested.
+    @ObservationIgnored private var playTimer: Timer?
+
+    // MARK: Selection and UI state
+    var selection: Selection = .none
+    var focusedPane: FocusedPane = .transcript
+    var libraryVisible = true
+    var inspectorVisible = true
+    /// Shown in an alert when an edit is refused.
+    var lastError: String?
+    /// Background transcription progress per source (0…1). Filled by the analysis jobs later.
+    var transcribing: [SourceID: Double] = [:]
+
+    init(project: Project, transcribing: [SourceID: Double] = [:]) {
+        editor = Editor(project: project)
+        videoID = project.videos[0].id
+        self.transcribing = transcribing
+    }
+
+    /// The window shell starts on the sample project from the mockups, with the title selected.
+    static func sample() -> EditorSession {
+        let (project, transcribing) = SampleProject.make()
+        let session = EditorSession(project: project, transcribing: transcribing)
+        if let title = SampleProject.titleItem(in: project) {
+            session.selection = .item(title)
+            if let t = session.resolved.itemTimes[title]?.start { session.playhead = t + 0.6 }
+        }
+        return session
+    }
+
+    // MARK: Derived data (cached per project revision)
+
+    var project: Project { editor.project }
+    var video: Video { project.video(videoID) ?? project.videos[0] }
+
+    @ObservationIgnored private var cachedRevision = -1
+    @ObservationIgnored private var cachedResolved: ResolvedVideo?
+    @ObservationIgnored private var cachedTokens: [ScriptToken] = []
+
+    /// Timeline times for everything. Rebuilt only when the project changes.
+    var resolved: ResolvedVideo {
+        refreshCache()
+        return cachedResolved!
+    }
+
+    /// The transcript as tokens (words, gaps, cut markers, dividers…).
+    var scriptTokens: [ScriptToken] {
+        refreshCache()
+        return cachedTokens
+    }
+
+    private func refreshCache() {
+        let revision = editor.revision          // reading it makes SwiftUI views depend on it
+        guard revision != cachedRevision || cachedResolved == nil else { return }
+        cachedResolved = ResolvedVideo(project: project, video: video)
+        cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing)
+        cachedRevision = revision
+    }
+
+    var duration: Double { resolved.duration }
+    var currentWord: WordID? { resolved.word(at: playhead) }
+
+    var selectedItem: (item: Item, layer: Layer)? {
+        if case .item(let id) = selection { return video.item(id) }
+        return nil
+    }
+
+    // MARK: Actions
+
+    /// Applies an edit through the Editor (so it can be undone). Refused edits show an alert.
+    func perform(_ ops: [EditOperation], label: String) {
+        do { try editor.apply(ops, label: label) } catch { lastError = "\(error)" }
+    }
+
+    func perform(_ op: EditOperation, label: String) { perform([op], label: label) }
+
+    func seek(to time: Double) {
+        playhead = min(max(0, time), duration)
+    }
+
+    func togglePlay() {
+        if isPlaying {
+            playTimer?.invalidate(); playTimer = nil; isPlaying = false
+        } else {
+            isPlaying = true
+            let start = Date(), from = playhead >= duration ? 0 : playhead
+            playTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.playhead = from + Date().timeIntervalSince(start)
+                    if self.playhead >= self.duration { self.togglePlay() }
+                }
+            }
+        }
+    }
+
+    /// J / L: jump back or forward 5 seconds.
+    func skip(_ seconds: Double) { seek(to: playhead + seconds) }
+
+    /// Delete / Backspace: cuts the selected words, removes a gap's pause, or deletes an item.
+    func deleteSelection() {
+        switch selection {
+        case .words(let a, let b):
+            perform(.deleteWords(videoID, from: a, through: b), label: "Cut words")
+            selection = .none
+        case .item(let id):
+            perform(.deleteItems(videoID, [id]), label: "Delete item")
+            selection = .none
+        case .gap, .none:
+            break   // shortening gaps by hand comes with the gap tools (EDIT-006)
+        }
+    }
+
+    /// S: split the clip under the playhead.
+    func splitAtPlayhead() { perform(.split(videoID, at: playhead), label: "Split") }
+
+    /// Clicking a cut marker restores the words.
+    func restore(_ marker: CutMarker) {
+        perform(.restore(videoID, source: marker.source, range: marker.range), label: "Restore \"\(marker.removedText)\"")
+    }
+
+    /// Enter / double-click on a word: text-only correction (never cuts).
+    func correct(_ word: WordID, to text: String) {
+        perform(.correctWord(word, text: text), label: "Correct word")
+    }
+
+    /// ⇧] / ⇧[ (and ⌘⇧] / ⌘⇧[): move the selected item's layer.
+    func moveSelectedLayer(_ move: EditOperation.StackMove) {
+        guard let layer = selectedItem?.layer else { return }
+        perform(.moveLayer(videoID, layer.id, move), label: "Move layer")
+    }
+
+    func updateItem(_ item: Item, label: String) { perform(.updateItem(videoID, item), label: label) }
+
+    func undo() { editor.undo(); clampAfterEdit() }
+    func redo() { editor.redo(); clampAfterEdit() }
+
+    private func clampAfterEdit() {
+        if playhead > duration { playhead = duration }
+        if case .item(let id) = selection, video.item(id) == nil { selection = .none }
+    }
+}

@@ -15,7 +15,7 @@ public struct Transaction: Codable, Sendable, Identifiable, Hashable {
     public var id = UUID()
     public var label: String
     public var origin: Origin
-    public var ops: [Operation]
+    public var ops: [EditOperation]
     public var timestamp: Date
 }
 
@@ -29,39 +29,43 @@ public final class Editor {
     public private(set) var project: Project
     /// Applied transactions, oldest first. The History popover lists these.
     public private(set) var history: [Transaction] = []
+    /// Goes up by one on every change (apply, undo, redo, load). Views use it to know when
+    /// cached results (resolved times, script tokens) need rebuilding.
+    public private(set) var revision = 0
     /// Called after each successful transaction (e.g. to append to the audit log and autosave).
     @ObservationIgnored public var onApply: ((Transaction, Project) -> Void)?
 
     // Undo keeps a full copy of the project from before each transaction. Project is made of
     // value types and arrays are copy-on-write, so a copy is cheap, and undo is always exact.
-    @ObservationIgnored private var undoStack: [(transaction: Transaction, before: Project)] = []
-    @ObservationIgnored private var redoStack: [(transaction: Transaction, after: Project)] = []
+    private var undoStack: [(transaction: Transaction, before: Project)] = []
+    private var redoStack: [(transaction: Transaction, after: Project)] = []
     private let maxUndo = 200
 
     public init(project: Project) { self.project = project }
 
-    public var canUndo: Bool { !history.isEmpty }
+    public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
     public var undoLabel: String? { history.last?.label }
 
     /// Applies operations as one transaction. If any of them fails, nothing changes.
     @discardableResult
-    public func apply(_ ops: [Operation], label: String, origin: Origin = .user) throws -> Transaction {
+    public func apply(_ ops: [EditOperation], label: String, origin: Origin = .user) throws -> Transaction {
         var draft = project
         for op in ops { try draft.apply(op) }
         let tx = Transaction(label: label, origin: origin, ops: ops, timestamp: Date())
         undoStack.append((tx, project))
-        if undoStack.count > maxUndo { undoStack.removeFirst() }
+        history.append(tx)
+        if undoStack.count > maxUndo { undoStack.removeFirst(); history.removeFirst() }
         redoStack.removeAll()
         project = draft
-        history.append(tx)
+        revision += 1
         onApply?(tx, draft)
         return tx
     }
 
     /// Convenience for a single operation.
     @discardableResult
-    public func apply(_ op: Operation, label: String, origin: Origin = .user) throws -> Transaction {
+    public func apply(_ op: EditOperation, label: String, origin: Origin = .user) throws -> Transaction {
         try apply([op], label: label, origin: origin)
     }
 
@@ -70,6 +74,7 @@ public final class Editor {
         redoStack.append((last.transaction, project))
         project = last.before
         history.removeLast()
+        revision += 1
     }
 
     public func redo() {
@@ -77,13 +82,14 @@ public final class Editor {
         undoStack.append((next.transaction, project))
         project = next.after
         history.append(next.transaction)
+        revision += 1
     }
 
     /// "Revert to before this run" in the History popover: undoes everything back to and
     /// including the given transaction.
     public func revert(to id: Transaction.ID) {
         guard history.contains(where: { $0.id == id }) else { return }
-        while let last = history.last {
+        while canUndo, let last = history.last {
             undo()
             if last.id == id { break }
         }
@@ -93,5 +99,6 @@ public final class Editor {
     public func load(_ project: Project) {
         self.project = project
         history.removeAll(); undoStack.removeAll(); redoStack.removeAll()
+        revision += 1
     }
 }

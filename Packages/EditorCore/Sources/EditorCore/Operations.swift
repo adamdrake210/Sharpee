@@ -6,7 +6,7 @@ import Foundation
 ///
 /// Operations are intent-level ("delete these words"), not field-level ("set x to 3"), so the
 /// audit log reads like a list of edits and an LLM can produce them easily.
-public enum Operation: Codable, Sendable, Hashable {
+public enum EditOperation: Codable, Sendable, Hashable {
     // Transcript (shared across videos)
     case correctWord(WordID, text: String)                          // TXT-006: text only, never cuts
     case setLanguage(from: WordID, through: WordID, Language)       // override detection
@@ -54,7 +54,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
 extension Project {
     /// Applies one operation. Throws (and the Editor then discards the whole transaction)
     /// if the operation doesn't make sense, so a bad LLM edit never half-applies.
-    public mutating func apply(_ op: Operation) throws {
+    public mutating func apply(_ op: EditOperation) throws {
         switch op {
         case .correctWord(let id, let text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

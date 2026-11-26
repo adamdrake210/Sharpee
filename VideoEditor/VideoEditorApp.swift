@@ -1,0 +1,75 @@
+import SwiftUI
+import EditorCore
+
+@main
+struct VideoEditorApp: App {
+    // One editor session for now (the sample project). Opening real projects comes with the
+    // start window and import.
+    @State private var session = EditorSession.sample()
+
+    var body: some Scene {
+        WindowGroup {
+            EditorRootView(session: session)
+                .frame(minWidth: 1200, minHeight: 760)
+        }
+        .defaultSize(width: 1512, height: 982)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commands { EditorCommands(session: session) }
+    }
+}
+
+/// The window content: the split layout, the toolbar and the error alert.
+struct EditorRootView: View {
+    @Bindable var session: EditorSession
+
+    var body: some View {
+        EditorSplitView(session: session)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .toolbar { EditorToolbar(session: session) }
+            .alert("Can't do that", isPresented: Binding(get: { session.lastError != nil },
+                                                         set: { if !$0 { session.lastError = nil } })) {
+                Button("OK") { session.lastError = nil }
+            } message: {
+                Text(session.lastError ?? "")
+            }
+    }
+}
+
+/// Menu-bar commands and their shortcuts (handoff §8). Single-key shortcuts that must not fire
+/// while typing (S, J, K, L, Delete…) are handled by the transcript and timeline views instead.
+struct EditorCommands: Commands {
+    let session: EditorSession
+
+    var body: some Commands {
+        CommandGroup(replacing: .undoRedo) {
+            Button(session.editor.undoLabel.map { "Undo \($0)" } ?? "Undo") { session.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!session.editor.canUndo)
+            Button("Redo") { session.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!session.editor.canRedo)
+        }
+        CommandMenu("Edit Video") {
+            Button("Split at Playhead") { session.splitAtPlayhead() }
+            Divider()
+            Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
+                .keyboardShortcut("]", modifiers: .shift)
+            Button("Send Layer Backward") { session.moveSelectedLayer(.backward) }
+                .keyboardShortcut("[", modifiers: .shift)
+            Button("Bring Layer to Front") { session.moveSelectedLayer(.toFront) }
+                .keyboardShortcut("]", modifiers: [.command, .shift])
+            Button("Send Layer to Back") { session.moveSelectedLayer(.toBack) }
+                .keyboardShortcut("[", modifiers: [.command, .shift])
+        }
+        CommandGroup(after: .sidebar) {
+            Button("Toggle Library") { session.libraryVisible.toggle() }
+                .keyboardShortcut("s", modifiers: [.command, .control])
+            Button("Toggle Inspector") { session.inspectorVisible.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+            Button("Toggle Transcript / Timeline Focus") {
+                session.focusedPane = session.focusedPane == .transcript ? .timeline : .transcript
+            }
+            .keyboardShortcut("`", modifiers: .control)
+        }
+    }
+}

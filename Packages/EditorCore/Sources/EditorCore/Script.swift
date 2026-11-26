@@ -20,7 +20,7 @@ public enum ScriptToken: Sendable, Hashable {
 
 public struct CutMarker: Sendable, Hashable {
     public var source: SourceID
-    /// The source range that was removed; `Operation.restore` puts it back.
+    /// The source range that was removed; `EditOperation.restore` puts it back.
     public var range: TimeRange
     public var removedText: String
     public var duration: Double { range.duration }
