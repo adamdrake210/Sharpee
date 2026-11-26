@@ -79,13 +79,63 @@ final class EditorSession {
         }
     }
 
-    /// Saves the project and rebuilds what the player plays.
+    /// Saves the project, rebuilds what the player plays, and starts transcribing any new
+    /// recordings.
     private func projectChanged() {
         if playhead > duration { playhead = duration }
         guard let packageURL else { return }
         do { try ProjectStore.save(project, to: packageURL) }
         catch { lastError = "Couldn't save the project: \(error.localizedDescription)" }
         playback?.update(resolved: resolved, project: project, package: packageURL, playhead: playhead)
+        startNextTranscription()
+    }
+
+    // MARK: Transcription (background job)
+
+    @ObservationIgnored private var transcriptionRunning = false
+    /// Recordings whose transcription failed this session; not retried until the project reopens.
+    @ObservationIgnored private var failedTranscriptions: Set<SourceID> = []
+
+    /// Transcribes the next recording that has no transcript yet. One at a time, because
+    /// whisper uses the whole GPU.
+    private func startNextTranscription() {
+        guard let packageURL, !transcriptionRunning else { return }
+        guard let source = project.sources.first(where: {
+            $0.kind != .image && project.transcript(for: $0.id) == nil && !failedTranscriptions.contains($0.id)
+                && MediaFiles.url(for: $0, package: packageURL) != nil
+        }), let url = MediaFiles.url(for: source, package: packageURL) else { return }
+
+        let id = source.id
+        transcriptionRunning = true
+        transcribing[id] = 0
+        let transcriber = Transcriber(sourceURL: url,
+                                      workFolder: packageURL.appending(path: "cache/transcribe/\(id)"))
+        Task { [weak self] in
+            do {
+                let words = try await transcriber.run { p in
+                    Task { @MainActor in if self?.transcribing[id] != nil { self?.transcribing[id] = p } }
+                }
+                self?.finishTranscription(id, words: words)
+            } catch {
+                self?.failTranscription(id, source.name, error)
+            }
+        }
+    }
+
+    private func finishTranscription(_ id: SourceID, words: [Word]) {
+        transcribing[id] = nil
+        transcriptionRunning = false
+        // Not an edit: not undoable, and kept in every undo snapshot (Editor.addAnalysis).
+        // The revision change saves the project and starts the next transcription.
+        editor.addAnalysis { $0.setTranscript(Transcript(source: id, words: words)) }
+    }
+
+    private func failTranscription(_ id: SourceID, _ name: String, _ error: Error) {
+        transcribing[id] = nil
+        transcriptionRunning = false
+        failedTranscriptions.insert(id)
+        lastError = "Couldn't transcribe \"\(name)\". \(error.localizedDescription)"
+        startNextTranscription()
     }
 
     /// The window shell starts on the sample project from the mockups, with the title selected.
@@ -105,6 +155,7 @@ final class EditorSession {
     var video: Video { project.video(videoID) ?? project.videos[0] }
 
     @ObservationIgnored private var cachedRevision = -1
+    @ObservationIgnored private var cachedTranscribing: [SourceID: Double] = [:]
     @ObservationIgnored private var cachedResolved: ResolvedVideo?
     @ObservationIgnored private var cachedTokens: [ScriptToken] = []
 
@@ -122,7 +173,9 @@ final class EditorSession {
 
     private func refreshCache() {
         let revision = editor.revision          // reading it makes SwiftUI views depend on it
-        guard revision != cachedRevision || cachedResolved == nil else { return }
+        let progress = transcribing             // the transcript placeholder shows progress
+        guard revision != cachedRevision || progress != cachedTranscribing || cachedResolved == nil else { return }
+        cachedTranscribing = progress
         cachedResolved = ResolvedVideo(project: project, video: video)
         cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing)
         cachedRevision = revision

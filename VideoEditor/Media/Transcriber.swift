@@ -1,0 +1,232 @@
+import AVFoundation
+import Foundation
+import EditorCore
+
+/// Transcribes a recording with whisper.cpp (design doc §7, TXT-001/005).
+///
+/// Steps:
+/// 1. Read the soundtrack as 16 kHz mono 16-bit audio (what whisper expects) with AVAssetReader.
+/// 2. Measure loudness every 10 ms and cut the audio into ~25 s chunks at pauses
+///    (`AudioChunker`), skipping silent ones.
+/// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, with
+///    language detection per chunk, so Czech and English stretches are both recognised.
+/// 4. Read whisper's JSON (one word per entry) and build the transcript (`TranscriptAssembly`).
+///
+/// whisper.cpp runs as a separate program (Homebrew's `whisper-cli`) with Metal acceleration.
+/// `nonisolated`: all of this runs in the background, off the main thread.
+nonisolated struct Transcriber {
+    let sourceURL: URL
+    /// Scratch folder for the chunk files; deleted afterwards.
+    let workFolder: URL
+
+    enum Failure: LocalizedError {
+        case whisperMissing, modelMissing(URL), whisperFailed(String)
+        var errorDescription: String? {
+            switch self {
+            case .whisperMissing: "whisper.cpp isn't installed. Install it with: brew install whisper-cpp"
+            case .modelMissing(let url): "The speech model is missing (\(url.lastPathComponent)). It should be in \(url.deletingLastPathComponent().path)."
+            case .whisperFailed(let detail): "Transcription failed: \(detail)"
+            }
+        }
+    }
+
+    static let modelURL = URL.applicationSupportDirectory
+        .appending(path: "VideoEditor/models/ggml-large-v3-turbo.bin")
+
+    static var whisperURL: URL? {
+        ["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"]
+            .map { URL(fileURLWithPath: $0) }
+            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+
+    static let sampleRate = 16_000.0
+
+    /// Runs the whole job. `progress` is called (on a background thread) with 0…1.
+    @concurrent
+    func run(progress: @escaping @Sendable (Double) -> Void) async throws -> [Word] {
+        guard let whisper = Self.whisperURL else { throw Failure.whisperMissing }
+        guard FileManager.default.fileExists(atPath: Self.modelURL.path) else { throw Failure.modelMissing(Self.modelURL) }
+
+        guard let audio = try await Self.readAudio(sourceURL) else { return [] }   // no soundtrack: nothing to say
+        progress(0.02)
+
+        let chunks = AudioChunker.chunks(Self.levels(audio.samples))
+        guard !chunks.isEmpty else { return [] }
+
+        try? FileManager.default.removeItem(at: workFolder)
+        try FileManager.default.createDirectory(at: workFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workFolder) }
+
+        var files: [URL] = []
+        for (i, range) in chunks.enumerated() {
+            let url = workFolder.appending(path: String(format: "chunk-%04d.wav", i))
+            let a = Int(range.start * Self.sampleRate), b = min(audio.samples.count, Int(range.end * Self.sampleRate))
+            try Self.writeWAV(audio.samples[a..<b], to: url)
+            files.append(url)
+        }
+        progress(0.05)
+
+        try await Self.runWhisper(whisper, files: files) { p in progress(0.05 + 0.93 * p) }
+
+        var recognized: [RecognizedChunk] = []
+        for (file, range) in zip(files, chunks) {
+            let jsonURL = URL(fileURLWithPath: file.path + ".json")
+            guard let data = try? Data(contentsOf: jsonURL) else { continue }
+            if var chunk = try? Self.parse(data) {
+                // Chunk times are relative to the chunk; also add where the soundtrack starts
+                // in the file (usually 0).
+                chunk.offset = audio.startTime + range.start
+                recognized.append(chunk)
+            }
+        }
+        progress(1)
+        return TranscriptAssembly.words(from: recognized)
+    }
+
+    // MARK: Audio
+
+    /// The first soundtrack as 16 kHz mono Int16 samples, and the time it starts at.
+    static func readAudio(_ url: URL) async throws -> (samples: [Int16], startTime: Double)? {
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return nil }
+        let reader = try AVAssetReader(asset: asset)
+        // AVAssetReader converts to the format we ask for (resampling and mixing down to mono).
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ])
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? Failure.whisperFailed("couldn't read the audio") }
+
+        var samples: [Int16] = []
+        var startTime: Double?
+        while let buffer = output.copyNextSampleBuffer() {
+            if startTime == nil { startTime = CMSampleBufferGetPresentationTimeStamp(buffer).seconds }
+            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+            let length = CMBlockBufferGetDataLength(block)
+            let count = length / MemoryLayout<Int16>.size
+            let old = samples.count
+            samples.append(contentsOf: repeatElement(0, count: count))
+            samples.withUnsafeMutableBytes { raw in
+                _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * 2,
+                                               destination: raw.baseAddress! + old * 2)
+            }
+        }
+        if reader.status == .failed { throw reader.error ?? Failure.whisperFailed("couldn't read the audio") }
+        return (samples, max(0, startTime ?? 0))
+    }
+
+    /// Loudness (dBFS) per 10 ms.
+    static func levels(_ samples: [Int16]) -> AudioChunker.Levels {
+        let frame = Int(sampleRate / 100)
+        var db: [Float] = []
+        db.reserveCapacity(samples.count / frame + 1)
+        var i = 0
+        while i < samples.count {
+            let end = min(samples.count, i + frame)
+            var sum: Float = 0
+            for j in i..<end { let v = Float(samples[j]) / 32768; sum += v * v }
+            let rms = (sum / Float(end - i)).squareRoot()
+            db.append(20 * log10(max(rms, 1e-6)))
+            i = end
+        }
+        return .init(db: db, frameSeconds: 0.01)
+    }
+
+    /// A plain 16-bit mono WAV file.
+    static func writeWAV(_ samples: ArraySlice<Int16>, to url: URL) throws {
+        var data = Data()
+        func put32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        func put16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        let bytes = UInt32(samples.count * 2)
+        data.append(contentsOf: Array("RIFF".utf8)); put32(36 + bytes)
+        data.append(contentsOf: Array("WAVE".utf8))
+        data.append(contentsOf: Array("fmt ".utf8)); put32(16); put16(1); put16(1)
+        put32(UInt32(sampleRate)); put32(UInt32(sampleRate) * 2); put16(2); put16(16)
+        data.append(contentsOf: Array("data".utf8)); put32(bytes)
+        samples.withUnsafeBytes { data.append(contentsOf: $0) }
+        try data.write(to: url)
+    }
+
+    // MARK: whisper.cpp
+
+    /// Runs whisper-cli over all chunk files in one go (the model loads once).
+    static func runWhisper(_ exe: URL, files: [URL], progress: @escaping @Sendable (Double) -> Void) async throws {
+        let process = Process()
+        process.executableURL = exe
+        var args = [
+            "-m", modelURL.path,
+            "-l", "auto",          // detect the language for each chunk
+            "-oj",                 // write <file>.json next to each input
+            "-ml", "1", "-sow",    // one entry per word, split at word boundaries
+            "-t", "8",
+        ]
+        for f in files { args += ["-f", f.path] }
+        process.arguments = args
+        process.standardOutput = FileHandle.nullDevice
+        let errPipe = Pipe()
+        process.standardError = errPipe
+
+        // Progress: whisper writes each chunk's JSON as soon as that chunk is done, so count them.
+        let tail = TailBuffer()
+        errPipe.fileHandleForReading.readabilityHandler = { handle in
+            tail.append(String(decoding: handle.availableData, as: UTF8.self))
+        }
+        let folder = files[0].deletingLastPathComponent()
+        let poller = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                let done = (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?
+                    .filter { $0.hasSuffix(".json") }.count ?? 0
+                progress(Double(done) / Double(files.count))
+            }
+        }
+        defer { poller.cancel() }
+
+        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+            process.terminationHandler = { p in
+                errPipe.fileHandleForReading.readabilityHandler = nil
+                if p.terminationStatus == 0 { cont.resume() }
+                else { cont.resume(throwing: Failure.whisperFailed(tail.lastLines)) }
+            }
+            do { try process.run() } catch { cont.resume(throwing: error) }
+        }
+    }
+
+    /// whisper's JSON with `-ml 1 -sow`: one "transcription" entry per word, times in ms.
+    static func parse(_ data: Data) throws -> RecognizedChunk {
+        struct Output: Decodable {
+            struct Result: Decodable { let language: String? }
+            struct Entry: Decodable {
+                struct Offsets: Decodable { let from: Int; let to: Int }
+                let offsets: Offsets
+                let text: String
+            }
+            let result: Result?
+            let transcription: [Entry]
+        }
+        // Repair any broken UTF-8 (a Czech letter split across tokens) instead of failing.
+        let clean = Data(String(decoding: data, as: UTF8.self).utf8)
+        let out = try JSONDecoder().decode(Output.self, from: clean)
+        let words = out.transcription.map {
+            RecognizedWord(text: $0.text, start: Double($0.offsets.from) / 1000, end: Double($0.offsets.to) / 1000)
+        }
+        return RecognizedChunk(offset: 0, languageCode: out.result?.language ?? "en", words: words)
+    }
+}
+
+/// Keeps the last few KB of whisper's log, for error messages.
+nonisolated final class TailBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text = ""
+    func append(_ s: String) { lock.lock(); text = String((text + s).suffix(4000)); lock.unlock() }
+    var lastLines: String {
+        lock.lock(); defer { lock.unlock() }
+        return text.split(separator: "\n").suffix(3).joined(separator: " · ")
+    }
+}

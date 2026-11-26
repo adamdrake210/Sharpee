@@ -286,3 +286,22 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(editor.history.map(\.label) == ["Import", "Split"])
     }
 }
+
+@Suite struct ChunkerTests {
+    @Test func cutsAtPausesAndSkipsSilence() {
+        // 70 s at 10 ms frames: speech everywhere except pauses at 22 s and 47 s,
+        // and silence from 60 s on.
+        var db = [Float](repeating: -20, count: 7000)
+        for i in 2190..<2210 { db[i] = -60 }
+        for i in 4690..<4710 { db[i] = -60 }
+        for i in 6000..<7000 { db[i] = -70 }
+        let chunks = AudioChunker.chunks(.init(db: db, frameSeconds: 0.01))
+        #expect(chunks.count == 3)
+        #expect(abs(chunks[0].end - 22.0) < 0.1)
+        #expect(abs(chunks[1].end - 47.0) < 0.1)
+        #expect(chunks.allSatisfy { $0.duration <= AudioChunker.maxChunk + 0.01 })
+        // The silent tail (60–70 s) is in the last chunk only if it holds speech; here the last
+        // chunk is 47–70 s and holds speech up to 60 s, so it's kept.
+        #expect(chunks.last!.end == 70)
+    }
+}
