@@ -2,10 +2,10 @@ import Foundation
 
 // Turning speech-recognition output into a `Transcript` (design doc §7).
 //
-// The recogniser (whisper.cpp) runs on the audio in chunks of about 25 seconds, cut at pauses,
-// so the language can be detected separately for each chunk: Adam's videos mix Czech and
-// English (brief §2). Each chunk gives a list of words with times relative to the chunk.
-// The code here is pure (no audio, no processes), so it's unit-tested.
+// The recogniser (whisper.cpp) runs on the audio in chunks of about 25 seconds, cut at pauses.
+// Each chunk gives a list of words with times relative to the chunk. Afterwards each sentence
+// is tagged Czech or English from its text (`tagLanguages`), because Adam's videos mix both
+// (brief §2). The code here is pure (no audio, no processes), so it's unit-tested.
 
 /// One recognised chunk of a recording.
 public struct RecognizedChunk: Sendable, Hashable {
@@ -73,6 +73,22 @@ public enum TranscriptAssembly {
         return words
     }
 
+    /// Sets each sentence's language from its text. `detect` returns the language of a
+    /// sentence, or nil when it can't tell (e.g. "OK."); those keep the previous sentence's.
+    public static func tagLanguages(_ words: inout [Word], fallback: Language = .cs,
+                                    detect: (String) -> Language?) {
+        var current = fallback
+        var start = 0
+        while start < words.count {
+            var end = start
+            while end < words.count - 1 && !words[end].sentenceEnd { end += 1 }
+            let sentence = words[start...end].map(\.text).joined(separator: " ")
+            if let language = detect(sentence) { current = language }
+            for i in start...end { words[i].language = current }
+            start = end + 1
+        }
+    }
+
     /// "Hello." / "right?" / "věc!" / "konec…" / "end.\"" end a sentence.
     static func endsSentence(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: "\"'”’)»"))
@@ -100,11 +116,46 @@ extension Language {
 
 extension Project {
     /// Sets (or replaces) the transcript of a recording.
+    ///
+    /// When a recording is transcribed again, the new words get new IDs. So that nothing is
+    /// lost: items anchored to an old word move to the new word at the same time (keeping the
+    /// exact time via the offset), and corrected words keep their correction when the new
+    /// transcript heard the same thing there.
     public mutating func setTranscript(_ transcript: Transcript) {
-        if let i = transcripts.firstIndex(where: { $0.source == transcript.source }) {
-            transcripts[i] = transcript
-        } else {
+        guard let i = transcripts.firstIndex(where: { $0.source == transcript.source }) else {
             transcripts.append(transcript)
+            return
         }
+        let old = transcripts[i].words
+        var new = transcript.words
+
+        // Keep corrections.
+        for o in old where o.text != o.originalText {
+            if let n = new.firstIndex(where: {
+                $0.range.overlaps(o.range) && $0.originalText.lowercased() == o.originalText.lowercased()
+            }) {
+                new[n].text = o.text
+            }
+        }
+
+        // Re-anchor items.
+        let oldByID = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) })
+        func moved(_ anchor: Anchor) -> Anchor {
+            guard case .word(let id, let edge, let offset) = anchor, let o = oldByID[id],
+                  !new.isEmpty else { return anchor }
+            let t = edge == .start ? o.range.start : o.range.end
+            func edgeTime(_ w: Word) -> Double { edge == .start ? w.range.start : w.range.end }
+            let nearest = new.min { abs(edgeTime($0) - t) < abs(edgeTime($1) - t) }!
+            return .word(nearest.id, edge: edge, offset: offset + t - edgeTime(nearest))
+        }
+        for v in videos.indices {
+            for l in videos[v].layers.indices {
+                for k in videos[v].layers[l].items.indices {
+                    videos[v].layers[l].items[k].start = moved(videos[v].layers[l].items[k].start)
+                    videos[v].layers[l].items[k].end = moved(videos[v].layers[l].items[k].end)
+                }
+            }
+        }
+        transcripts[i] = Transcript(source: transcript.source, words: new)
     }
 }

@@ -287,6 +287,46 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@Suite struct RetranscribeTests {
+    @Test func sentencesGetTheirOwnLanguageAndUnsureOnesKeepThePrevious() {
+        func w(_ t: String, end: Bool = false) -> Word {
+            var x = Word(text: t, range: TimeRange(0, 0), language: .en); x.sentenceEnd = end; return x
+        }
+        var words = [w("Ahoj,"), w("jak"), w("se"), w("máš?", end: true), w("OK.", end: true),
+                     w("I'm"), w("fine.", end: true)]
+        TranscriptAssembly.tagLanguages(&words) { text in
+            text.contains("máš") ? .cs : text.contains("fine") ? .en : nil
+        }
+        #expect(words.map(\.language) == [.cs, .cs, .cs, .cs, .cs, .en, .en])
+    }
+
+    @Test func transcribingAgainKeepsAnchorsAndCorrections() throws {
+        var (p, vid, words) = makeSimpleProject()
+        p.transcripts[0].words[3].text = "fixed"          // a correction of "w3"
+        let layer = Layer(name: "Title", kind: .title)
+        let item = Item(start: .word(words[6].id, edge: .start, offset: 0.1),
+                        end: .word(words[7].id, edge: .end, offset: 0),
+                        content: .title(text: "Hi", style: "Bold"))
+        try p.apply(.addLayer(vid, layer))
+        try p.apply(.insertItem(vid, layer.id, item))
+        let before = ResolvedVideo(project: p, video: p.videos[0]).itemTimes[item.id]
+
+        // The new transcript hears the same words with slightly different times and new IDs.
+        let again = words.map { Word(text: $0.originalText, range: TimeRange($0.range.start + 0.05, $0.range.end),
+                                     language: .cs) }
+        p.setTranscript(Transcript(source: p.sources[0].id, words: again))
+
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.itemTimes[item.id] == before)                       // same times
+        guard case .word(let id, _, let offset)? = p.videos[0].item(item.id)?.item.start else {
+            Issue.record("start anchor should still be a word"); return
+        }
+        #expect(id == again[6].id && abs(offset - 0.05) < 1e-9)
+        #expect(p.transcripts[0].words[3].text == "fixed")
+        #expect(p.transcripts[0].words.count == 10)
+    }
+}
+
 @Suite struct ChunkerTests {
     @Test func cutsAtPausesAndSkipsSilence() {
         // 70 s at 10 ms frames: speech everywhere except pauses at 22 s and 47 s,
