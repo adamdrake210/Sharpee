@@ -24,6 +24,7 @@ struct TranscriptHeader: View {
     /// Double-clicking the header maximises the pane (handoff §7). The window layout owns pane
     /// sizes, so for now this is only a hook: flip the flag; the split view will observe it later.
     @State private var isMaximised = false
+    @State private var showPauses = false
 
     private var summary: String {
         let (words, languages) = Script.summary(project: session.project, video: session.video)
@@ -46,8 +47,10 @@ struct TranscriptHeader: View {
             }
             Spacer(minLength: 4)
             HeaderButton(title: "Pauses…", symbol: "pause", compact: width < 400) {
-                // The silence tool comes later (EDIT-006).
+                showPauses = true
             }
+            .popover(isPresented: $showPauses, arrowEdge: .bottom) { PausesPopover(session: session) }
+            .help("Shorten or remove long pauses")
             HeaderButton(title: "Find", symbol: "magnifyingglass", compact: width < 400) {
                 // Find & replace comes later.
             }

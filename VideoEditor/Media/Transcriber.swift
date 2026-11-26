@@ -43,17 +43,25 @@ nonisolated struct Transcriber {
 
     static let sampleRate = 16_000.0
 
+    /// The result: the words, and the quiet stretches of the audio (for the pause tools).
+    struct Result: Sendable {
+        var words: [Word] = []
+        var pauses: [TimeRange] = []
+    }
+
     /// Runs the whole job. `progress` is called (on a background thread) with 0…1.
     @concurrent
-    func run(progress: @escaping @Sendable (Double) -> Void) async throws -> [Word] {
+    func run(progress: @escaping @Sendable (Double) -> Void) async throws -> Result {
         guard let whisper = Self.whisperURL else { throw Failure.whisperMissing }
         guard FileManager.default.fileExists(atPath: Self.modelURL.path) else { throw Failure.modelMissing(Self.modelURL) }
 
-        guard let audio = try await Self.readAudio(sourceURL) else { return [] }   // no soundtrack: nothing to say
+        guard let audio = try await Self.readAudio(sourceURL) else { return Result() }   // no soundtrack: nothing to say
         progress(0.02)
 
-        let chunks = AudioChunker.chunks(Self.levels(audio.samples))
-        guard !chunks.isEmpty else { return [] }
+        let levels = Self.levels(audio.samples)
+        let pauses = WordTiming.pauses(levels, start: audio.startTime)
+        let chunks = AudioChunker.chunks(levels)
+        guard !chunks.isEmpty else { return Result(pauses: pauses) }
 
         try? FileManager.default.removeItem(at: workFolder)
         try FileManager.default.createDirectory(at: workFolder, withIntermediateDirectories: true)
@@ -81,10 +89,11 @@ nonisolated struct Transcriber {
                 recognized.append(chunk)
             }
         }
-        var words = TranscriptAssembly.words(from: recognized)
+        // Word edges are matched to the pauses in the audio (WordTiming).
+        var words = TranscriptAssembly.words(from: recognized, levels: levels, levelsStart: audio.startTime)
         TranscriptAssembly.tagLanguages(&words, detect: Self.sentenceLanguage)
         progress(1)
-        return words
+        return Result(words: words, pauses: pauses)
     }
 
     /// Czech or English for one sentence, or nil when the text doesn't say clearly (short
@@ -183,8 +192,11 @@ nonisolated struct Transcriber {
             // chunks. Told "Czech", it still writes English speech in English (tested on a
             // 5-minute English video), and Czech words inside English come out better.
             "-l", "cs",
-            "-oj",                 // write <file>.json next to each input
+            "-ojf",                // write <file>.json next to each input, with token details
             "-ml", "1", "-sow",    // one entry per word, split at word boundaries
+            // DTW timing: a much better start time for each token (`t_dtw`) than whisper's
+            // default word times. Needs flash attention off (`-nfa`); costs ~20% more time.
+            "-dtw", "large.v3.turbo", "-nfa",
             "-t", "8",
         ]
         for f in files { args += ["-f", f.path] }
@@ -220,13 +232,22 @@ nonisolated struct Transcriber {
     }
 
     /// whisper's JSON with `-ml 1 -sow`: one "transcription" entry per word, times in ms.
+    /// With `-ojf -dtw`, each entry also lists its tokens with a DTW time (`t_dtw`, in 10 ms
+    /// units, -1 for special tokens); the first real token's time is the word's onset.
     static func parse(_ data: Data) throws -> RecognizedChunk {
         struct Output: Decodable {
             struct Result: Decodable { let language: String? }
             struct Entry: Decodable {
                 struct Offsets: Decodable { let from: Int; let to: Int }
+                struct Token: Decodable { let text: String; let t_dtw: Int? }
                 let offsets: Offsets
                 let text: String
+                let tokens: [Token]?
+                var onset: Double? {
+                    guard let t = tokens?.first(where: { !$0.text.hasPrefix("[_") && ($0.t_dtw ?? -1) >= 0 })?.t_dtw
+                    else { return nil }
+                    return Double(t) / 100
+                }
             }
             let result: Result?
             let transcription: [Entry]
@@ -235,7 +256,8 @@ nonisolated struct Transcriber {
         let clean = Data(String(decoding: data, as: UTF8.self).utf8)
         let out = try JSONDecoder().decode(Output.self, from: clean)
         let words = out.transcription.map {
-            RecognizedWord(text: $0.text, start: Double($0.offsets.from) / 1000, end: Double($0.offsets.to) / 1000)
+            RecognizedWord(text: $0.text, start: Double($0.offsets.from) / 1000, end: Double($0.offsets.to) / 1000,
+                           onset: $0.onset)
         }
         return RecognizedChunk(offset: 0, languageCode: out.result?.language ?? "en", words: words)
     }

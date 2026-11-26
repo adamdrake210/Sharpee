@@ -129,23 +129,23 @@ final class EditorSession {
                                       workFolder: packageURL.appending(path: "cache/transcribe/\(id)"))
         Task { [weak self] in
             do {
-                let words = try await transcriber.run { p in
+                let result = try await transcriber.run { p in
                     Task { @MainActor in if self?.transcribing[id] != nil { self?.transcribing[id] = p } }
                 }
-                self?.finishTranscription(id, words: words)
+                self?.finishTranscription(id, result)
             } catch {
                 self?.failTranscription(id, source.name, error)
             }
         }
     }
 
-    private func finishTranscription(_ id: SourceID, words: [Word]) {
+    private func finishTranscription(_ id: SourceID, _ result: Transcriber.Result) {
         transcribing[id] = nil
         transcriptionRunning = false
         transcribeAgainQueue.remove(id)
         // Not an edit: not undoable, and kept in every undo snapshot (Editor.addAnalysis).
         // The revision change saves the project and starts the next transcription.
-        editor.addAnalysis { $0.setTranscript(Transcript(source: id, words: words)) }
+        editor.addAnalysis { $0.setTranscript(Transcript(source: id, words: result.words, pauses: result.pauses)) }
     }
 
     private func failTranscription(_ id: SourceID, _ name: String, _ error: Error) {
@@ -254,9 +254,43 @@ final class EditorSession {
         case .item(let id):
             perform(.deleteItems(videoID, [id]), label: "Delete item")
             selection = .none
-        case .gap, .none:
-            break   // shortening gaps by hand comes with the gap tools (EDIT-006)
+        case .gap(let word):
+            // Delete on a selected pause removes its quiet part, leaving a short natural gap.
+            do {
+                try editor.apply([.shortenPausesAfter(videoID, word, to: 0)], label: "Remove pause")
+                selection = .none
+            } catch EditError.nothingToCut {
+                lastError = "This pause can't be shortened: the audio isn't quiet there "
+                    + "(breathing, background noise or a sound that wasn't transcribed)."
+            } catch {
+                lastError = "\(error)"
+            }
+        case .none:
+            break
         }
+    }
+
+    // MARK: Pauses (EDIT-003/004)
+
+    /// Pauses in the edited video that the pause tools can shorten, cached per revision.
+    var pauses: [TimelinePause] {
+        let revision = editor.revision
+        if revision != cachedPausesRevision {
+            cachedPauses = Pauses.find(project: project, video: video)
+            cachedPausesRevision = revision
+        }
+        return cachedPauses
+    }
+    @ObservationIgnored private var cachedPauses: [TimelinePause] = []
+    @ObservationIgnored private var cachedPausesRevision = -1
+
+    /// True when some recording has pause data (transcribed with the current version).
+    var hasPauseData: Bool { project.transcripts.contains { !$0.pauses.isEmpty } }
+
+    /// Shortens (or, with `length` 0, removes) every pause longer than `minimum`. One undo step.
+    func shortenPauses(longerThan minimum: Double, to length: Double) {
+        let label = length == 0 ? "Remove pauses" : "Shorten pauses"
+        perform(.shortenPauses(videoID, longerThan: minimum, to: length), label: label)
     }
 
     /// S: split the clip under the playhead.
