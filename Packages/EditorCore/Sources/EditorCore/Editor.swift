@@ -95,6 +95,18 @@ public final class Editor {
         }
     }
 
+    /// Adds the result of background analysis (e.g. a finished transcript) to the project.
+    ///
+    /// This isn't an edit: it isn't on the undo stack and isn't in History. It's also written
+    /// into every undo/redo snapshot, so undoing an earlier edit never takes the transcript
+    /// away again.
+    public func addAnalysis(_ change: (inout Project) -> Void) {
+        change(&project)
+        for i in undoStack.indices { change(&undoStack[i].before) }
+        for i in redoStack.indices { change(&redoStack[i].after) }
+        revision += 1
+    }
+
     /// Replaces the whole project, e.g. after opening a file. Clears undo.
     public func load(_ project: Project) {
         self.project = project

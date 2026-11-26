@@ -248,3 +248,41 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         }
     }
 }
+
+@MainActor
+@Suite struct TranscriptionTests {
+    @Test func chunksBecomeWordsWithSentencesParagraphsAndLanguages() {
+        let chunks = [
+            RecognizedChunk(offset: 0, languageCode: "en", words: [
+                .init(text: " So", start: 0.0, end: 0.2), .init(text: " today", start: 0.25, end: 0.6),
+                .init(text: " Czech", start: 0.7, end: 1.0), .init(text: ".", start: 1.0, end: 1.0),
+                .init(text: "[BLANK_AUDIO]", start: 1.0, end: 3.0),
+            ]),
+            // Starts 2 s after the last English word: a pause after a sentence → new paragraph.
+            RecognizedChunk(offset: 3.0, languageCode: "cs", words: [
+                .init(text: " Dobrý", start: 0.0, end: 0.3), .init(text: " den!", start: 0.35, end: 0.7),
+            ]),
+        ]
+        let words = TranscriptAssembly.words(from: chunks)
+        #expect(words.map(\.text) == ["So", "today", "Czech.", "Dobrý", "den!"])
+        #expect(words.map(\.language) == [.en, .en, .en, .cs, .cs])
+        #expect(words[2].sentenceEnd && words[4].sentenceEnd && !words[1].sentenceEnd)
+        #expect(words.map(\.paragraphStart) == [true, false, false, true, false])
+        #expect(words[3].range == TimeRange(3.0, 3.3))
+    }
+
+    @Test func analysisSurvivesUndo() throws {
+        let editor = Editor(project: .empty(name: "T"))
+        let media = SourceMedia(name: "a.mov", location: .referenced(path: "/a", bookmark: nil), kind: .camera,
+                                duration: 5, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        try editor.apply(.appendMedia(editor.project.videos[0].id, media), label: "Import")
+        try editor.apply(.split(editor.project.videos[0].id, at: 2), label: "Split")
+        editor.addAnalysis { $0.setTranscript(Transcript(source: media.id, words: [
+            Word(text: "Hi", range: TimeRange(0.5, 0.8), language: .en)])) }
+        editor.undo()   // undo the split: the transcript must stay
+        #expect(editor.project.transcript(for: media.id)?.words.count == 1)
+        editor.redo()
+        #expect(editor.project.transcript(for: media.id)?.words.count == 1)
+        #expect(editor.history.map(\.label) == ["Import", "Split"])
+    }
+}
