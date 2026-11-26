@@ -20,13 +20,16 @@ public enum WordTiming {
     /// Level (dBFS) above which a frame counts as speech: a bit above the recording's noise
     /// floor, scaled by how loud the speech is compared to that floor. When quiet and loud
     /// parts barely differ (all speech, or all noise), nothing counts as quiet.
-    public static func speechThreshold(_ db: [Float]) -> Float {
-        guard !db.isEmpty else { return -.infinity }
+    public static func speechThreshold(_ db: [Float]) -> Float { speechLevels(db).threshold }
+
+    /// The speech threshold and the typical speech level (95th percentile).
+    static func speechLevels(_ db: [Float]) -> (threshold: Float, speech: Float) {
+        guard !db.isEmpty else { return (-.infinity, 0) }
         let sorted = db.sorted()
         let floor = sorted[sorted.count / 20]          // 5th percentile ≈ background noise
         let loud = sorted[sorted.count * 19 / 20]      // 95th percentile ≈ speech
-        guard loud - floor >= 12 else { return -.infinity }
-        return floor + max(6, 0.35 * (loud - floor))
+        guard loud - floor >= 12 else { return (-.infinity, loud) }
+        return (floor + max(6, 0.35 * (loud - floor)), loud)
     }
 
     /// The pauses in a recording, in source time. `start` is the source time of the first
@@ -35,7 +38,7 @@ public enum WordTiming {
         let db = levels.db
         let f = levels.frameSeconds
         guard !db.isEmpty, f > 0 else { return [] }
-        let threshold = speechThreshold(db)
+        let (threshold, speech) = speechLevels(db)
 
         // Runs of quiet frames.
         var quiet: [Range<Int>] = []
@@ -54,7 +57,9 @@ public enum WordTiming {
         let blip = Int((minimumSound / f).rounded())
         var merged: [Range<Int>] = []
         for r in quiet {
-            if let last = merged.last, r.lowerBound - last.upperBound <= blip {
+            // …unless that sound is nearly as loud as speech: then it might be speech.
+            if let last = merged.last, r.lowerBound - last.upperBound <= blip,
+               db[last.upperBound..<r.lowerBound].allSatisfy({ $0 < speech - 8 }) {
                 merged[merged.count - 1] = last.lowerBound..<r.upperBound
             } else {
                 merged.append(r)

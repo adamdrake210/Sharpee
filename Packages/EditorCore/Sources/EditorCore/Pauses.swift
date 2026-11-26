@@ -12,6 +12,11 @@ public struct TimelinePause: Sendable, Hashable {
     /// The last kept word before it (nil before the first word). Identifies the transcript
     /// gap it belongs to.
     public var afterWord: WordID?
+
+    /// Its length as heard between two words, i.e. including the pad left next to speech
+    /// on both sides. This is what the transcript's gap pills show and what the pause tools'
+    /// settings mean ("longer than 1 s", "shorten to 0.3 s").
+    public var length: Double { time.duration + 2 * WordTiming.pad }
 }
 
 /// Finding and shortening pauses.
@@ -54,13 +59,14 @@ public enum Pauses {
         return out
     }
 
-    /// Shortens each pause to `length` seconds by removing its middle. Pauses already that
-    /// short are left alone.
+    /// Shortens each pause to `length` seconds as heard (`TimelinePause.length`) by removing
+    /// its middle. Pauses already that short are left alone. 0 leaves just the pads.
     static func shorten(_ pauses: [TimelinePause], to length: Double, in video: inout Video, project: Project) {
+        let quiet = max(0, length - 2 * WordTiming.pad)     // quiet time to keep
         // Source ranges to remove, per segment.
         var removals: [Int: [TimeRange]] = [:]
-        for p in pauses where p.sourceRange.duration > length + 0.001 {
-            let keep = max(0, length) / 2
+        for p in pauses where p.sourceRange.duration > quiet + 0.001 {
+            let keep = quiet / 2
             removals[p.segmentIndex, default: []].append(TimeRange(p.sourceRange.start + keep, p.sourceRange.end - keep))
         }
         var spine: [Segment] = []

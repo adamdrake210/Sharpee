@@ -398,23 +398,25 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         let pauses = Pauses.find(project: p, video: p.videos[0])
         #expect(pauses.count == 9)
         #expect(abs(pauses[0].time.duration - 0.4) < 1e-9)       // 0.5 s minus 0.05 s pad each side
+        #expect(abs(pauses[0].length - 0.5) < 1e-9)              // as heard
         #expect(pauses[0].afterWord == words[0].id)
         #expect(abs(pauses[2].time.duration - 0.1) < 1e-9)       // only the quiet part
     }
 
     @Test func shortenAllRemovesTheMiddleAndNeverTheSound() throws {
         var (p, vid, words) = project()
-        try p.apply(.shortenPauses(vid, longerThan: 0.3, to: 0.2))
+        try p.apply(.shortenPauses(vid, longerThan: 0.3, to: 0.3))
         let r = ResolvedVideo(project: p, video: p.videos[0])
-        // 8 pauses lost 0.2 s each; the one with a sound in it (0.1 s of quiet) is untouched.
+        // 8 pauses (0.5 s as heard) lost 0.2 s each; the one with a sound in it (0.2 s of
+        // quiet as heard) is untouched.
         #expect(abs(r.duration - (15 - 8 * 0.2)) < 1e-9)
         #expect(r.keptWords.count == 10)
         // Every word keeps its full length.
         for w in words { #expect(abs(r.wordTimes[w.id]!.duration - 1) < 1e-9) }
-        // The gap after w0 is now 0.05 + 0.2 + 0.05.
+        // The gap after w0 is now 0.3 s.
         #expect(abs(r.wordTimes[words[1].id]!.start - r.wordTimes[words[0].id]!.end - 0.3) < 1e-9)
         // Nothing to shorten any more.
-        #expect(throws: EditError.self) { try p.apply(.shortenPauses(vid, longerThan: 0.3, to: 0.2)) }
+        #expect(throws: EditError.self) { try p.apply(.shortenPauses(vid, longerThan: 0.3, to: 0.3)) }
     }
 
     @Test func shortenOneGap() throws {

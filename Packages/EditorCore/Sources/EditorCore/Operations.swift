@@ -81,7 +81,7 @@ extension Project {
 
         case .shortenPauses(let videoID, let minimum, let length):
             try editVideo(videoID) { video, project in
-                let pauses = Pauses.find(project: project, video: video).filter { $0.time.duration > minimum + 0.001 }
+                let pauses = Pauses.find(project: project, video: video).filter { $0.length > minimum + 0.001 }
                 guard !pauses.isEmpty else { throw EditError.nothingToCut }
                 Pauses.shorten(pauses, to: length, in: &video, project: project)
             }
@@ -89,7 +89,9 @@ extension Project {
         case .shortenPausesAfter(let videoID, let word, let length):
             try editVideo(videoID) { video, project in
                 let pauses = Pauses.find(project: project, video: video).filter { $0.afterWord == word }
-                guard pauses.contains(where: { $0.time.duration > length + 0.001 }) else { throw EditError.nothingToCut }
+                guard pauses.contains(where: { $0.length > max(length, 2 * WordTiming.pad) + 0.001 }) else {
+                    throw EditError.nothingToCut
+                }
                 Pauses.shorten(pauses, to: length, in: &video, project: project)
             }
 
