@@ -16,6 +16,9 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case restore(VideoID, source: SourceID, range: TimeRange)       // click a cut marker
     case split(VideoID, at: Double)                                 // EDIT-001: "S"
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
+    /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
+    /// the end of the scene. Undo takes it out of the scene and the project again.
+    case appendMedia(VideoID, SourceMedia)                          // import / drop a file
 
     // Layers
     case addLayer(VideoID, Layer)                                   // added at the front
@@ -33,6 +36,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
     case emptyText
     case nothingToCut
     case outsideVideo
+    case emptyMedia
 
     public var description: String {
         switch self {
@@ -45,6 +49,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
         case .emptyText: "A word can't be empty. Delete it instead to cut it."
         case .nothingToCut: "Nothing to cut there."
         case .outsideVideo: "That time is outside the video."
+        case .emptyMedia: "That file has no video or sound to play."
         }
     }
 }
@@ -79,6 +84,14 @@ extension Project {
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 video.spine[i].zoom = zoom
+            }
+
+        case .appendMedia(let videoID, let media):
+            guard media.duration > 0 else { throw EditError.emptyMedia }
+            guard videos.contains(where: { $0.id == videoID }) else { throw EditError.unknownVideo }
+            if source(media.id) == nil { sources.append(media) }
+            try editVideo(videoID) { video, _ in
+                video.spine.append(Segment(source: media.id, range: TimeRange(0, media.duration)))
             }
 
         case .addLayer(let videoID, let layer):

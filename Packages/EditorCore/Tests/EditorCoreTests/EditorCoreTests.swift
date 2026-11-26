@@ -213,3 +213,38 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(log.split(separator: "\n").count == 2)
     }
 }
+
+@MainActor
+@Suite struct ImportTests {
+    func media(_ name: String, _ duration: Double) -> SourceMedia {
+        SourceMedia(name: name, location: .referenced(path: "/tmp/\(name)", bookmark: nil), kind: .camera,
+                    duration: duration, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+    }
+
+    @Test func appendingMediaPlacesTheWholeFileAtTheEnd() throws {
+        let editor = Editor(project: .empty(name: "Test"))
+        let video = editor.project.videos[0].id
+        let a = media("a.mov", 10), b = media("b.mov", 4)
+        try editor.apply(.appendMedia(video, a), label: "Import")
+        try editor.apply(.appendMedia(video, b), label: "Import")
+        let resolved = ResolvedVideo(project: editor.project, video: editor.project.videos[0])
+        #expect(editor.project.sources.map(\.name) == ["a.mov", "b.mov"])
+        #expect(resolved.duration == 14)
+        #expect(resolved.segments[1].timeline == TimeRange(10, 14))
+        // No transcript yet: the script shows a placeholder per recording.
+        let tokens = Script.tokens(project: editor.project, video: editor.project.videos[0])
+        #expect(tokens.filter { if case .transcribing = $0 { true } else { false } }.count == 2)
+
+        // Undo removes it from the scene and the project.
+        editor.undo()
+        #expect(editor.project.sources.count == 1)
+        #expect(editor.project.videos[0].spine.count == 1)
+    }
+
+    @Test func emptyMediaIsRefused() {
+        let editor = Editor(project: .empty(name: "Test"))
+        #expect(throws: EditError.emptyMedia) {
+            try editor.apply(.appendMedia(editor.project.videos[0].id, media("x.mov", 0)), label: "Import")
+        }
+    }
+}

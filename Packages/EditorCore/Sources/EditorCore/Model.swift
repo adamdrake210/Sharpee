@@ -49,7 +49,7 @@ public struct Project: Codable, Sendable {
 }
 
 /// A media file used by the project (a recording, screen capture, clip…).
-public struct SourceMedia: Codable, Sendable, Identifiable {
+public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
     public var id = SourceID()
     public var name: String                 // file name shown in the UI, e.g. "intro-talking-head.mov"
     public var location: MediaLocation
@@ -262,5 +262,14 @@ public struct Transform: Codable, Sendable, Hashable {
     public var scale: Double = 1
     public init(x: Double = 0.5, y: Double = 0.5, scale: Double = 1) {
         self.x = x; self.y = y; self.scale = scale
+    }
+}
+
+extension Project {
+    /// A new, empty project with one long-form video, ready for media to be added.
+    public static func empty(name: String) -> Project {
+        var p = Project(name: name)
+        p.videos = [Video(name: name)]
+        return p
     }
 }
