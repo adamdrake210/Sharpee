@@ -1,0 +1,215 @@
+import Foundation
+import Testing
+@testable import EditorCore
+
+// Tests use Swift Testing (`@Test`, `#expect`). Run with: cd Packages/EditorCore && swift test
+
+/// A tiny project: one recording of ten 1-second words with 0.5 s pauses between them.
+/// Word i runs from 1.5·i to 1.5·i + 1 in source time.
+func makeSimpleProject() -> (Project, VideoID, [Word]) {
+    var p = Project(name: "Test")
+    let src = SourceMedia(name: "a.mov", location: .referenced(path: "/a.mov", bookmark: nil),
+                          kind: .camera, duration: 15, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+    let words = (0..<10).map { i in
+        Word(text: "w\(i)", range: TimeRange(1.5 * Double(i), 1.5 * Double(i) + 1), language: .en,
+             paragraphStart: i == 0)
+    }
+    p.sources = [src]
+    p.transcripts = [Transcript(source: src.id, words: words)]
+    var v = Video(name: "Long-form")
+    v.spine = [Segment(source: src.id, range: TimeRange(0, 15))]
+    p.videos = [v]
+    return (p, v.id, words)
+}
+
+@Suite struct ResolverTests {
+    @Test func wordsMapToTimelineWhenUncut() {
+        let (p, _, words) = makeSimpleProject()
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 15)
+        #expect(r.keptWords.count == 10)
+        #expect(r.wordTimes[words[3].id] == TimeRange(4.5, 5.5))
+        #expect(r.word(at: 4.9) == words[3].id)
+        #expect(r.word(at: 5.6) == words[3].id)     // in the pause after w3: still w3
+    }
+}
+
+@Suite struct CuttingTests {
+    @Test func deletingWordsRemovesThemAndTheirTrailingPause() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.deleteWords(vid, from: words[2].id, through: words[3].id))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        // Cut from start of w2 (3.0) to start of w4 (6.0): 3 s shorter.
+        #expect(r.duration == 12)
+        #expect(r.wordTimes[words[2].id] == nil)
+        #expect(r.wordTimes[words[3].id] == nil)
+        #expect(r.wordTimes[words[4].id]?.start == 3.0)   // w4 now sits where w2 was
+        #expect(p.videos[0].spine.count == 2)
+    }
+
+    @Test func restoringACutPutsTheWordsBackAndJoinsTheClip() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.deleteWords(vid, from: words[2].id, through: words[3].id))
+        let tokens = Script.tokens(project: p, video: p.videos[0])
+        let marker = tokens.compactMap { if case .cut(let m) = $0 { m } else { nil } }.first
+        #expect(marker?.removedText == "w2 w3")
+        try p.apply(.restore(vid, source: marker!.source, range: marker!.range))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 15)
+        #expect(r.keptWords.count == 10)
+        #expect(p.videos[0].spine.count == 1)            // the two pieces joined again
+    }
+
+    @Test func deletingTheLastWordsCutsToTheirEnd() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.deleteWords(vid, from: words[8].id, through: words[9].id))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        // From w8 start (12.0) to w9 end (14.5); the 0.5 s tail stays.
+        #expect(abs(r.duration - 12.5) < 1e-9)
+    }
+
+    @Test func correctingAWordNeverCuts() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.correctWord(words[1].id, text: "Czech"))
+        let r = ResolvedVideo(project: p, video: p.video(vid)!)
+        #expect(r.duration == 15)
+        #expect(p.word(words[1].id)?.word.text == "Czech")
+        #expect(p.word(words[1].id)?.word.originalText == "w1")
+        #expect(throws: EditError.emptyText) { try p.apply(.correctWord(words[1].id, text: "  ")) }
+    }
+
+    @Test func splitMakesTwoIdenticalPieces() throws {
+        var (p, vid, _) = makeSimpleProject()
+        p.videos[0].spine[0].zoom = Zoom()
+        try p.apply(.split(vid, at: 7))
+        let spine = p.videos[0].spine
+        #expect(spine.count == 2)
+        #expect(spine[0].range == TimeRange(0, 7))
+        #expect(spine[1].range == TimeRange(7, 15))
+        #expect(spine[1].zoom == Zoom())
+        #expect(spine[0].id != spine[1].id)
+    }
+}
+
+@Suite struct AnchorTests {
+    @Test func itemsFollowTheSpeechWhenEarlierWordsAreCut() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let layer = Layer(name: "Title", kind: .title)
+        let item = Item(start: .word(words[6].id, edge: .start, offset: 0),
+                        end: .word(words[7].id, edge: .end, offset: 0),
+                        content: .title(text: "Hi", style: "Bold"))
+        try p.apply(.addLayer(vid, layer))
+        try p.apply(.insertItem(vid, layer.id, item))
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).itemTimes[item.id] == TimeRange(9, 11.5))
+
+        try p.apply(.deleteWords(vid, from: words[1].id, through: words[2].id))   // 3 s earlier
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).itemTimes[item.id] == TimeRange(6, 8.5))
+    }
+
+    @Test func anchorOnACutWordMovesToTheNextWord() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let layer = Layer(name: "Title", kind: .title)
+        let item = Item(start: .word(words[4].id, edge: .start, offset: 0),
+                        end: .word(words[6].id, edge: .end, offset: 0),
+                        content: .title(text: "Hi", style: "Bold"))
+        try p.apply(.addLayer(vid, layer))
+        try p.apply(.insertItem(vid, layer.id, item))
+        try p.apply(.deleteWords(vid, from: words[4].id, through: words[4].id))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.itemTimes[item.id]?.start == r.wordTimes[words[5].id]?.start)
+    }
+
+    @Test func absoluteAnchorsStayPut() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let layer = Layer(name: "Music", kind: .music,
+                          items: [Item(start: .absolute(0), end: .absolute(5), content: .sound(name: "intro"))])
+        try p.apply(.addLayer(vid, layer))
+        try p.apply(.deleteWords(vid, from: words[0].id, through: words[1].id))
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).itemTimes[layer.items[0].id] == TimeRange(0, 5))
+    }
+}
+
+@Suite struct LayerOrderTests {
+    @Test func moveLayerForwardAndBack() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let a = Layer(name: "A", kind: .image), b = Layer(name: "B", kind: .title), c = Layer(name: "C", kind: .caption)
+        for l in [a, b, c] { try p.apply(.addLayer(vid, l)) }
+        try p.apply(.moveLayer(vid, a.id, .forward))
+        #expect(p.videos[0].layers.map(\.name) == ["B", "A", "C"])
+        try p.apply(.moveLayer(vid, c.id, .toBack))
+        #expect(p.videos[0].layers.map(\.name) == ["C", "B", "A"])
+        try p.apply(.moveLayer(vid, c.id, .backward))      // already at the back: no change
+        #expect(p.videos[0].layers.map(\.name) == ["C", "B", "A"])
+    }
+}
+
+@MainActor @Suite struct EditorTests {
+    @Test func undoRedoAndFailedTransactions() throws {
+        let (p, vid, words) = makeSimpleProject()
+        let editor = Editor(project: p)
+        try editor.apply(.deleteWords(vid, from: words[0].id, through: words[0].id), label: "Cut")
+        try editor.apply(.correctWord(words[5].id, text: "five"), label: "Correct")
+        #expect(editor.history.map(\.label) == ["Cut", "Correct"])
+
+        // A transaction with one bad operation changes nothing.
+        let before = ResolvedVideo(project: editor.project, video: editor.project.videos[0]).duration
+        #expect(throws: EditError.self) {
+            try editor.apply([.deleteWords(vid, from: words[1].id, through: words[1].id),
+                              .correctWord(WordID(), text: "x")], label: "Bad")
+        }
+        #expect(ResolvedVideo(project: editor.project, video: editor.project.videos[0]).duration == before)
+        #expect(editor.history.count == 2)
+
+        editor.undo()
+        #expect(editor.project.word(words[5].id)?.word.text == "w5")
+        editor.redo()
+        #expect(editor.project.word(words[5].id)?.word.text == "five")
+
+        editor.revert(to: editor.history[0].id)
+        #expect(editor.history.isEmpty)
+        #expect(ResolvedVideo(project: editor.project, video: editor.project.videos[0]).duration == 15)
+    }
+}
+
+@Suite struct ScriptTests {
+    @Test func gapsCutsAndDividers() throws {
+        let (p, _) = SampleProject.make()
+        let tokens = Script.tokens(project: p, video: p.videos[0], transcribing: [:])
+        let cuts = tokens.filter { if case .cut = $0 { true } else { false } }
+        let gaps = tokens.compactMap { if case .gap(_, let d) = $0 { d } else { nil } }
+        let dividers = tokens.filter { if case .recordingDivider = $0 { true } else { false } }
+        let transcribing = tokens.filter { if case .transcribing = $0 { true } else { false } }
+        #expect(cuts.count == 4)
+        #expect(gaps.contains { abs($0 - 1.2) < 0.01 })
+        #expect(dividers.count == 2)
+        #expect(transcribing.count == 1)
+        #expect(tokens.contains(.languageSwitch(.en)))
+        // Zoom splits must not show up as cuts.
+        #expect(p.videos[0].spine.contains { $0.zoom != nil })
+    }
+
+    @Test func timecodeFormatting() {
+        #expect(Timecode.string(134.08) == "02:14.08")
+        #expect(Timecode.string(133.4, decimals: 1) == "02:13.4")
+        #expect(Timecode.string(3725, decimals: 0) == "1:02:05")
+    }
+}
+
+@Suite struct PersistenceTests {
+    @Test func saveAndLoadRoundTrip() throws {
+        let (p, _) = SampleProject.make()
+        let dir = FileManager.default.temporaryDirectory.appending(path: "test-\(UUID()).vedproj")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try ProjectStore.save(p, to: dir)
+        let loaded = try ProjectStore.load(from: dir)
+        #expect(loaded.name == p.name)
+        #expect(loaded.videos[0].spine == p.videos[0].spine)
+        #expect(loaded.transcripts[0].words == p.transcripts[0].words)
+
+        let tx = Transaction(label: "Cut", origin: .agent(name: "Claude Code"), ops: [.split(p.videos[0].id, at: 3)], timestamp: Date())
+        try ProjectStore.appendToLog(tx, in: dir)
+        try ProjectStore.appendToLog(tx, in: dir)
+        let log = try String(contentsOf: dir.appending(path: "log/operations.jsonl"), encoding: .utf8)
+        #expect(log.split(separator: "\n").count == 2)
+    }
+}

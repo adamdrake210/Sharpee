@@ -1,0 +1,245 @@
+import Foundation
+
+/// Every change to a project is one of these (design doc §4.1). The UI, keyboard shortcuts,
+/// the command bar and external agents all send the same values, which is what makes undo,
+/// the audit log and the agent API consistent (NFR-006).
+///
+/// Operations are intent-level ("delete these words"), not field-level ("set x to 3"), so the
+/// audit log reads like a list of edits and an LLM can produce them easily.
+public enum Operation: Codable, Sendable, Hashable {
+    // Transcript (shared across videos)
+    case correctWord(WordID, text: String)                          // TXT-006: text only, never cuts
+    case setLanguage(from: WordID, through: WordID, Language)       // override detection
+
+    // Spine (per video)
+    case deleteWords(VideoID, from: WordID, through: WordID)        // TXT-002: cut by text
+    case restore(VideoID, source: SourceID, range: TimeRange)       // click a cut marker
+    case split(VideoID, at: Double)                                 // EDIT-001: "S"
+    case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
+
+    // Layers
+    case addLayer(VideoID, Layer)                                   // added at the front
+    case insertItem(VideoID, LayerID, Item)
+    case updateItem(VideoID, Item)                                  // replace by ID
+    case deleteItems(VideoID, [ItemID])
+    case moveLayer(VideoID, LayerID, StackMove)                     // QUICK-010: ⇧] / ⇧[
+
+    public enum StackMove: String, Codable, Sendable { case forward, backward, toFront, toBack }
+}
+
+public enum EditError: Error, Equatable, CustomStringConvertible {
+    case unknownVideo, unknownWord, unknownLayer, unknownItem, unknownSegment
+    case wordsInDifferentRecordings
+    case emptyText
+    case nothingToCut
+    case outsideVideo
+
+    public var description: String {
+        switch self {
+        case .unknownVideo: "That video doesn't exist."
+        case .unknownWord: "That word doesn't exist."
+        case .unknownLayer: "That layer doesn't exist."
+        case .unknownItem: "That item doesn't exist."
+        case .unknownSegment: "That clip doesn't exist."
+        case .wordsInDifferentRecordings: "The words must come from the same recording."
+        case .emptyText: "A word can't be empty. Delete it instead to cut it."
+        case .nothingToCut: "Nothing to cut there."
+        case .outsideVideo: "That time is outside the video."
+        }
+    }
+}
+
+// MARK: - Applying operations
+
+extension Project {
+    /// Applies one operation. Throws (and the Editor then discards the whole transaction)
+    /// if the operation doesn't make sense, so a bad LLM edit never half-applies.
+    public mutating func apply(_ op: Operation) throws {
+        switch op {
+        case .correctWord(let id, let text):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { throw EditError.emptyText }
+            try updateWords(from: id, through: id) { $0.text = trimmed }
+
+        case .setLanguage(let from, let through, let language):
+            try updateWords(from: from, through: through) { $0.language = language }
+
+        case .deleteWords(let videoID, let from, let through):
+            try editVideo(videoID) { video, project in
+                try Spine.deleteWords(in: &video, project: project, from: from, through: through)
+            }
+
+        case .restore(let videoID, let source, let range):
+            try editVideo(videoID) { video, _ in Spine.restore(in: &video, source: source, range: range) }
+
+        case .split(let videoID, let time):
+            try editVideo(videoID) { video, project in try Spine.split(in: &video, project: project, at: time) }
+
+        case .setZoom(let videoID, let segmentID, let zoom):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                video.spine[i].zoom = zoom
+            }
+
+        case .addLayer(let videoID, let layer):
+            try editVideo(videoID) { video, _ in video.layers.append(layer) }
+
+        case .insertItem(let videoID, let layerID, let item):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.layers.firstIndex(where: { $0.id == layerID }) else { throw EditError.unknownLayer }
+                video.layers[i].items.append(item)
+            }
+
+        case .updateItem(let videoID, let item):
+            try editVideo(videoID) { video, _ in
+                guard let (l, i) = video.indexOfItem(item.id) else { throw EditError.unknownItem }
+                video.layers[l].items[i] = item
+            }
+
+        case .deleteItems(let videoID, let ids):
+            try editVideo(videoID) { video, _ in
+                for id in ids { guard video.indexOfItem(id) != nil else { throw EditError.unknownItem } }
+                for l in video.layers.indices { video.layers[l].items.removeAll { ids.contains($0.id) } }
+            }
+
+        case .moveLayer(let videoID, let layerID, let move):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.layers.firstIndex(where: { $0.id == layerID }) else { throw EditError.unknownLayer }
+                let layer = video.layers.remove(at: i)
+                let target: Int = switch move {
+                case .forward: min(i + 1, video.layers.count)
+                case .backward: max(i - 1, 0)
+                case .toFront: video.layers.count
+                case .toBack: 0
+                }
+                video.layers.insert(layer, at: target)
+            }
+        }
+    }
+
+    /// Runs `body` on a copy of the video and stores it back.
+    private mutating func editVideo(_ id: VideoID, _ body: (inout Video, Project) throws -> Void) throws {
+        guard let i = videos.firstIndex(where: { $0.id == id }) else { throw EditError.unknownVideo }
+        var video = videos[i]
+        try body(&video, self)
+        videos[i] = video
+    }
+
+    /// Changes every word from `from` through `through` (inclusive, same recording).
+    private mutating func updateWords(from: WordID, through: WordID, _ change: (inout Word) -> Void) throws {
+        for t in transcripts.indices {
+            guard let a = transcripts[t].words.firstIndex(where: { $0.id == from }) else { continue }
+            guard let b = transcripts[t].words.firstIndex(where: { $0.id == through }) else {
+                throw project(hasWord: through) ? EditError.wordsInDifferentRecordings : EditError.unknownWord
+            }
+            for i in min(a, b)...max(a, b) { change(&transcripts[t].words[i]) }
+            return
+        }
+        throw EditError.unknownWord
+    }
+
+    private func project(hasWord id: WordID) -> Bool { word(id) != nil }
+}
+
+extension Video {
+    func indexOfItem(_ id: ItemID) -> (layer: Int, item: Int)? {
+        for (l, layer) in layers.enumerated() {
+            if let i = layer.items.firstIndex(where: { $0.id == id }) { return (l, i) }
+        }
+        return nil
+    }
+}
+
+// MARK: - Spine editing
+
+/// The rules for cutting and restoring the main recordings.
+enum Spine {
+    /// Cuts the words `from`…`through` (in play order) out of the video.
+    ///
+    /// The cut runs from the start of the first word to the start of the next kept word, so the
+    /// pause *after* the deleted words goes with them and the pause *before* them stays. That
+    /// leaves one natural pause instead of two pauses back to back.
+    static func deleteWords(in video: inout Video, project: Project, from: WordID, through: WordID) throws {
+        let resolved = ResolvedVideo(project: project, video: video)
+        guard let a = resolved.keptWords.firstIndex(of: from),
+              let b = resolved.keptWords.firstIndex(of: through) else { throw EditError.unknownWord }
+        let first = resolved.keptWords[min(a, b)], last = resolved.keptWords[max(a, b)]
+        let start = resolved.wordTimes[first]!.start
+        var end = resolved.wordTimes[last]!.end
+        // Extend to the next kept word if it plays straight on in the same segment.
+        let nextIndex = max(a, b) + 1
+        if nextIndex < resolved.keptWords.count,
+           let lastSeg = resolved.segment(at: resolved.wordTimes[last]!.start),
+           let nextStart = resolved.wordTimes[resolved.keptWords[nextIndex]]?.start,
+           lastSeg.timeline.contains(nextStart) {
+            end = nextStart
+        }
+        guard end > start else { throw EditError.nothingToCut }
+        removeTimeline(TimeRange(start, end), from: &video, resolved: resolved)
+    }
+
+    /// Removes a stretch of timeline, trimming or splitting the segments it touches.
+    static func removeTimeline(_ cut: TimeRange, from video: inout Video, resolved: ResolvedVideo) {
+        var newSpine: [Segment] = []
+        for placed in resolved.segments {
+            let seg = placed.segment
+            guard placed.timeline.overlaps(cut) else { newSpine.append(seg); continue }
+            // Part before the cut.
+            if cut.start > placed.timeline.start {
+                var before = seg
+                before.range.end = seg.range.start + (cut.start - placed.timeline.start)
+                newSpine.append(before)
+            }
+            // Part after the cut (a new ID, because it's now a separate piece).
+            if cut.end < placed.timeline.end {
+                var after = seg
+                if cut.start > placed.timeline.start { after.id = SegmentID() }
+                after.range.start = seg.range.start + (cut.end - placed.timeline.start)
+                newSpine.append(after)
+            }
+        }
+        video.spine = newSpine.filter { $0.range.duration > 0.0005 }
+    }
+
+    /// Puts a cut stretch of a source back (clicking a cut marker). It goes next to the segment
+    /// of the same source that ends where it starts, and the pieces join up again.
+    static func restore(in video: inout Video, source: SourceID, range: TimeRange) {
+        if let i = video.spine.firstIndex(where: { $0.source == source && abs($0.range.end - range.start) < 0.001 }) {
+            video.spine[i].range.end = range.end
+            // If the following piece continues straight on, merge it back in (undoing the split
+            // the cut made), as long as it looks the same.
+            let j = i + 1
+            if j < video.spine.count, video.spine[j].source == source,
+               abs(video.spine[j].range.start - range.end) < 0.001,
+               video.spine[j].sameLook(as: video.spine[i]) {
+                video.spine[i].range.end = video.spine[j].range.end
+                video.spine.remove(at: j)
+            }
+        } else if let j = video.spine.firstIndex(where: { $0.source == source && abs($0.range.start - range.end) < 0.001 }) {
+            video.spine[j].range.start = range.start
+        } else {
+            // Nothing adjacent: insert before the first later piece of the same source, or at the end.
+            let seg = Segment(source: source, range: range)
+            let j = video.spine.firstIndex { $0.source == source && $0.range.start >= range.end } ?? video.spine.count
+            video.spine.insert(seg, at: j)
+        }
+    }
+
+    /// Splits the segment under the playhead into two identical pieces.
+    static func split(in video: inout Video, project: Project, at time: Double) throws {
+        let resolved = ResolvedVideo(project: project, video: video)
+        guard let placed = resolved.segments.first(where: { $0.timeline.contains(time) }),
+              time - placed.timeline.start > 0.001 else {
+            // Splitting exactly on an existing boundary does nothing, which is fine.
+            if time >= 0, time <= resolved.duration { return }
+            throw EditError.outsideVideo
+        }
+        var first = placed.segment
+        var second = placed.segment
+        second.id = SegmentID()
+        let sourceTime = placed.segment.range.start + (time - placed.timeline.start)
+        first.range.end = sourceTime
+        second.range.start = sourceTime
+        video.spine.replaceSubrange(placed.index...placed.index, with: [first, second])
+    }
+}

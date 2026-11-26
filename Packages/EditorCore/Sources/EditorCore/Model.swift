@@ -1,0 +1,264 @@
+import Foundation
+
+// The project model (design doc §3). Everything is a plain value type (struct/enum), so:
+// - copying a Project is cheap (Swift arrays are copy-on-write), which makes snapshot undo easy;
+// - the whole thing turns into JSON with Codable for saving and for sending to the LLM.
+//
+// Times are in seconds (Double). "Source time" means a position inside a media file;
+// "timeline time" means a position in the edited video. The resolver converts between them.
+
+/// A start/end pair in seconds. `end` is exclusive.
+public struct TimeRange: Codable, Hashable, Sendable {
+    public var start: Double
+    public var end: Double
+    public init(_ start: Double, _ end: Double) { self.start = start; self.end = end }
+    public var duration: Double { end - start }
+    public func contains(_ t: Double) -> Bool { t >= start && t < end }
+    public func overlaps(_ other: TimeRange) -> Bool { start < other.end && other.start < end }
+}
+
+// MARK: - Project and shared data
+
+public struct Project: Codable, Sendable {
+    /// Bumped whenever the JSON shape changes, so old files can be migrated (design doc §10).
+    public static let currentSchemaVersion = 1
+
+    public var schemaVersion = Project.currentSchemaVersion
+    public var id = ProjectID()
+    public var name: String
+    public var sources: [SourceMedia] = []
+    /// One transcript per source that has speech. Shared by every video in the project, so a
+    /// correction made once shows up in the long-form and every Short (PROJ-002).
+    public var transcripts: [Transcript] = []
+    /// The long-form video plus any Shorts (PROJ-001). V1 uses just the first one.
+    public var videos: [Video] = []
+
+    public init(name: String) { self.name = name }
+
+    public func source(_ id: SourceID) -> SourceMedia? { sources.first { $0.id == id } }
+    public func transcript(for source: SourceID) -> Transcript? { transcripts.first { $0.source == source } }
+    public func video(_ id: VideoID) -> Video? { videos.first { $0.id == id } }
+
+    /// Finds a word anywhere in the project, with the source it belongs to.
+    public func word(_ id: WordID) -> (word: Word, source: SourceID)? {
+        for t in transcripts {
+            if let w = t.words.first(where: { $0.id == id }) { return (w, t.source) }
+        }
+        return nil
+    }
+}
+
+/// A media file used by the project (a recording, screen capture, clip…).
+public struct SourceMedia: Codable, Sendable, Identifiable {
+    public var id = SourceID()
+    public var name: String                 // file name shown in the UI, e.g. "intro-talking-head.mov"
+    public var location: MediaLocation
+    public var kind: SourceKind
+    public var duration: Double
+    public var fps: Double
+    public var pixelWidth: Int
+    public var pixelHeight: Int
+    public var proxy: ProxyState = .notNeeded
+
+    public init(name: String, location: MediaLocation, kind: SourceKind, duration: Double,
+                fps: Double, pixelWidth: Int, pixelHeight: Int) {
+        self.name = name; self.location = location; self.kind = kind; self.duration = duration
+        self.fps = fps; self.pixelWidth = pixelWidth; self.pixelHeight = pixelHeight
+    }
+
+    /// Sources above 1080p get a 1080p preview copy (spike: HEVC proxy, design doc §6.2).
+    public var needsProxy: Bool { max(pixelWidth, pixelHeight) > 1920 }
+}
+
+public enum SourceKind: String, Codable, Sendable { case camera, screen, audio, image, clip }
+
+/// Where the file lives (PROJ-005, design doc §3.6).
+public enum MediaLocation: Codable, Sendable, Hashable {
+    /// Imported files stay where they are. The bookmark lets us find them again after a move
+    /// or when an external drive comes back.
+    case referenced(path: String, bookmark: Data?)
+    /// Copied into <project>/media/ by "Collect media".
+    case collected(relativePath: String)
+    /// Recorded in the app into <project>/recordings/.
+    case recorded(relativePath: String)
+}
+
+public enum ProxyState: Codable, Sendable, Hashable {
+    case notNeeded
+    case building(progress: Double)
+    case ready
+}
+
+public enum Language: String, Codable, Sendable, CaseIterable {
+    case en, cs
+    public var tag: String { rawValue.uppercased() }   // "EN" / "CS" in the UI
+}
+
+public struct Transcript: Codable, Sendable {
+    public var source: SourceID
+    /// In source order.
+    public var words: [Word]
+    public init(source: SourceID, words: [Word]) { self.source = source; self.words = words }
+}
+
+/// One transcribed word. Its ID never changes, which is what lets titles, captions and
+/// screen shares stay attached to speech (design doc §3.3).
+public struct Word: Codable, Sendable, Identifiable, Hashable {
+    public var id = WordID()
+    public var text: String                  // corrected text (TXT-006)
+    public var originalText: String          // what the transcriber heard
+    public var range: TimeRange              // in source time
+    /// Detected per stretch, so Czech and English can mix in one video (Adam's decision, brief §2).
+    public var language: Language
+    /// Last word of a sentence ("…has it.") — used for "until end of sentence" (OVL-010).
+    public var sentenceEnd: Bool
+    /// First word of a new paragraph in the transcript view.
+    public var paragraphStart: Bool
+
+    public init(text: String, range: TimeRange, language: Language,
+                sentenceEnd: Bool = false, paragraphStart: Bool = false) {
+        self.text = text; self.originalText = text; self.range = range; self.language = language
+        self.sentenceEnd = sentenceEnd; self.paragraphStart = paragraphStart
+    }
+}
+
+// MARK: - Per-video edits (PROJ-003: each video's edits are independent)
+
+public struct Canvas: Codable, Sendable, Hashable {
+    public var width: Int
+    public var height: Int
+    public static let landscape = Canvas(width: 1920, height: 1080)
+    public static let portrait = Canvas(width: 1080, height: 1920)
+}
+
+public enum VideoKind: String, Codable, Sendable { case longForm, short }
+
+public struct Video: Codable, Sendable, Identifiable {
+    public var id = VideoID()
+    public var name: String
+    public var kind: VideoKind
+    public var canvas: Canvas
+    /// The main recordings, in play order. Text-based editing = editing this list.
+    public var spine: [Segment] = []
+    /// Overlays above the spine. ARRAY ORDER = STACKING ORDER: first is at the back,
+    /// last is at the front (QUICK-010). The timeline draws them reversed (front on top).
+    public var layers: [Layer] = []
+
+    public init(name: String, kind: VideoKind = .longForm, canvas: Canvas = .landscape) {
+        self.name = name; self.kind = kind; self.canvas = canvas
+    }
+
+    public func layer(_ id: LayerID) -> Layer? { layers.first { $0.id == id } }
+
+    /// Finds an item and the layer that holds it.
+    public func item(_ id: ItemID) -> (item: Item, layer: Layer)? {
+        for l in layers { if let i = l.items.first(where: { $0.id == id }) { return (i, l) } }
+        return nil
+    }
+}
+
+/// A kept stretch of one source.
+public struct Segment: Codable, Sendable, Identifiable, Hashable {
+    public var id = SegmentID()
+    public var source: SourceID
+    public var range: TimeRange              // in source time
+    public var zoom: Zoom?                   // QUICK-006
+    public var blur: Blur?                   // FX-001
+
+    public init(source: SourceID, range: TimeRange, zoom: Zoom? = nil, blur: Blur? = nil) {
+        self.source = source; self.range = range; self.zoom = zoom; self.blur = blur
+    }
+
+    /// Same settings, so the two pieces of a split look identical.
+    func sameLook(as other: Segment) -> Bool { zoom == other.zoom && blur == other.blur }
+}
+
+public struct Zoom: Codable, Sendable, Hashable {
+    public var amount: Double = 1.11         // 111% default
+    public var easeSeconds: Double = 0.4     // 0 = instant punch-in
+    /// Centre of the zoom in normalised frame coordinates (0…1).
+    public var centerX: Double = 0.5
+    public var centerY: Double = 0.5
+    public init(amount: Double = 1.11, easeSeconds: Double = 0.4) {
+        self.amount = amount; self.easeSeconds = easeSeconds
+    }
+}
+
+public struct Blur: Codable, Sendable, Hashable {
+    public var radius: Double = 20
+    public init(radius: Double = 20) { self.radius = radius }
+}
+
+public enum LayerKind: String, Codable, Sendable, CaseIterable {
+    case caption, title, screen, image, video, animatedText, sound, music
+    /// Sound and music layers don't take part in visual stacking.
+    public var isAudio: Bool { self == .sound || self == .music }
+}
+
+public struct Layer: Codable, Sendable, Identifiable, Hashable {
+    public var id = LayerID()
+    public var name: String
+    public var kind: LayerKind
+    public var items: [Item] = []
+    public init(name: String, kind: LayerKind, items: [Item] = []) {
+        self.name = name; self.kind = kind; self.items = items
+    }
+}
+
+/// Where an item starts or ends (design doc §3.3).
+public enum Anchor: Codable, Sendable, Hashable {
+    /// "Start of the word 'Czech', plus 0.1 s". Follows the speech when things before it are cut.
+    case word(WordID, edge: Edge, offset: Double)
+    /// A fixed timeline time. Used when "Move with speech" is off, or for a music bed from 0:00.
+    case absolute(Double)
+
+    public enum Edge: String, Codable, Sendable { case start, end }
+}
+
+/// A title, caption, image, sound… on a layer.
+public struct Item: Codable, Sendable, Identifiable, Hashable {
+    public var id = ItemID()
+    public var start: Anchor
+    public var end: Anchor
+    public var content: ItemContent
+    /// Position and size in normalised canvas coordinates (OVL-005, OVL-012).
+    public var transform: Transform
+    /// Set when the item came from a combo, so siblings can be highlighted together.
+    public var groupID: GroupID?
+    public var comboName: String?
+
+    public init(start: Anchor, end: Anchor, content: ItemContent,
+                transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {
+        self.start = start; self.end = end; self.content = content; self.transform = transform
+        self.groupID = groupID; self.comboName = comboName
+    }
+
+    /// Short label for the timeline and inspector header.
+    public var label: String {
+        switch content {
+        case .title(let text, _), .caption(let text, _): return text
+        case .image(let name), .sound(let name): return name
+        case .media(let source, _): return source.description
+        }
+    }
+}
+
+public enum ItemContent: Codable, Sendable, Hashable {
+    case title(text: String, style: String)
+    /// Caption text normally comes from the transcript; it's stored here for the shell.
+    case caption(text: String, style: String)
+    case image(name: String)
+    case sound(name: String)
+    /// A video source on a layer, e.g. a screen share. `speechLocked` = recorded over playback (REC-010).
+    case media(SourceID, speechLocked: Bool)
+}
+
+/// Normalised: (0,0) is the top-left of the output frame, (1,1) the bottom-right.
+public struct Transform: Codable, Sendable, Hashable {
+    public var x: Double = 0.5               // centre of the item
+    public var y: Double = 0.5
+    public var scale: Double = 1
+    public init(x: Double = 0.5, y: Double = 0.5, scale: Double = 1) {
+        self.x = x; self.y = y; self.scale = scale
+    }
+}

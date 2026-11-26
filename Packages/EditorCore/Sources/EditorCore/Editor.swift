@@ -1,0 +1,97 @@
+import Foundation
+import Observation
+
+/// Who made a change. Shown in the History popover, so AI and agent runs are labelled.
+public enum Origin: Codable, Sendable, Hashable {
+    case user
+    case assistant(cost: Double?)      // the in-app command bar; cost in USD (NFR-007)
+    case agent(name: String)           // e.g. "Claude Code" over MCP
+    case recorder
+}
+
+/// A group of operations applied together. One transaction = one undo step, so an AI run of
+/// fifty edits is reverted with a single ⌘Z (AI-009).
+public struct Transaction: Codable, Sendable, Identifiable, Hashable {
+    public var id = UUID()
+    public var label: String
+    public var origin: Origin
+    public var ops: [Operation]
+    public var timestamp: Date
+}
+
+/// The one place every edit goes through (design doc §4.2).
+///
+/// `@Observable` means SwiftUI views that read `editor.project` redraw automatically when it
+/// changes. `@MainActor` keeps all edits on the main thread, where the UI reads them.
+@MainActor
+@Observable
+public final class Editor {
+    public private(set) var project: Project
+    /// Applied transactions, oldest first. The History popover lists these.
+    public private(set) var history: [Transaction] = []
+    /// Called after each successful transaction (e.g. to append to the audit log and autosave).
+    @ObservationIgnored public var onApply: ((Transaction, Project) -> Void)?
+
+    // Undo keeps a full copy of the project from before each transaction. Project is made of
+    // value types and arrays are copy-on-write, so a copy is cheap, and undo is always exact.
+    @ObservationIgnored private var undoStack: [(transaction: Transaction, before: Project)] = []
+    @ObservationIgnored private var redoStack: [(transaction: Transaction, after: Project)] = []
+    private let maxUndo = 200
+
+    public init(project: Project) { self.project = project }
+
+    public var canUndo: Bool { !history.isEmpty }
+    public var canRedo: Bool { !redoStack.isEmpty }
+    public var undoLabel: String? { history.last?.label }
+
+    /// Applies operations as one transaction. If any of them fails, nothing changes.
+    @discardableResult
+    public func apply(_ ops: [Operation], label: String, origin: Origin = .user) throws -> Transaction {
+        var draft = project
+        for op in ops { try draft.apply(op) }
+        let tx = Transaction(label: label, origin: origin, ops: ops, timestamp: Date())
+        undoStack.append((tx, project))
+        if undoStack.count > maxUndo { undoStack.removeFirst() }
+        redoStack.removeAll()
+        project = draft
+        history.append(tx)
+        onApply?(tx, draft)
+        return tx
+    }
+
+    /// Convenience for a single operation.
+    @discardableResult
+    public func apply(_ op: Operation, label: String, origin: Origin = .user) throws -> Transaction {
+        try apply([op], label: label, origin: origin)
+    }
+
+    public func undo() {
+        guard let last = undoStack.popLast() else { return }
+        redoStack.append((last.transaction, project))
+        project = last.before
+        history.removeLast()
+    }
+
+    public func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append((next.transaction, project))
+        project = next.after
+        history.append(next.transaction)
+    }
+
+    /// "Revert to before this run" in the History popover: undoes everything back to and
+    /// including the given transaction.
+    public func revert(to id: Transaction.ID) {
+        guard history.contains(where: { $0.id == id }) else { return }
+        while let last = history.last {
+            undo()
+            if last.id == id { break }
+        }
+    }
+
+    /// Replaces the whole project, e.g. after opening a file. Clears undo.
+    public func load(_ project: Project) {
+        self.project = project
+        history.removeAll(); undoStack.removeAll(); redoStack.removeAll()
+    }
+}
