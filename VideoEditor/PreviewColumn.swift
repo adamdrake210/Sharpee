@@ -50,9 +50,25 @@ struct PreviewCanvas: View {
         GeometryReader { geo in
             let size = geo.size
             ZStack(alignment: .topLeading) {
-                PlaceholderPicture()
-                    .contentShape(Rectangle())
-                    .onTapGesture { session.selection = .none }
+                Group {
+                    if let playback = session.playback {
+                        PlayerView(player: playback.player)
+                    } else {
+                        PlaceholderPicture()
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { session.selection = .none }
+
+                if let message = mediaMessage {
+                    Text(message)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(false)
+                }
 
                 ForEach(visibleItems(), id: \.item.id) { entry in
                     overlay(entry.item, kind: entry.kind, canvas: size)
@@ -72,6 +88,17 @@ struct PreviewCanvas: View {
             }
             .clipped()
         }
+    }
+
+    /// Why there's no picture, if there's a reason.
+    private var mediaMessage: String? {
+        guard let playback = session.playback else { return nil }
+        if let problem = playback.problem { return problem }
+        if session.video.spine.isEmpty { return "Drop a recording here, or choose File ▸ Add Video…" }
+        if !playback.missingFiles.isEmpty {
+            return "Can't find " + playback.missingFiles.joined(separator: ", ") + ". It may be on a drive that isn't connected."
+        }
+        return nil
     }
 
     // MARK: Overlays
@@ -293,6 +320,14 @@ struct PlaceholderPicture: View {
 struct TransportBar: View {
     let session: EditorSession
 
+    /// Output size and frame rate, e.g. "1080p · 30 fps" (the rate follows the first recording).
+    private var formatLabel: String {
+        let canvas = session.video.canvas
+        let fps = session.video.spine.first.flatMap { session.project.source($0.source)?.fps } ?? 30
+        let rate = abs(fps - fps.rounded()) < 0.05 ? "\(Int(fps.rounded()))" : String(format: "%.2f", fps)
+        return "\(min(canvas.width, canvas.height))p · \(rate) fps"
+    }
+
     var body: some View {
         ZStack {
             HStack(spacing: 4) {
@@ -301,7 +336,7 @@ struct TransportBar: View {
                 Text("/ \(Timecode.string(session.duration))")
                     .foregroundStyle(Color(Theme.secondaryLabel))
                 Spacer()
-                Text("1080p · 30 fps").foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 12))
+                Text(formatLabel).foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 12))
                 Menu("Fit") {
                     Button("Fit") { }
                     Button("50%") { }

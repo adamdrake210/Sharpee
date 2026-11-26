@@ -334,7 +334,9 @@ final class TranscriptTextView: NSView {
         Theme.accent.setStroke()
         arc.stroke()
 
-        let text = "Transcribing… \(Int((progress * 100).rounded()))% · you can already play and cut the video"
+        let text = progress < 0
+            ? "Not transcribed yet · you can already play and split the video"
+            : "Transcribing… \(Int((progress * 100).rounded()))% · you can already play and cut the video"
         let attrs: [NSAttributedString.Key: Any] = [.font: layout.fonts.transcribing, .foregroundColor: Theme.secondaryLabel]
         let size = (text as NSString).size(withAttributes: attrs)
         (text as NSString).draw(at: CGPoint(x: ring.maxX + 8, y: ring.midY - size.height / 2), withAttributes: attrs)

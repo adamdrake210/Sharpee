@@ -1,28 +1,44 @@
 import SwiftUI
 import AppKit
 import EditorCore
+import UniformTypeIdentifiers
 
 @main
 struct VideoEditorApp: App {
-    // One editor session for now (the sample project). Opening real projects comes with the
-    // start window and import.
-    @State private var session = EditorSession.sample()
+    /// The open project. Starts with the last project used, or the sample.
+    @State private var app = AppState()
 
     var body: some Scene {
         WindowGroup {
-            EditorRootView(session: session)
+            EditorRootView(session: app.session)
+                // A new session (another project) rebuilds the whole window content.
+                .id(ObjectIdentifier(app.session))
                 .frame(minWidth: 1200, minHeight: 760)
+                .environment(app)
+                // Drop recordings anywhere on the window to add them (or start a project).
+                .dropDestination(for: URL.self) { urls, _ in
+                    let media = urls.filter { url in
+                        MediaFiles.importTypes.contains { (UTType(filenameExtension: url.pathExtension) ?? .data).conforms(to: $0) }
+                    }
+                    guard !media.isEmpty else { return false }
+                    Task { await app.add(media) }
+                    return true
+                }
         }
         .defaultSize(width: 1512, height: 982)
         .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified(showsTitle: false))
-        .commands { EditorCommands(session: session) }
+        .commands {
+            FileCommands(app: app)
+            EditorCommands(session: app.session)
+        }
     }
 }
 
 /// The window content: the split layout, the toolbar and the error alert.
 struct EditorRootView: View {
     @Bindable var session: EditorSession
+    @Environment(AppState.self) private var app
 
     var body: some View {
         EditorSplitView(session: session)
@@ -32,6 +48,7 @@ struct EditorRootView: View {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     LaunchOptions.apply(to: NSApp.windows.first { $0.isVisible })
+                    LaunchOptions.applyMedia(app)
                 }
             }
             .alert("Can't do that", isPresented: Binding(get: { session.lastError != nil },
@@ -40,6 +57,24 @@ struct EditorRootView: View {
             } message: {
                 Text(session.lastError ?? "")
             }
+    }
+}
+
+/// File menu: new project, add video, open.
+struct FileCommands: Commands {
+    let app: AppState
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Project from Video…") { app.newProjectFromVideo() }
+                .keyboardShortcut("n", modifiers: .command)
+            Button("Add Video…") { app.addVideo() }
+                .keyboardShortcut("i", modifiers: .command)
+            Divider()
+            Button("Open Project…") { app.openProjectPanel() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+            Button("Open Sample Project") { app.openSample() }
+        }
     }
 }
 
@@ -85,7 +120,25 @@ struct EditorCommands: Commands {
 /// Launch options for testing and screenshots, e.g.
 /// `VideoEditor -windowSize 1512x982 -appearance light`.
 /// (A tiling window manager such as Amethyst will override the window size.)
+/// Media testing: `-projectsFolder ~/tmp/projects -newProjectFrom movie.mov -seekTo 12.5 -autoplay YES`.
 enum LaunchOptions {
+    /// The window content is rebuilt when another project opens; only act on the first launch.
+    private static var mediaApplied = false
+
+    static func applyMedia(_ app: AppState) {
+        guard !mediaApplied else { return }
+        mediaApplied = true
+        let defaults = UserDefaults.standard
+        Task {
+            if let path = defaults.string(forKey: "newProjectFrom") {
+                await app.createProject(from: [URL(fileURLWithPath: (path as NSString).expandingTildeInPath)])
+            }
+            try? await Task.sleep(for: .seconds(1))
+            if defaults.object(forKey: "seekTo") != nil { app.session.seek(to: defaults.double(forKey: "seekTo")) }
+            if defaults.bool(forKey: "autoplay") { app.session.togglePlay() }
+        }
+    }
+
     static func apply(to window: NSWindow?) {
         let defaults = UserDefaults.standard
         if let size = defaults.string(forKey: "windowSize")?.split(separator: "x").compactMap({ Double($0) }),

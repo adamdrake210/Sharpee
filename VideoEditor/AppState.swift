@@ -1,0 +1,136 @@
+import AppKit
+import Observation
+import UniformTypeIdentifiers
+import EditorCore
+
+/// Which project is open, and opening, creating and importing. One window, one project
+/// for now.
+@MainActor
+@Observable
+final class AppState {
+    private(set) var session: EditorSession
+    /// True while a file is being read on import (the preview shows a spinner).
+    private(set) var importing = false
+
+    /// New projects go here by default (design doc §3.1; a setting later, PROJ-004).
+    /// (`-projectsFolder <path>` overrides it, for testing.)
+    static var projectsFolder: URL {
+        UserDefaults.standard.string(forKey: "projectsFolder").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+            ?? URL.moviesDirectory.appending(path: "VideoEditor")
+    }
+    private static let lastProjectKey = "LastProjectPath"
+
+    init() {
+        // Reopen the last project, or show the sample from the mockups.
+        if let path = UserDefaults.standard.string(forKey: Self.lastProjectKey),
+           let project = try? ProjectStore.load(from: URL(fileURLWithPath: path)) {
+            session = EditorSession(project: project, package: URL(fileURLWithPath: path))
+        } else {
+            session = EditorSession.sample()
+        }
+    }
+
+    /// True when a real (saved) project is open rather than the sample.
+    var hasRealProject: Bool { session.packageURL != nil }
+
+    // MARK: Menu actions
+
+    /// File ▸ New Project from Video… (⌘N): pick a recording; a new project is made around it.
+    func newProjectFromVideo() {
+        guard let urls = chooseMedia(multiple: true), !urls.isEmpty else { return }
+        Task { await createProject(from: urls) }
+    }
+
+    /// File ▸ Add Video… (⌘I): add recordings to the end of the current project. With the
+    /// sample open, this makes a new project instead.
+    func addVideo() {
+        guard let urls = chooseMedia(multiple: true), !urls.isEmpty else { return }
+        Task { await add(urls) }
+    }
+
+    /// Files dropped on the window.
+    func add(_ urls: [URL]) async {
+        guard hasRealProject else { await createProject(from: urls); return }
+        importing = true
+        defer { importing = false }
+        var ops: [EditOperation] = []
+        for url in urls {
+            do { ops.append(.appendMedia(session.videoID, try await MediaFiles.probe(url))) }
+            catch { session.lastError = error.localizedDescription }
+        }
+        guard !ops.isEmpty else { return }
+        let names = urls.count == 1 ? "\"\(urls[0].lastPathComponent)\"" : "\(urls.count) recordings"
+        session.perform(ops, label: "Add \(names)")
+    }
+
+    /// File ▸ Open Project… (⇧⌘O)
+    func openProjectPanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Open Project"
+        panel.allowedContentTypes = [.folder, .package]
+        panel.canChooseDirectories = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.directoryURL = Self.projectsFolder
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        open(url)
+    }
+
+    func open(_ package: URL) {
+        do {
+            let project = try ProjectStore.load(from: package)
+            show(EditorSession(project: project, package: package))
+        } catch {
+            session.lastError = "Couldn't open \"\(package.lastPathComponent)\": \(error.localizedDescription)"
+        }
+    }
+
+    /// File ▸ Open Sample Project
+    func openSample() {
+        UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
+        show(EditorSession.sample())
+    }
+
+    // MARK: Helpers
+
+    func createProject(from urls: [URL]) async {
+        importing = true
+        defer { importing = false }
+        var project = Project.empty(name: urls[0].deletingPathExtension().lastPathComponent)
+        do {
+            for url in urls { try project.apply(.appendMedia(project.videos[0].id, try await MediaFiles.probe(url))) }
+            let package = try Self.newPackageURL(named: project.name)
+            try ProjectStore.save(project, to: package)
+            show(EditorSession(project: project, package: package))
+        } catch {
+            session.lastError = error.localizedDescription
+        }
+    }
+
+    private func show(_ newSession: EditorSession) {
+        session.playback?.pause()
+        session = newSession
+        if let path = newSession.packageURL?.path {
+            UserDefaults.standard.set(path, forKey: Self.lastProjectKey)
+        }
+    }
+
+    private func chooseMedia(multiple: Bool) -> [URL]? {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Recordings"
+        panel.allowedContentTypes = MediaFiles.importTypes
+        panel.allowsMultipleSelection = multiple
+        panel.directoryURL = URL.moviesDirectory
+        return panel.runModal() == .OK ? panel.urls : nil
+    }
+
+    /// "~/Movies/VideoEditor/<name>.vedproj", or "<name> 2.vedproj" etc. if that's taken.
+    private static func newPackageURL(named name: String) throws -> URL {
+        try FileManager.default.createDirectory(at: projectsFolder, withIntermediateDirectories: true)
+        var n = 1
+        while true {
+            let candidate = projectsFolder.appending(path: (n == 1 ? name : "\(name) \(n)") + "." + ProjectStore.fileExtension)
+            if !FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+            n += 1
+        }
+    }
+}

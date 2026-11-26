@@ -1,0 +1,172 @@
+import AVFoundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import Metal
+import os
+
+/// Draws every frame of the edited video, for the preview now and for export later, so the
+/// two always match. Ported from the M0 spike (`docs/spike/SPIKE_REPORT.md`).
+///
+/// AVFoundation creates this object itself (we only give it the class) and calls
+/// `startRequest` once per output frame. Each request comes with a `SegmentInstruction`
+/// saying which track to read and which zoom to apply.
+///
+/// Titles and captions aren't drawn here yet: in the preview they're SwiftUI views on top of
+/// the picture, so they can be selected and dragged. They move in here with export (M6).
+final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
+
+    // MARK: Shared GPU objects: created once per app, never per frame.
+
+    /// One Core Image context on the GPU for the whole app. Creating one is expensive.
+    /// `cacheIntermediates: false`: nothing is reused between video frames, so don't cache.
+    static let ciContext = CIContext(mtlDevice: MTLCreateSystemDefaultDevice()!,
+                                     options: [.cacheIntermediates: false, .name: "VideoCompositor"])
+
+    /// The colour space of our output buffers, built from the same Rec.709 tags the buffers
+    /// carry. (Spike gotcha 2: `CGColorSpace.itur_709` is *not* the same thing and made
+    /// every frame ~15 levels too bright.)
+    static let outputColorSpace: CGColorSpace = {
+        let tags = [kCVImageBufferColorPrimariesKey: kCVImageBufferColorPrimaries_ITU_R_709_2,
+                    kCVImageBufferTransferFunctionKey: kCVImageBufferTransferFunction_ITU_R_709_2,
+                    kCVImageBufferYCbCrMatrixKey: kCVImageBufferYCbCrMatrix_ITU_R_709_2] as CFDictionary
+        return CVImageBufferCreateColorSpaceFromAttachments(tags)?.takeRetainedValue()
+            ?? CGColorSpace(name: CGColorSpace.itur_709)!
+    }()
+
+    // MARK: Threading
+
+    /// AVFoundation calls us on its own threads; frames are rendered one at a time on this queue.
+    private let renderQueue = DispatchQueue(label: "VideoCompositor.render", qos: .userInteractive)
+    /// Set when AVFoundation cancels queued frames (e.g. after a seek), read on renderQueue.
+    private let cancelFlag = OSAllocatedUnfairLock(initialState: false)
+
+    // MARK: What we ask AVFoundation for
+
+    /// Source frames as 10-bit YUV, untouched. iPhone footage is HDR (HLG); we tone-map it
+    /// ourselves because AVFoundation's own conversion washes out the first frames after
+    /// every edit (spike gotcha 1). 8-bit sources arrive in this format too, which is fine.
+    var sourcePixelBufferAttributes: [String: any Sendable]? {
+        [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+                                                       kCVPixelFormatType_32BGRA],
+         kCVPixelBufferMetalCompatibilityKey as String: true]
+    }
+
+    /// The buffers we draw into: 8-bit BGRA, readable by the GPU.
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] {
+        [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA],
+         kCVPixelBufferMetalCompatibilityKey as String: true]
+    }
+
+    /// Give us HDR and wide-colour frames as they are (we convert them in `sdrImage`).
+    var supportsHDRSourceFrames: Bool { true }
+    var supportsWideColorSourceFrames: Bool { true }
+
+    func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
+
+    func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
+        renderQueue.async { [self] in
+            if cancelFlag.withLock({ $0 }) { request.finishCancelledRequest(); return }
+            // Core Image and CoreVideo make temporary objects per frame; free them every frame.
+            autoreleasepool { render(request) }
+        }
+    }
+
+    func cancelAllPendingVideoCompositionRequests() {
+        // Mark everything already queued as cancelled, then clear the mark behind them so
+        // new requests render normally.
+        cancelFlag.withLock { $0 = true }
+        renderQueue.async { [self] in cancelFlag.withLock { $0 = false } }
+    }
+
+    // MARK: Rendering
+
+    private func render(_ request: AVAsynchronousVideoCompositionRequest) {
+        guard let output = request.renderContext.newPixelBuffer() else {
+            request.finish(with: NSError(domain: "VideoCompositor", code: 1))
+            return
+        }
+        let canvas = request.renderContext.size
+        let canvasRect = CGRect(origin: .zero, size: canvas)
+        var image = CIImage(color: .black).cropped(to: canvasRect)
+
+        // A missing source frame is normal (e.g. the first frame of an iPhone file starts at
+        // 0.04 s). Always output *something*: failing a request stalls AVPlayer for good
+        // (spike gotcha 4), so draw black instead.
+        if let instruction = request.videoCompositionInstruction as? SegmentInstruction,
+           instruction.trackID != kCMPersistentTrackID_Invalid,
+           let source = request.sourceFrame(byTrackID: instruction.trackID) {
+            let picture = Self.sdrImage(source).oriented(instruction.orientation)
+            image = Self.fill(picture, canvas: canvas,
+                              zoom: instruction.zoomAmount(at: request.compositionTime),
+                              center: CGPoint(x: instruction.zoom?.centerX ?? 0.5, y: instruction.zoom?.centerY ?? 0.5))
+                .composited(over: image)
+        }
+
+        // Draw straight into AVFoundation's output buffer on the GPU.
+        let destination = CIRenderDestination(pixelBuffer: output)
+        destination.colorSpace = Self.outputColorSpace
+        do {
+            _ = try Self.ciContext.startTask(toRender: image, to: destination).waitUntilCompleted()
+        } catch {
+            request.finish(with: error)
+            return
+        }
+        // We drew Rec.709 (SDR) pixels; label the buffer so it isn't shown as HDR.
+        CVBufferSetAttachment(output, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(output, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
+        CVBufferSetAttachment(output, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
+        request.finish(withComposedVideoFrame: output)
+    }
+
+    /// Scales the source to fill the canvas (cropping the edges if the shape differs), times
+    /// the zoom, in **one** high-quality resample. Doing fill and zoom as one step means a 4K
+    /// source is resampled once, straight from its own pixels, which keeps zooms sharp.
+    ///
+    /// `center` is the point of the picture the zoom closes in on, normalised with (0,0) at
+    /// the top-left (like everything in the model).
+    static func fill(_ source: CIImage, canvas: CGSize, zoom: Double, center: CGPoint) -> CIImage {
+        let extent = source.extent
+        let fillScale = max(canvas.width / extent.width, canvas.height / extent.height)
+        let scale = fillScale * zoom
+        var image = source.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+        if abs(scale - 1) > 0.0001 {
+            let lanczos = CIFilter.lanczosScaleTransform()
+            lanczos.inputImage = image
+            lanczos.scale = Float(scale)
+            lanczos.aspectRatio = 1
+            image = lanczos.outputImage ?? image
+        }
+        // Where the picture sits at 100%: centred on the canvas.
+        let w1 = extent.width * fillScale, h1 = extent.height * fillScale
+        let x1 = (canvas.width - w1) / 2, y1 = (canvas.height - h1) / 2
+        // Zooming keeps the `center` point where it was. (Core Image's y axis points up,
+        // so the model's top-left y is flipped.)
+        let cx = center.x, cy = 1 - center.y
+        var x = x1 + cx * w1 * (1 - zoom)
+        var y = y1 + cy * h1 * (1 - zoom)
+        // Never let the zoom pull the picture's edge into the frame.
+        let w = w1 * zoom, h = h1 * zoom
+        if w >= canvas.width { x = min(0, max(canvas.width - w, x)) }
+        if h >= canvas.height { y = min(0, max(canvas.height - h, y)) }
+        let e = image.extent
+        return image.transformed(by: CGAffineTransform(translationX: x - e.minX, y: y - e.minY))
+            .cropped(to: CGRect(origin: .zero, size: canvas))
+    }
+
+    /// The source frame as standard-range (SDR) colour. HDR frames (HLG or PQ, e.g. iPhone
+    /// footage) are tone-mapped with `CIToneMapHeadroom`: a pure function of the pixels, so
+    /// preview and export come out identical. SDR frames pass straight through.
+    static func sdrImage(_ buffer: CVPixelBuffer) -> CIImage {
+        let image = CIImage(cvPixelBuffer: buffer)
+        let transfer = CVBufferCopyAttachment(buffer, kCVImageBufferTransferFunctionKey, nil) as? String
+        let isHDR = transfer == (kCVImageBufferTransferFunction_ITU_R_2100_HLG as String)
+            || transfer == (kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String)
+        guard isHDR else { return image }
+        let toneMap = CIFilter.toneMapHeadroom()
+        toneMap.inputImage = image
+        // HLG's nominal peak is 1000 nits over a 203-nit reference white: headroom ≈ 4.93.
+        toneMap.sourceHeadroom = Float(image.contentHeadroom > 1 ? image.contentHeadroom : 4.93)
+        toneMap.targetHeadroom = 1
+        return toneMap.outputImage ?? image
+    }
+}

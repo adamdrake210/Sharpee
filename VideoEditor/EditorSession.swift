@@ -30,9 +30,15 @@ final class EditorSession {
     /// Timeline time in seconds. The transcript's current word, the timeline playhead and the
     /// preview frame all follow this one value (handoff §6.1).
     var playhead: Double = 0
-    private(set) var isPlaying = false
-    /// No real media playback yet: a timer moves the playhead so the views can be tested.
+    /// Plays real media. Nil for the sample project, which has no media files: there a timer
+    /// moves the playhead instead, so the views can still be tried out.
+    let playback: PlaybackEngine?
+    var isPlaying: Bool { playback?.isPlaying ?? timerPlaying }
+    private var timerPlaying = false
     @ObservationIgnored private var playTimer: Timer?
+
+    /// The project's folder on disk (`My Video.vedproj`). Nil for the sample, which isn't saved.
+    let packageURL: URL?
 
     // MARK: Selection and UI state
     var selection: Selection = .none
@@ -44,10 +50,42 @@ final class EditorSession {
     /// Background transcription progress per source (0…1). Filled by the analysis jobs later.
     var transcribing: [SourceID: Double] = [:]
 
-    init(project: Project, transcribing: [SourceID: Double] = [:]) {
+    init(project: Project, package: URL? = nil, transcribing: [SourceID: Double] = [:]) {
         editor = Editor(project: project)
         videoID = project.videos[0].id
+        packageURL = package
+        playback = package == nil ? nil : PlaybackEngine()
         self.transcribing = transcribing
+
+        if let package {
+            // Every edit is appended to the project's audit log (FLOW-004).
+            editor.onApply = { tx, _ in try? ProjectStore.appendToLog(tx, in: package) }
+        }
+        playback?.onTime = { [weak self] t in self?.playhead = t }
+        playback?.onFinished = { [weak self] in guard let self else { return }; self.playhead = self.duration }
+        watchForEdits()
+        projectChanged()
+    }
+
+    /// Runs `projectChanged` after every change to the project, whatever caused it (an edit,
+    /// undo, redo, "Revert" in History). `withObservationTracking` fires once, so it re-arms
+    /// itself each time.
+    private func watchForEdits() {
+        withObservationTracking { _ = editor.revision } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.projectChanged()
+                self?.watchForEdits()
+            }
+        }
+    }
+
+    /// Saves the project and rebuilds what the player plays.
+    private func projectChanged() {
+        if playhead > duration { playhead = duration }
+        guard let packageURL else { return }
+        do { try ProjectStore.save(project, to: packageURL) }
+        catch { lastError = "Couldn't save the project: \(error.localizedDescription)" }
+        playback?.update(resolved: resolved, project: project, package: packageURL, playhead: playhead)
     }
 
     /// The window shell starts on the sample project from the mockups, with the title selected.
@@ -109,13 +147,18 @@ final class EditorSession {
 
     func seek(to time: Double) {
         playhead = min(max(0, time), duration)
+        playback?.seek(to: playhead)
     }
 
     func togglePlay() {
-        if isPlaying {
-            playTimer?.invalidate(); playTimer = nil; isPlaying = false
+        if let playback {
+            if playback.isPlaying { playback.pause() } else { playback.play(from: playhead) }
+            return
+        }
+        if timerPlaying {
+            playTimer?.invalidate(); playTimer = nil; timerPlaying = false
         } else {
-            isPlaying = true
+            timerPlaying = true
             let start = Date(), from = playhead >= duration ? 0 : playhead
             playTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {

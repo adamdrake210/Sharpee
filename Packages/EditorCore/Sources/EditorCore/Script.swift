@@ -14,7 +14,8 @@ public enum ScriptToken: Sendable, Hashable {
     case cut(CutMarker)
     /// Hairline divider where one recording ends and the next starts.
     case recordingDivider(source: SourceID, number: Int, name: String)
-    /// A recording whose transcript isn't ready yet.
+    /// A recording whose transcript isn't ready yet. `progress` is 0…1 while transcribing,
+    /// or -1 if transcription hasn't started.
     case transcribing(source: SourceID, progress: Double)
 }
 
@@ -70,7 +71,7 @@ public enum Script {
             guard let transcript = project.transcript(for: source) else {
                 if !placeholderShown.contains(source) {
                     tokens.append(.paragraph(time: placed.timeline.start, language: lastLanguage ?? .en))
-                    tokens.append(.transcribing(source: source, progress: transcribing[source] ?? 0))
+                    tokens.append(.transcribing(source: source, progress: transcribing[source] ?? -1))
                     placeholderShown.insert(source)
                 }
                 continue

@@ -36,3 +36,24 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - The transcript and timeline were built in parallel on separate branches by helper agents.
   Interaction (clicking, dragging, keys) was only checked by reading the code and screenshots;
   it still needs hands-on testing.
+
+## 2026-11-26: import and playback
+
+- **Import** reads the file with AVFoundation (length, frame rate, shown size after rotation),
+  stores a path plus bookmark, and applies `appendMedia` (one undoable edit). A new project is
+  saved under `~/Movies/VideoEditor/`.
+- **Playback** reuses the spike's approach: `AVMutableComposition` built from the resolved spine,
+  every frame through `VideoCompositor` (HDR tone-mapped ourselves, fill + zoom in one Lanczos
+  resample, always outputs a frame). Per-segment data (track, zoom, rotation) travels in the
+  composition instructions, so the compositor holds no edit state.
+- **Rebuild after every change** (edit, undo, redo, revert) via `withObservationTracking` on
+  `Editor.revision`; the same hook autosaves.
+- **Titles and captions** are still SwiftUI views over the picture in the preview (so they can be
+  dragged); they move into the compositor with export.
+- Seeks are exact and coalesced (one in flight, newest target next).
+- **Tested** with a 90 s 1080p H.264 file (plays, the playhead follows) and a 4K HLG iPhone clip
+  (colours correct after tone-mapping).
+- **Launching the binary directly** from a terminal stopped opening a window; `open -n app --args`
+  works.
+- Not done yet: real filmstrip/waveform on the timeline, proxies, deleting a clip on the timeline
+  (cutting needs a transcript until then), titles in the compositor.

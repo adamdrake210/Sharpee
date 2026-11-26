@@ -4,8 +4,10 @@ A personal, Descript-style video editor for macOS: edit a talking-head video by 
 transcript, with titles, captions, zooms, background blur, screen recording over playback and
 an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+, local only.
 
-**Status:** early. The core model (EditorCore) and the main window shell are built, running on a
-sample project that reproduces the design mockups. No real media import, playback or export yet.
+**Status:** early. The core model (EditorCore) and the main window are built. Real recordings
+can be imported and played through the custom compositor (HDR footage is tone-mapped, 4K plays
+directly). No transcription, proxies or export yet. Without a project open, the app shows a
+sample project that reproduces the design mockups.
 
 ## Layout
 
@@ -29,8 +31,20 @@ open build/Build/Products/Debug/VideoEditor.app
 
 Or open `VideoEditor.xcodeproj` in Xcode and press Run.
 
-Launch options for testing: `-windowSize 1512x982` and `-appearance light|dark`
-(e.g. `build/Build/Products/Debug/VideoEditor.app/Contents/MacOS/VideoEditor -appearance light`).
+Launch options for testing (pass them with `open -n <app> --args …`; starting the binary
+directly from a terminal may not open a window):
+- `-windowSize 1512x982`, `-appearance light|dark`
+- `-projectsFolder ~/tmp/projects -newProjectFrom movie.mov -seekTo 12.5 -autoplay YES`
+
+## Projects and media
+
+- **File ▸ New Project from Video… (⌘N)** makes a project around one or more recordings, saved
+  as `~/Movies/VideoEditor/<name>.vedproj`. Files are referenced where they are, not copied.
+- **File ▸ Add Video… (⌘I)**, or drop files on the window, adds recordings to the end of the
+  scene (one undoable edit).
+- **File ▸ Open Project… (⇧⌘O)**; the last project reopens at launch. **Open Sample Project**
+  goes back to the mockup sample.
+- Every edit saves `project.json` and appends to `log/operations.jsonl`.
 
 ## What works in the shell
 
