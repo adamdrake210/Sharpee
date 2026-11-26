@@ -55,7 +55,15 @@ extension TranscriptTextView {
     /// Sets a word selection (in play order) and moves the playhead to its start.
     func selectWords(_ a: Int, _ b: Int, seek: Bool) {
         let first = layout.words[min(a, b)], last = layout.words[max(a, b)]
-        session.selection = .words(from: first, through: last)
+        let selection = Selection.words(from: first, through: last)
+        // Only store real changes: every store makes all panes that show the selection
+        // (preview, inspector, timeline) update, and a drag sends dozens of events a second.
+        if selection != session.selection {
+            session.selection = selection
+            // Repaint now, in this mouse event, instead of on the next turn of the main
+            // queue (when the observer would get to it), so the band follows the pointer.
+            syncWithSession()
+        }
         if seek, let t = wordTime(first) { session.seek(to: t.start) }
     }
 
