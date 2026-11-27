@@ -80,10 +80,12 @@ public enum Pauses {
                 // The rest is a new piece, with a new ID (like any other cut).
                 piece.id = SegmentID()
                 piece.range.start = cut.end
+                piece.startsScene = false        // it continues the same scene
+                piece.transition = nil
             }
             spine.append(piece)
         }
-        video.spine = spine.filter { $0.range.duration > 0.0005 }
+        video.spine = Spine.tidy(spine)
     }
 
     /// Index of the first word whose end is after `t` (binary search; words are in order).

@@ -21,7 +21,8 @@ public struct TimeRange: Codable, Hashable, Sendable {
 
 public struct Project: Codable, Sendable {
     /// Bumped whenever the JSON shape changes, so old files can be migrated (design doc §10).
-    public static let currentSchemaVersion = 1
+    /// 2: scenes (`Segment.startsScene`, `Segment.transition`).
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion = Project.currentSchemaVersion
     public var id = ProjectID()
@@ -180,6 +181,12 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     public var range: TimeRange              // in source time
     public var zoom: Zoom?                   // QUICK-006
     public var blur: Blur?                   // FX-001
+    /// Set by S (EDIT-007): this piece begins a new scene, shown with a gap on the timeline.
+    /// A change of recording always begins a new scene too (see `Video.startsScene`).
+    public var startsScene: Bool = false
+    /// How the previous scene changes into this one (OVL-003). Only used when this piece
+    /// begins a scene; nil = a straight cut.
+    public var transition: Transition?
 
     public init(source: SourceID, range: TimeRange, zoom: Zoom? = nil, blur: Blur? = nil) {
         self.source = source; self.range = range; self.zoom = zoom; self.blur = blur
@@ -187,6 +194,38 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
 
     /// Same settings, so the two pieces of a split look identical.
     func sameLook(as other: Segment) -> Bool { zoom == other.zoom && blur == other.blur }
+
+    // Projects saved before scenes existed have no "startsScene" or "transition" keys.
+    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(SegmentID.self, forKey: .id)
+        source = try c.decode(SourceID.self, forKey: .source)
+        range = try c.decode(TimeRange.self, forKey: .range)
+        zoom = try c.decodeIfPresent(Zoom.self, forKey: .zoom)
+        blur = try c.decodeIfPresent(Blur.self, forKey: .blur)
+        startsScene = try c.decodeIfPresent(Bool.self, forKey: .startsScene) ?? false
+        transition = try c.decodeIfPresent(Transition.self, forKey: .transition)
+    }
+}
+
+/// A transition between two scenes (OVL-003). Only crossfades for now.
+public struct Transition: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable { case crossfade }
+    public var kind: Kind = .crossfade
+    /// Seconds, centred on the cut: half before it, half after.
+    public var duration: Double = 0.5
+    public init(kind: Kind = .crossfade, duration: Double = 0.5) { self.kind = kind; self.duration = duration }
+    public static let durations: ClosedRange<Double> = 0.1...2
+}
+
+extension Video {
+    /// Whether spine piece `index` begins a scene: after a split (S), or where the recording
+    /// changes. The first piece is the start of the video, not a scene boundary.
+    public func startsScene(_ index: Int) -> Bool {
+        guard index > 0, index < spine.count else { return false }
+        return spine[index].startsScene || spine[index].source != spine[index - 1].source
+    }
 }
 
 public struct Zoom: Codable, Sendable, Hashable {
@@ -283,6 +322,21 @@ public struct Transform: Codable, Sendable, Hashable {
 }
 
 extension Project {
+    /// Brings a project saved by an older version up to date.
+    public mutating func migrate() {
+        if schemaVersion < 2 {
+            // Before scenes, a split (S) left two pieces that play straight on from one
+            // another. Those were splits Adam made, so they become scene boundaries.
+            for v in videos.indices {
+                for i in videos[v].spine.indices.dropFirst() {
+                    let a = videos[v].spine[i - 1], b = videos[v].spine[i]
+                    if a.source == b.source, abs(a.range.end - b.range.start) < 0.001 { videos[v].spine[i].startsScene = true }
+                }
+            }
+        }
+        schemaVersion = Project.currentSchemaVersion
+    }
+
     /// A new, empty project with one long-form video, ready for media to be added.
     public static func empty(name: String) -> Project {
         var p = Project(name: name)

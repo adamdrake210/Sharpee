@@ -32,8 +32,8 @@ public enum ProjectStore {
 
     public static func load(from package: URL) throws -> Project {
         let data = try Data(contentsOf: package.appending(path: "project.json"))
-        let project = try decoder().decode(Project.self, from: data)
-        // Future: migrate older schema versions here.
+        var project = try decoder().decode(Project.self, from: data)
+        project.migrate()
         return project
     }
 

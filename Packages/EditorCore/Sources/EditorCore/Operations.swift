@@ -20,6 +20,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case shortenPauses(VideoID, longerThan: Double, to: Double)     // EDIT-003/004: the Pauses tool
     case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
+    case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
+    case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
     /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
     /// the end of the scene. Undo takes it out of the scene and the project again.
     case appendMedia(VideoID, SourceMedia)                          // import / drop a file
@@ -41,6 +43,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
     case emptyText
     case nothingToCut
     case outsideVideo
+    case notASceneStart
     case emptyMedia
 
     public var description: String {
@@ -54,6 +57,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
         case .emptyText: "A word can't be empty. Delete it instead to cut it."
         case .nothingToCut: "Nothing to cut there."
         case .outsideVideo: "That time is outside the video."
+        case .notASceneStart: "There's no scene boundary there."
         case .emptyMedia: "That file has no video or sound to play."
         }
     }
@@ -123,6 +127,20 @@ extension Project {
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 video.spine[i].zoom = zoom
+            }
+
+        case .setTransition(let videoID, let segmentID, let transition):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                guard video.startsScene(i) else { throw EditError.notASceneStart }
+                video.spine[i].transition = transition
+            }
+
+        case .joinScenes(let videoID, let segmentID):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                guard video.spine[i].startsScene else { throw EditError.notASceneStart }
+                Spine.join(in: &video, at: i)
             }
 
         case .appendMedia(let videoID, let media):
@@ -248,12 +266,45 @@ enum Spine {
             // Part after the cut (a new ID, because it's now a separate piece).
             if cut.end < placed.timeline.end {
                 var after = seg
-                if cut.start > placed.timeline.start { after.id = SegmentID() }
+                if cut.start > placed.timeline.start {
+                    after.id = SegmentID()
+                    after.startsScene = false        // it continues the same scene
+                    after.transition = nil
+                }
                 after.range.start = seg.range.start + (cut.end - placed.timeline.start)
                 newSpine.append(after)
+            } else if cut.start <= placed.timeline.start, seg.startsScene {
+                // The whole piece is gone: keep a zero-length marker so `tidy` passes the
+                // scene start on to whatever comes next.
+                var marker = seg
+                marker.range.end = marker.range.start
+                newSpine.append(marker)
             }
         }
-        video.spine = newSpine.filter { $0.range.duration > 0.0005 }
+        video.spine = tidy(newSpine)
+    }
+
+    /// Drops pieces too short to matter. A dropped piece that began a scene hands that (and
+    /// its transition) to the next piece, so cutting the first words of a scene keeps the
+    /// scene. If the next piece already begins a scene, there's nothing to hand on.
+    static func tidy(_ spine: [Segment]) -> [Segment] {
+        var out: [Segment] = []
+        var pending: Segment?
+        for var seg in spine {
+            if seg.range.duration <= 0.0005 {
+                if seg.startsScene, pending == nil { pending = seg }
+                continue
+            }
+            if let p = pending, !seg.startsScene {
+                seg.startsScene = true
+                seg.transition = p.transition
+            }
+            pending = nil
+            out.append(seg)
+        }
+        // The first piece never begins a scene (it's the start of the video).
+        if !out.isEmpty { out[0].startsScene = false; out[0].transition = nil }
+        return out
     }
 
     /// Puts a cut stretch of a source back (clicking a cut marker). It goes next to the segment
@@ -264,7 +315,8 @@ enum Spine {
             // If the following piece continues straight on, merge it back in (undoing the split
             // the cut made), as long as it looks the same.
             let j = i + 1
-            if j < video.spine.count, video.spine[j].source == source,
+            // A scene boundary (EDIT-007) stays, though.
+            if j < video.spine.count, video.spine[j].source == source, !video.spine[j].startsScene,
                abs(video.spine[j].range.start - range.end) < 0.001,
                video.spine[j].sameLook(as: video.spine[i]) {
                 video.spine[i].range.end = video.spine[j].range.end
@@ -280,21 +332,39 @@ enum Spine {
         }
     }
 
-    /// Splits the segment under the playhead into two identical pieces.
+    /// Splits the segment under the playhead into two identical pieces; the second begins a
+    /// new scene (EDIT-007). On an existing cut, that piece becomes a scene start instead.
     static func split(in video: inout Video, project: Project, at time: Double) throws {
         let resolved = ResolvedVideo(project: project, video: video)
-        guard let placed = resolved.segments.first(where: { $0.timeline.contains(time) }),
-              time - placed.timeline.start > 0.001 else {
-            // Splitting exactly on an existing boundary does nothing, which is fine.
-            if time >= 0, time <= resolved.duration { return }
-            throw EditError.outsideVideo
+        guard time >= 0, time <= resolved.duration else { throw EditError.outsideVideo }
+        // On (or within a frame of) a boundary between two pieces: mark it.
+        if let placed = resolved.segments.first(where: { $0.index > 0 && abs($0.timeline.start - time) < 0.02 }) {
+            video.spine[placed.index].startsScene = true
+            return
         }
+        guard let placed = resolved.segments.first(where: { $0.timeline.contains(time) }),
+              time - placed.timeline.start > 0.02, placed.timeline.end - time > 0.02 else { return }
         var first = placed.segment
         var second = placed.segment
         second.id = SegmentID()
+        second.startsScene = true
+        second.transition = nil
         let sourceTime = placed.segment.range.start + (time - placed.timeline.start)
         first.range.end = sourceTime
         second.range.start = sourceTime
         video.spine.replaceSubrange(placed.index...placed.index, with: [first, second])
+    }
+
+    /// Removes the scene boundary at piece `index` (the opposite of S). If the two pieces
+    /// play straight on from one another, they become one piece again.
+    static func join(in video: inout Video, at index: Int) {
+        video.spine[index].startsScene = false
+        video.spine[index].transition = nil
+        let i = index - 1
+        guard i >= 0, video.spine[i].source == video.spine[index].source,
+              abs(video.spine[i].range.end - video.spine[index].range.start) < 0.001,
+              video.spine[i].sameLook(as: video.spine[index]) else { return }
+        video.spine[i].range.end = video.spine[index].range.end
+        video.spine.remove(at: index)
     }
 }

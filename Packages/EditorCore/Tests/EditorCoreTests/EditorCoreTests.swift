@@ -568,3 +568,98 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(back.videos[0].item(item.id)?.item.content == item.content)
     }
 }
+
+@Suite struct SceneTests {
+    @Test func splitStartsAScene() throws {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        let v = p.videos[0]
+        #expect(v.spine.count == 2)
+        #expect(v.spine[1].startsScene)
+        #expect(v.startsScene(1))
+        #expect(ResolvedVideo(project: p, video: v).sceneStarts == [1])
+        // Splitting on the same spot again changes nothing.
+        try p.apply(.split(vid, at: 6))
+        #expect(p.videos[0].spine.count == 2)
+    }
+
+    @Test func cuttingTheFirstWordsOfASceneKeepsTheScene() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))                     // scene 2 starts at w4 (6.0)
+        try p.apply(.setTransition(vid, p.videos[0].spine[1].id, Transition(duration: 0.6)))
+        try p.apply(.deleteWords(vid, from: words[4].id, through: words[4].id))
+        let v = p.videos[0]
+        #expect(v.spine.count == 2)
+        #expect(v.spine[1].startsScene)
+        #expect(v.spine[1].transition?.duration == 0.6)
+        #expect(v.spine[1].range.start == 7.5)              // w5
+    }
+
+    @Test func cuttingInsideASceneDoesNotStartAnother() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        try p.apply(.deleteWords(vid, from: words[6].id, through: words[6].id))
+        let v = p.videos[0]
+        #expect(v.spine.count == 3)
+        #expect(v.spine.map(\.startsScene) == [false, true, false])
+    }
+
+    @Test func cuttingAWholeSceneStartHandsItOn() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        // Cut w5 (inside scene 2), then all of scene 2's first piece (w4 and its pause).
+        try p.apply(.deleteWords(vid, from: words[5].id, through: words[5].id))
+        #expect(p.videos[0].spine[1].range == TimeRange(6, 7.5))
+        try p.apply(.deleteRange(vid, TimeRange(6, 7.5)))
+        let v = p.videos[0]
+        #expect(v.spine.map(\.startsScene) == [false, true])
+        #expect(v.spine[1].range.start == 9)                // w6
+    }
+
+    @Test func joinUndoesASplit() throws {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        try p.apply(.joinScenes(vid, p.videos[0].spine[1].id))
+        #expect(p.videos[0].spine.count == 1)
+        #expect(p.videos[0].spine[0].range == TimeRange(0, 15))
+    }
+
+    @Test func crossfadeIsCentredOnTheCut() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        try p.apply(.deleteWords(vid, from: words[4].id, through: words[4].id))   // a real cut at the scene start
+        try p.apply(.setTransition(vid, p.videos[0].spine[1].id, Transition(duration: 0.5)))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.transitions.count == 1)
+        #expect(r.transitions[0].cut == 6)
+        #expect(r.transitions[0].window == TimeRange(5.75, 6.25))
+        #expect(r.duration == 13.5)                         // a crossfade doesn't shorten the video
+    }
+
+    @Test func crossfadeIsShortenedAtTheStartOfARecording() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let other = SourceMedia(name: "b.mov", location: .referenced(path: "/b.mov", bookmark: nil),
+                                kind: .camera, duration: 4, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        try p.apply(.appendMedia(vid, other))
+        let v = p.videos[0]
+        #expect(v.startsScene(1))                           // a new recording is a new scene
+        try p.apply(.setTransition(vid, v.spine[1].id, Transition(duration: 1)))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        // Nothing before b.mov's start and nothing after a.mov's end: no fade possible.
+        #expect(r.transitions.isEmpty)
+    }
+
+    @Test func oldSplitsBecomeScenes() throws {
+        var (p, _, _) = makeSimpleProject()
+        let s = p.videos[0].spine[0]
+        var a = s, b = s
+        a.range.end = 6; b.id = SegmentID(); b.range.start = 6
+        p.videos[0].spine = [a, b]
+        p.schemaVersion = 1
+        let back = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(p))
+        var migrated = back
+        migrated.migrate()
+        #expect(migrated.videos[0].spine[1].startsScene)
+        #expect(migrated.schemaVersion == Project.currentSchemaVersion)
+    }
+}

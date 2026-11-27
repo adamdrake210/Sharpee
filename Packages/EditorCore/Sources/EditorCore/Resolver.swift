@@ -21,6 +21,25 @@ public struct ResolvedVideo: Sendable {
     public private(set) var keptWords: [WordID] = []
     /// Timeline range of every layer item.
     public private(set) var itemTimes: [ItemID: TimeRange] = [:]
+    /// Spine indices where a scene begins (EDIT-007), in order.
+    public private(set) var sceneStarts: [Int] = []
+    /// Every crossfade, with the stretch of timeline it covers (OVL-003).
+    public private(set) var transitions: [PlacedTransition] = []
+
+    /// A transition placed on the timeline. It's centred on the cut: during `window` the
+    /// outgoing scene keeps playing past its end (from the recording beyond the cut) and the
+    /// incoming one starts early, and the picture fades from one to the other. The timeline
+    /// doesn't get any shorter, so words keep their times.
+    public struct PlacedTransition: Sendable, Hashable {
+        public var transition: Transition
+        /// Spine index of the piece the transition leads into.
+        public var index: Int
+        /// The cut between the two scenes (timeline time).
+        public var cut: Double
+        /// The fade, around `cut`. Shorter than asked for when the recording has no picture
+        /// beyond the cut (e.g. at its very start) or a piece is very short.
+        public var window: TimeRange
+    }
 
     private let project: Project
 
@@ -50,7 +69,23 @@ public struct ResolvedVideo: Sendable {
             }
         }
 
-        // 3. Resolve every item's anchors.
+        // 3. Scenes and transitions.
+        for placed in segments where video.startsScene(placed.index) {
+            sceneStarts.append(placed.index)
+            guard let transition = placed.segment.transition else { continue }
+            let incoming = placed, outgoing = segments[placed.index - 1]
+            let half = transition.duration / 2
+            // Picture available before the incoming piece and after the outgoing one.
+            let outgoingLength = project.source(outgoing.segment.source)?.duration ?? outgoing.segment.range.end
+            let before = max(0, min(half, incoming.segment.range.start, outgoing.timeline.duration / 2))
+            let after = max(0, min(half, outgoingLength - outgoing.segment.range.end, incoming.timeline.duration / 2))
+            guard before + after > 0.01 else { continue }
+            let cut = incoming.timeline.start
+            transitions.append(PlacedTransition(transition: transition, index: placed.index, cut: cut,
+                                                window: TimeRange(cut - before, cut + after)))
+        }
+
+        // 4. Resolve every item's anchors.
         for layer in video.layers {
             for item in layer.items {
                 let s = resolve(item.start)
