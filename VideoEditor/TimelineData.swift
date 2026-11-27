@@ -159,8 +159,16 @@ struct TimelineData {
     /// file name.
     static func label(for item: Item, project: Project) -> String {
         switch item.content {
-        case .caption(let text, let style):
-            return "\(style) · “\(text)”"
+        case .captions(let c):
+            // "Clean white · “So today we're going…”": the style and the first few words.
+            var label = c.translateTo.map { "\($0.name) · \(c.style.name)" } ?? c.style.name
+            if case .word(let id, _, _) = item.start, let (_, source) = project.word(id),
+               let words = project.transcript(for: source)?.words,
+               let i = words.firstIndex(where: { $0.id == id }) {
+                label += " · “" + words[i..<min(words.count, i + 6)].map(\.text).joined(separator: " ") + "…”"
+            }
+            if !c.onVideo { label += " · file only" }
+            return label
         case .media(let source, let locked):
             let name = project.source(source)?.name ?? "Media"
             return locked ? "\(name) · speech-locked" : name

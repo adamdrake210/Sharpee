@@ -1,0 +1,243 @@
+import CoreGraphics
+import CoreImage
+import CoreText
+import EditorCore
+import Foundation
+import os
+
+/// Draws caption text into an image with Core Text (design doc §6.1: text is drawn once into a
+/// cached image, then placed on each frame).
+///
+/// The preview and the export use this same code, so captions look identical in both. Sizes
+/// scale with the canvas height, so the preview can render at its own (smaller) size and
+/// still look like the export.
+nonisolated final class CaptionRenderer: @unchecked Sendable {
+    static let shared = CaptionRenderer()
+
+    /// A drawn caption. The image has a transparent `margin` around the text (for the outline
+    /// and shadow); the text block is centred horizontally.
+    struct Rendered: @unchecked Sendable {
+        let image: CGImage
+        let margin: CGFloat
+        /// Where the image goes on the canvas (top-left origin, pixels), for a captions item
+        /// whose transform puts the centre of the text at x and its bottom at y.
+        func frame(transform: Transform, canvas: CGSize) -> CGRect {
+            let w = CGFloat(image.width), h = CGFloat(image.height)
+            var x = transform.x * canvas.width - w / 2
+            var y = transform.y * canvas.height - h + margin
+            // Keep the text on screen.
+            x = min(max(x, -margin), canvas.width - w + margin)
+            y = min(max(y, -margin), canvas.height - h + margin)
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+    }
+
+    private struct Key: Hashable {
+        let text: String
+        let highlight: Int?
+        let style: CaptionStyle
+        let scale: Double
+        let width: Int, height: Int
+    }
+
+    // Recently drawn captions. A cue is drawn once and reused for all its frames.
+    private let cache = OSAllocatedUnfairLock(initialState: (images: [Key: Rendered](), order: [Key]()))
+    private static let cacheSize = 48
+
+    /// Draws `text` (or returns it from the cache). `highlight` is the index of the word to
+    /// colour (word-by-word mode); `scale` is the item's size multiplier.
+    func render(_ text: String, highlight: Int?, style: CaptionStyle, scale: Double, canvas: CGSize) -> Rendered? {
+        guard !text.isEmpty, canvas.width > 0, canvas.height > 0 else { return nil }
+        let key = Key(text: text, highlight: highlight, style: style, scale: scale,
+                      width: Int(canvas.width), height: Int(canvas.height))
+        if let hit = cache.withLock({ $0.images[key] }) { return hit }
+        guard let rendered = draw(text, highlight: highlight, style: style, scale: scale, canvas: canvas) else { return nil }
+        cache.withLock { c in
+            c.images[key] = rendered
+            c.order.append(key)
+            if c.order.count > Self.cacheSize { c.images[c.order.removeFirst()] = nil }
+        }
+        return rendered
+    }
+
+    // MARK: Drawing
+
+    private func draw(_ text: String, highlight: Int?, style: CaptionStyle, scale: Double, canvas: CGSize) -> Rendered? {
+        let unit = canvas.height / 1080 * scale                 // one 1080p pixel
+        let fontSize = style.size * unit
+        let font = Self.font(size: fontSize, weight: style.weight)
+        let shown = style.uppercase ? text.uppercased() : text
+        let words = shown.split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return nil }
+
+        // Measure every word and the space, then break into lines of balanced width.
+        let fill = Self.color(style.color), accent = Self.color(style.highlightColor)
+        func line(_ range: Range<Int>, stroke: Bool) -> CTLine {
+            let s = NSMutableAttributedString()
+            for i in range {
+                if i > range.lowerBound { s.append(NSAttributedString(string: " ")) }
+                s.append(NSAttributedString(string: words[i]))
+                if !stroke, i == highlight {
+                    s.addAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, value: accent,
+                                   range: NSRange(location: s.length - (words[i] as NSString).length,
+                                                  length: (words[i] as NSString).length))
+                }
+            }
+            let all = NSRange(location: 0, length: s.length)
+            s.addAttribute(kCTFontAttributeName as NSAttributedString.Key, value: font, range: all)
+            if stroke {
+                // A positive stroke width draws only the outline. It's a percentage of the
+                // font size and is centred on the letter edge, so double it.
+                s.addAttribute(kCTStrokeWidthAttributeName as NSAttributedString.Key,
+                               value: style.outlineWidth * unit * 2 / fontSize * 100, range: all)
+                s.addAttribute(kCTStrokeColorAttributeName as NSAttributedString.Key,
+                               value: Self.color(style.outlineColor), range: all)
+            } else {
+                // Highlighted word already has its colour; the rest get the fill colour.
+                s.enumerateAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, in: all) { v, r, _ in
+                    if v == nil { s.addAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, value: fill, range: r) }
+                }
+            }
+            return CTLineCreateWithAttributedString(s)
+        }
+        func width(_ l: CTLine) -> CGFloat { CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) }
+
+        let maxWidth = style.maxWidth * canvas.width
+        let lines = Self.balancedLines(count: words.count, maxWidth: maxWidth) { width(line($0, stroke: false)) }
+
+        // Sizes.
+        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+        _ = CTLineGetTypographicBounds(line(0..<1, stroke: false), &ascent, &descent, &leading)
+        let lineHeight = (ascent + descent) * 1.12
+        let lineWidths = lines.map { width(line($0, stroke: false)) }
+        let blockWidth = lineWidths.max() ?? 0
+        let blockHeight = lineHeight * CGFloat(lines.count)
+        let boxPadX = style.boxColor == nil ? 0 : fontSize * 0.45
+        let boxPadY = style.boxColor == nil ? 0 : fontSize * 0.2
+        let margin = ceil(style.outlineWidth * unit + (style.shadow ? 10 * unit : 0) + 2)
+        let w = Int(ceil(blockWidth + 2 * boxPadX + 2 * margin))
+        let h = Int(ceil(blockHeight + 2 * boxPadY + 2 * margin))
+
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        else { return nil }
+        ctx.setShouldSmoothFonts(false)
+
+        // The box behind the text.
+        if let box = style.boxColor {
+            let rect = CGRect(x: margin, y: margin, width: blockWidth + 2 * boxPadX, height: blockHeight + 2 * boxPadY)
+            ctx.setFillColor(Self.color(box, alpha: style.boxOpacity))
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: fontSize * 0.22, cornerHeight: fontSize * 0.22, transform: nil))
+            ctx.fillPath()
+        }
+
+        // Lines from the top (Core Graphics' y axis points up).
+        func eachLine(_ body: (Range<Int>, CGPoint) -> Void) {
+            for (i, range) in lines.enumerated() {
+                let x = margin + boxPadX + (blockWidth - lineWidths[i]) / 2
+                let baseline = CGFloat(h) - margin - boxPadY - lineHeight * CGFloat(i) - (lineHeight - (ascent + descent)) / 2 - ascent
+                body(range, CGPoint(x: x, y: baseline))
+            }
+        }
+        if style.shadow {
+            ctx.setShadow(offset: CGSize(width: 0, height: -2 * unit), blur: 8 * unit,
+                          color: CGColor(gray: 0, alpha: 0.75))
+        }
+        if style.outlineWidth > 0 {
+            ctx.setLineJoin(.round)
+            eachLine { range, p in ctx.textPosition = p; CTLineDraw(line(range, stroke: true), ctx) }
+            ctx.setShadow(offset: .zero, blur: 0, color: nil)        // the outline already carries it
+        }
+        eachLine { range, p in ctx.textPosition = p; CTLineDraw(line(range, stroke: false), ctx) }
+
+        guard let image = ctx.makeImage() else { return nil }
+        return Rendered(image: image, margin: margin)
+    }
+
+    /// Splits words into as few lines as fit `maxWidth`, with similar widths (so a two-line
+    /// caption doesn't have one long and one very short line).
+    static func balancedLines(count: Int, maxWidth: CGFloat, width: (Range<Int>) -> CGFloat) -> [Range<Int>] {
+        let total = width(0..<count)
+        var n = max(1, Int(ceil(total / maxWidth)))
+        while true {
+            // Greedy: fill each line up to the average width, never past maxWidth.
+            let target = min(maxWidth, total / CGFloat(n) * 1.08)
+            var lines: [Range<Int>] = [], start = 0
+            for i in 0..<count where i > start {
+                if width(start..<(i + 1)) > target {
+                    lines.append(start..<i); start = i
+                }
+            }
+            lines.append(start..<count)
+            if lines.count <= n || n >= count { return lines }
+            n += 1
+        }
+    }
+
+    // MARK: Helpers
+
+    /// The system font (SF Pro) at a weight on Core Text's scale (0 regular … 0.62 black).
+    static func font(size: CGFloat, weight: Double) -> CTFont {
+        let base = CTFontCreateUIFontForLanguage(.system, size, nil)!
+        let traits = [kCTFontWeightTrait: weight] as CFDictionary
+        let desc = CTFontDescriptorCreateCopyWithAttributes(CTFontCopyFontDescriptor(base),
+                                                            [kCTFontTraitsAttribute: traits] as CFDictionary)
+        return CTFontCreateWithFontDescriptor(desc, size, nil)
+    }
+
+    /// "#RRGGBB" → colour.
+    static func color(_ hex: String, alpha: Double = 1) -> CGColor {
+        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        let v = UInt32(digits, radix: 16) ?? 0xFFFFFF
+        return CGColor(srgbRed: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                       blue: CGFloat(v & 0xFF) / 255, alpha: alpha)
+    }
+}
+
+/// Every caption to draw on the video, prepared once from the project so the compositor
+/// (which runs off the main thread) can look them up by time without touching the project.
+nonisolated final class CaptionOverlays: @unchecked Sendable {
+    struct Track {
+        let cues: [CaptionCue]
+        let style: CaptionStyle
+        let transform: Transform
+    }
+    /// Back to front.
+    let tracks: [Track]
+
+    init(tracks: [Track]) { self.tracks = tracks }
+
+    /// Collects the captions items of a video that are drawn on it.
+    @MainActor
+    convenience init(project: Project, resolved: ResolvedVideo) {
+        var tracks: [Track] = []
+        for layer in resolved.video.layers {
+            for item in layer.items {
+                guard case .captions(let c) = item.content, c.onVideo else { continue }
+                tracks.append(Track(cues: CaptionCues.cues(item: item, captions: c, resolved: resolved, project: project),
+                                    style: c.style, transform: item.transform))
+            }
+        }
+        self.init(tracks: tracks)
+    }
+
+    var isEmpty: Bool { tracks.allSatisfy { $0.cues.isEmpty } }
+
+    /// The captions showing at timeline time `t`, as one image over a transparent canvas
+    /// (Core Image coordinates: origin at the bottom-left).
+    func image(at t: Double, canvas: CGSize) -> CIImage? {
+        var result: CIImage?
+        for track in tracks {
+            guard let cue = CaptionCues.cue(at: t, in: track.cues) else { continue }
+            let highlight = track.style.mode == .wordByWord ? cue.word(at: t) : nil
+            guard let r = CaptionRenderer.shared.render(cue.text, highlight: highlight, style: track.style,
+                                                        scale: track.transform.scale, canvas: canvas) else { continue }
+            let f = r.frame(transform: track.transform, canvas: canvas)
+            let placed = CIImage(cgImage: r.image)
+                .transformed(by: CGAffineTransform(translationX: f.minX, y: canvas.height - f.maxY))
+            result = result.map { placed.composited(over: $0) } ?? placed
+        }
+        return result
+    }
+}

@@ -42,6 +42,7 @@ struct PreviewCanvas: View {
     /// While dragging the selected overlay: the new top-left, in normalised coordinates.
     @State private var dragPosition: CGPoint?
     @State private var snappedToGuide = false
+    @Environment(\.displayScale) private var displayScale
 
     /// Title-safe margin: 5% in from each edge.
     private let titleSafe = 0.05
@@ -75,9 +76,10 @@ struct PreviewCanvas: View {
                 }
 
                 if snappedToGuide || isSelectedOnGuide {
-                    SnapGuide(label: "Title-safe")
+                    let centre = session.selectedItem.map { if case .captions = $0.item.content { true } else { false } } ?? false
+                    SnapGuide(label: centre ? "Centre" : "Title-safe")
                         .frame(height: size.height)
-                        .offset(x: size.width * titleSafe)
+                        .offset(x: size.width * (centre ? 0.5 : titleSafe))
                 }
 
                 if session.video.spine.contains(where: { $0.blur != nil }) {
@@ -123,6 +125,57 @@ struct PreviewCanvas: View {
 
     @ViewBuilder
     private func overlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
+        if case .captions(let c) = item.content {
+            captionOverlay(item, captions: c, canvas: canvas)
+        } else {
+            boxOverlay(item, kind: kind, canvas: canvas)
+        }
+    }
+
+    /// A captions item: the cue at the playhead, drawn by the same renderer as the export (at
+    /// the preview's own pixel size). Selected and between cues, it shows the next cue so it
+    /// can still be seen and moved.
+    @ViewBuilder
+    private func captionOverlay(_ item: Item, captions: Captions, canvas: CGSize) -> some View {
+        let selected = session.selection == .item(item.id)
+        let cues = session.captionCues(item)
+        let t = session.playhead
+        let cue = CaptionCues.cue(at: t, in: cues) ?? (selected ? (cues.first { $0.time.start >= t } ?? cues.last) : nil)
+        let scale = max(1, displayScale)
+        let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+        let transform = selected ? dragged(item.transform) : item.transform
+        let highlight = captions.style.mode == .wordByWord ? cue?.word(at: t) : nil
+        if let cue, let r = CaptionRenderer.shared.render(cue.text, highlight: highlight, style: captions.style,
+                                                         scale: item.transform.scale, canvas: pixels) {
+            let f = r.frame(transform: transform, canvas: pixels)
+            let inset = r.margin / scale
+            Image(decorative: r.image, scale: scale)
+                .opacity(captions.onVideo ? 1 : 0.55)
+                .overlay {
+                    if selected { OverlaySelectionBox().padding(inset) }
+                }
+                .overlay(alignment: .topLeading) {
+                    if selected, let tag = anchorText(item) {
+                        AnchorTag(text: captions.onVideo ? tag : tag + " · file only", color: Color(Theme.layer(.caption).stroke))
+                            .fixedSize()
+                            .offset(x: inset - 5, y: inset - 30)
+                    }
+                }
+                .fixedSize()
+                .offset(x: f.minX / scale, y: f.minY / scale)
+                .onTapGesture { session.selection = .item(item.id) }
+                .gesture(dragGesture(item, canvas: canvas, centreSnap: true))
+        }
+    }
+
+    /// The transform with the drag in progress applied.
+    private func dragged(_ t: Transform) -> Transform {
+        guard let p = dragPosition else { return t }
+        return Transform(x: p.x, y: p.y, scale: t.scale)
+    }
+
+    @ViewBuilder
+    private func boxOverlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
         let selected = session.selection == .item(item.id)
         let origin = selected ? (dragPosition ?? CGPoint(x: item.transform.x, y: item.transform.y))
                               : CGPoint(x: item.transform.x, y: item.transform.y)
@@ -140,19 +193,22 @@ struct PreviewCanvas: View {
             .fixedSize()
             .offset(x: origin.x * canvas.width, y: origin.y * canvas.height)
             .onTapGesture { session.selection = .item(item.id) }
-            .gesture(dragGesture(item, canvas: canvas))
+            .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
     }
 
     /// Drag the selected overlay. It snaps to the title-safe line, and the new position is
     /// saved as one undoable edit when the drag ends.
-    private func dragGesture(_ item: Item, canvas: CGSize) -> some Gesture {
+    /// `centreSnap`: captions (positioned by their centre) snap to the middle of the frame
+    /// instead of the title-safe line.
+    private func dragGesture(_ item: Item, canvas: CGSize, centreSnap: Bool) -> some Gesture {
         DragGesture(minimumDistance: 2)
             .onChanged { value in
                 session.selection = .item(item.id)
                 var x = item.transform.x + value.translation.width / canvas.width
                 let y = item.transform.y + value.translation.height / canvas.height
-                snappedToGuide = abs(x - titleSafe) < 0.012
-                if snappedToGuide { x = titleSafe }
+                let guide = centreSnap ? 0.5 : titleSafe
+                snappedToGuide = abs(x - guide) < 0.012
+                if snappedToGuide { x = guide }
                 dragPosition = CGPoint(x: min(max(x, -0.5), 1), y: min(max(y, -0.5), 1))
             }
             .onEnded { _ in
@@ -168,7 +224,9 @@ struct PreviewCanvas: View {
     }
 
     private var isSelectedOnGuide: Bool {
+        // Captions show the centre guide only while dragging.
         guard let item = session.selectedItem?.item else { return false }
+        if case .captions = item.content { return false }
         return abs(item.transform.x - titleSafe) < 0.001
     }
 
@@ -206,12 +264,8 @@ struct OverlayContent: View {
                     .background(Color.black.opacity(0.82))
             }
             .scaleEffect(item.transform.scale, anchor: .topLeading)
-        case .caption(let text, _):
-            Text(text)
-                .font(.system(size: 44 * unit, weight: .semibold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.6), radius: 4 * unit)
-                .frame(width: 1400 * unit)
+        case .captions:
+            EmptyView()             // drawn by PreviewCanvas.captionOverlay
         case .image(let name):
             RoundedRectangle(cornerRadius: 8 * unit)
                 .fill(Color.white.opacity(0.9))

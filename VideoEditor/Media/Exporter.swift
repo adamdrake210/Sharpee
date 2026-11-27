@@ -23,6 +23,8 @@ nonisolated struct Exporter {
     let files: [SourceID: URL]
     let codec: ExportCodec
     let destination: URL
+    /// Captions to draw into the picture.
+    var captions: CaptionOverlays? = nil
 
     enum Failure: LocalizedError {
         case nothingToExport, failed(String)
@@ -45,7 +47,8 @@ nonisolated struct Exporter {
         guard resolved.duration > 0 else { throw Failure.nothingToExport }
         var sources: [SourceID: LoadedSource] = [:]
         for (id, url) in files { sources[id] = try await LoadedSource.load(url) }
-        let (composition, videoComposition) = try CompositionBuilder.build(resolved, sources: sources)
+        let (composition, videoComposition) = try CompositionBuilder.build(resolved, sources: sources,
+                                                                             captions: captions?.isEmpty == false ? captions : nil)
         try? FileManager.default.removeItem(at: destination)
 
         // Reader: video through our compositor, audio mixed down to PCM.

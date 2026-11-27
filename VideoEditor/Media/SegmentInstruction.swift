@@ -16,6 +16,9 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     let zoom: Zoom?
     /// Rotation stored in the file (iPhone portrait videos are stored sideways).
     let orientation: CGImagePropertyOrientation
+    /// Captions to draw on top (export only; the preview draws them as views so they can be
+    /// selected and dragged).
+    let captions: CaptionOverlays?
 
     // Required by the protocol.
     let enablePostProcessing = false
@@ -28,7 +31,9 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// Invalid = never skip the compositor, even if a frame would come out unchanged.
     let passthroughTrackID = kCMPersistentTrackID_Invalid
 
-    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, zoom: Zoom?, orientation: CGImagePropertyOrientation) {
+    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, zoom: Zoom?, orientation: CGImagePropertyOrientation,
+         captions: CaptionOverlays? = nil) {
+        self.captions = captions
         self.timeRange = timeRange
         self.trackID = trackID
         self.zoom = zoom

@@ -11,8 +11,9 @@ import os
 /// `startRequest` once per output frame. Each request comes with a `SegmentInstruction`
 /// saying which track to read and which zoom to apply.
 ///
-/// Titles and captions aren't drawn here yet: in the preview they're SwiftUI views on top of
-/// the picture, so they can be selected and dragged. They move in here with export (M6).
+/// Captions are drawn here for export (`SegmentInstruction.captions`). In the preview they're
+/// views on top of the picture, so they can be selected and dragged; both use
+/// `CaptionRenderer`, so they look the same. Titles and images aren't drawn here yet.
 final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
 
     // MARK: Shared GPU objects: created once per app, never per frame.
@@ -100,6 +101,11 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                               zoom: instruction.zoomAmount(at: request.compositionTime),
                               center: CGPoint(x: instruction.zoom?.centerX ?? 0.5, y: instruction.zoom?.centerY ?? 0.5))
                 .composited(over: image)
+        }
+
+        if let captions = (request.videoCompositionInstruction as? SegmentInstruction)?.captions,
+           let text = captions.image(at: request.compositionTime.seconds, canvas: canvas) {
+            image = text.composited(over: image)
         }
 
         // Draw straight into AVFoundation's output buffer on the GPU.

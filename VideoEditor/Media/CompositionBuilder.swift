@@ -47,7 +47,9 @@ nonisolated enum CompositionBuilder {
     /// that sends every frame through `VideoCompositor`.
     ///
     /// Segments whose file is missing play as black silence, so the timing still matches.
-    static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource]) throws
+    /// `captions` are drawn into the picture (for export).
+    static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
+                      captions: CaptionOverlays? = nil) throws
         -> (AVMutableComposition, AVMutableVideoComposition)
     {
         let composition = AVMutableComposition()
@@ -80,7 +82,8 @@ nonisolated enum CompositionBuilder {
                 timeRange: CMTimeRange(start: cursor, duration: duration),
                 trackID: file?.video == nil ? kCMPersistentTrackID_Invalid : videoTrack.trackID,
                 zoom: seg.zoom,
-                orientation: file?.orientation ?? .up))
+                orientation: file?.orientation ?? .up,
+                captions: captions))
             if frameDuration == nil, file?.video != nil { frameDuration = file?.frameDuration }
             cursor = cursor + duration
         }

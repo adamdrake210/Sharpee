@@ -5,8 +5,9 @@ import EditorCore
 /// The Export popover (EXP-001, CAP-006): format, subtitles, then a save panel. While an
 /// export runs it shows progress and Cancel instead.
 ///
-/// Not in the export yet: titles, captions and other overlays (they're drawn over the
-/// preview, not by the compositor); the panel says so when the video has any.
+/// Captions are drawn into the video. Not in the export yet: titles, images and other layers
+/// (they're drawn over the preview, not by the compositor); the panel says so when the video
+/// has any.
 struct ExportPanel: View {
     let session: EditorSession
     @Environment(\.dismiss) private var dismiss
@@ -31,8 +32,12 @@ struct ExportPanel: View {
                     ForEach(ExportCodec.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
                 Toggle("Subtitles file (.srt) from the transcript", isOn: $subtitles)
+                if hasEnglish {
+                    Text("Plus an English .en.srt from your English subtitles.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
                 if hasOverlays {
-                    Text("Titles, captions and other layers aren't exported yet.")
+                    Text("Titles, images and other layers aren't exported yet (captions are).")
                         .font(.system(size: 11)).foregroundStyle(.orange)
                 }
                 if let blocker = session.exportBlocker {
@@ -56,7 +61,16 @@ struct ExportPanel: View {
         return fps.rounded() == fps ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps)
     }
 
-    private var hasOverlays: Bool { session.video.layers.contains { !$0.items.isEmpty } }
+    private var hasOverlays: Bool {
+        session.video.layers.contains { $0.kind != .caption && !$0.items.isEmpty }
+    }
+
+    private var hasEnglish: Bool {
+        subtitles && session.video.layers.contains { $0.items.contains {
+            if case .captions(let c) = $0.content { return c.translateTo == .en }
+            return false
+        } }
+    }
 
     private func chooseFileAndExport() {
         let panel = NSSavePanel()

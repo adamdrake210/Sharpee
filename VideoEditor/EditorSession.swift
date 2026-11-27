@@ -126,8 +126,12 @@ final class EditorSession {
                 files[id] = file
             }
         }
-        let exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
+        var exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
+        exporter.captions = CaptionOverlays(project: project, resolved: resolved)
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil
+        // English subtitles from translated captions (CAP-006: one file per language).
+        let english = Subtitles.translatedCues(project: project, video: video, language: .en)
+        let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
         exportProgress = 0
         exportTask = Task { [weak self] in
             do {
@@ -137,6 +141,10 @@ final class EditorSession {
                 if let srt {
                     try srt.write(to: url.deletingPathExtension().appendingPathExtension("srt"),
                                   atomically: true, encoding: .utf8)
+                }
+                if let englishSRT {
+                    try englishSRT.write(to: url.deletingPathExtension().appendingPathExtension("en.srt"),
+                                         atomically: true, encoding: .utf8)
                 }
                 self?.exportProgress = nil
                 self?.exportedFile = url
@@ -264,6 +272,7 @@ final class EditorSession {
     @ObservationIgnored private var cachedTranscribing: [SourceID: Double] = [:]
     @ObservationIgnored private var cachedResolved: ResolvedVideo?
     @ObservationIgnored private var cachedTokens: [ScriptToken] = []
+    @ObservationIgnored private var cachedCues: [ItemID: [CaptionCue]] = [:]
 
     /// Timeline times for everything. Rebuilt only when the project changes.
     var resolved: ResolvedVideo {
@@ -284,7 +293,18 @@ final class EditorSession {
         cachedTranscribing = progress
         cachedResolved = ResolvedVideo(project: project, video: video)
         cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing)
+        cachedCues = [:]
         cachedRevision = revision
+    }
+
+    /// The cues of a captions item (empty for other items), cached until the next edit.
+    func captionCues(_ item: Item) -> [CaptionCue] {
+        refreshCache()
+        if let cues = cachedCues[item.id] { return cues }
+        guard case .captions(let c) = item.content else { return [] }
+        let cues = CaptionCues.cues(item: item, captions: c, resolved: resolved, project: project)
+        cachedCues[item.id] = cues
+        return cues
     }
 
     var duration: Double { resolved.duration }
