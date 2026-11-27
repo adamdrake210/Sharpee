@@ -87,7 +87,30 @@ final class EditorSession {
         do { try ProjectStore.save(project, to: packageURL) }
         catch { lastError = "Couldn't save the project: \(error.localizedDescription)" }
         playback?.update(resolved: resolved, project: project, package: packageURL, playhead: playhead)
+        loadWaveforms()
         startNextTranscription()
+    }
+
+    // MARK: Waveforms (background)
+
+    /// Loudness per recording, for the timeline's waveform. Filled in the background.
+    var waveforms: [SourceID: Waveform] = [:]
+    @ObservationIgnored private var waveformsRequested: Set<SourceID> = []
+
+    /// Loads (or measures) the waveform of every recording that doesn't have one yet.
+    private func loadWaveforms() {
+        guard let packageURL else { return }
+        for source in project.sources where source.kind != .image && !waveformsRequested.contains(source.id) {
+            guard let url = MediaFiles.url(for: source, package: packageURL) else { continue }
+            waveformsRequested.insert(source.id)
+            let id = source.id
+            let cache = WaveformStore.cacheURL(package: packageURL, source: id)
+            Task { [weak self] in
+                if let waveform = await WaveformStore.load(mediaURL: url, cacheURL: cache) {
+                    self?.waveforms[id] = waveform
+                }
+            }
+        }
     }
 
     // MARK: Transcription (background job)

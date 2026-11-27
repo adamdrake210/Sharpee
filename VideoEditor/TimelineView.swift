@@ -63,6 +63,20 @@ final class TimelineView: NSView {
     private enum DragMode { case none, scrub }
     private var dragMode = DragMode.none
 
+    /// Filmstrip frames, made on demand.
+    let thumbnails = ThumbnailCache()
+    /// Each recording's file (resolving a bookmark is slow, so only once per recording).
+    private var mediaURLs: [SourceID: URL?] = [:]
+
+    func mediaURL(_ source: SourceID) -> URL? {
+        if let cached = mediaURLs[source] { return cached }
+        let url = session.packageURL.flatMap { package in
+            session.project.source(source).flatMap { MediaFiles.url(for: $0, package: package) }
+        }
+        mediaURLs[source] = url
+        return url
+    }
+
     init(session: EditorSession, viewport: TimelineViewport) {
         self.session = session
         self.viewport = viewport
@@ -76,6 +90,7 @@ final class TimelineView: NSView {
         addSubview(playheadClip)
         playheadClip.addSubview(playheadView)
 
+        thumbnails.onChange = { [weak self] in self?.needsDisplay = true }
         startObserving()
     }
 
@@ -124,6 +139,7 @@ final class TimelineView: NSView {
             // Reading these makes the closure depend on them.
             _ = view.session.editor.revision
             _ = view.session.selection
+            _ = view.session.waveforms
             _ = view.viewport.visibleStart
             _ = view.viewport.visibleDuration
             view.contentDidChange()

@@ -151,7 +151,7 @@ extension TimelineView {
             shape.addClip()
             let film = NSRect(x: r.minX, y: r.minY + m.clipLabelHeight,
                               width: r.width, height: r.height - m.clipLabelHeight - m.waveformHeight)
-            drawFilmstrip(in: film, runStart: x0)
+            drawFilmstrip(run, in: film, runStart: x0)
             drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.waveformHeight))
             // Label strip: file name (semibold) + "Recording N".
             let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
@@ -204,38 +204,64 @@ extension TimelineView {
         }
     }
 
-    /// No real thumbnails yet: a quiet row of 16:9 frames with a head-and-shoulders shape.
-    /// Frames are laid out from the start of the recording so they don't crawl when panning.
-    private func drawFilmstrip(in rect: NSRect, runStart: CGFloat) {
+    /// Source time at a timeline time inside a run (nil in no segment).
+    private func sourceTime(at t: Double, in run: TimelineData.SpineRun) -> Double? {
+        guard let seg = run.segments.first(where: { $0.timeline.contains(t) }) ?? run.segments.last.flatMap({
+            t >= $0.timeline.start && t <= $0.timeline.end ? $0 : nil
+        }) else { return nil }
+        return seg.segment.range.start + (t - seg.timeline.start)
+    }
+
+    /// A row of 16:9 frames from the recording. Tiles are laid out from the start of the run
+    /// so they don't crawl when panning; each shows the frame at its middle (on a grid that
+    /// depends on the zoom, see `ThumbnailCache`). Tiles whose frame isn't ready yet show a
+    /// quiet placeholder.
+    private func drawFilmstrip(_ run: TimelineData.SpineRun, in rect: NSRect, runStart: CGFloat) {
         guard rect.height > 4 else { return }
         let frameWidth = (rect.height * 16 / 9).rounded()
         let first = max(0, Int(((max(rect.minX, lanesX) - runStart) / frameWidth).rounded(.down)))
         let last = Int(((min(rect.maxX, bounds.maxX) - runStart) / frameWidth).rounded(.up))
         guard last >= first else { return }
+        let url = mediaURL(run.source)
+        let quantum = ThumbnailCache.quantum(forTileSeconds: Double(frameWidth / pixelsPerSecond))
+        thumbnails.frameHeight = (rect.height * (window?.backingScaleFactor ?? 2)).rounded()
         let tile = Theme.secondaryLabel.withAlphaComponent(0.13)
-        let figure = Theme.secondaryLabel.withAlphaComponent(0.16)
         let divider = Theme.clipBorder
         for i in first...last {
             let f = NSRect(x: runStart + CGFloat(i) * frameWidth, y: rect.minY, width: frameWidth, height: rect.height)
-            tile.setFill()
-            f.fill()
-            // Head and shoulders.
-            figure.setFill()
-            let head = rect.height * 0.36
-            NSBezierPath(ovalIn: NSRect(x: f.midX - head / 2, y: f.minY + rect.height * 0.18, width: head, height: head)).fill()
-            let body = NSRect(x: f.midX - head * 1.1, y: f.minY + rect.height * 0.62, width: head * 2.2, height: rect.height * 0.6)
-            NSBezierPath(roundedRect: body, xRadius: head, yRadius: head).fill()
+            let image: NSImage? = url.flatMap { url in
+                sourceTime(at: time(for: f.midX), in: run).flatMap {
+                    thumbnails.image(source: run.source, url: url, time: $0, quantum: quantum)
+                }
+            }
+            if let image {
+                drawAspectFill(image, in: f)
+            } else {
+                tile.setFill()
+                f.fill()
+            }
             divider.setFill()
             NSRect(x: f.maxX - 1, y: f.minY, width: 1, height: f.height).fill()
         }
     }
 
-    /// A made-up but stable waveform: loud bars where words are spoken, quiet ones in pauses.
-    /// Bars are 1 pt wide every 2 pt; their height comes from a hash of the source time, so
-    /// the same moment always looks the same.
+    /// Draws an image filling the rect, cropping the overflow (portrait clips show their middle).
+    private func drawAspectFill(_ image: NSImage, in rect: NSRect) {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return }
+        let scale = max(rect.width / size.width, rect.height / size.height)
+        let crop = NSSize(width: rect.width / scale, height: rect.height / scale)
+        let from = NSRect(x: (size.width - crop.width) / 2, y: (size.height - crop.height) / 2,
+                          width: crop.width, height: crop.height)
+        image.draw(in: rect, from: from, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    /// The recording's real loudness as bars (1 pt wide every 2 pt), each showing the loudest
+    /// moment it covers. Until the waveform is measured, a made-up stable one stands in.
     private func drawWaveform(_ run: TimelineData.SpineRun, in rect: NSRect) {
         let step: CGFloat = 2
         let bars = NSBezierPath()
+        let waveform = session.waveforms[run.source]
         let words = data.speech[run.source]
         let seed = Self.seed(run.source)
         let secondsPerBar = Double(step / pixelsPerSecond)
@@ -253,11 +279,13 @@ extension TimelineView {
             guard seg.timeline.contains(t) || (segIndex == run.segments.count - 1 && t < run.time.end) else { continue }
             let sourceTime = seg.segment.range.start + (t - seg.timeline.start)
             let level: Double
-            if let words {
+            if let waveform {
+                level = 0.04 + 0.96 * waveform.level(from: sourceTime, to: sourceTime + secondsPerBar)
+            } else if let words {
                 let loud = Self.speechLevel(at: sourceTime, words: words)
                 level = 0.08 + loud * (0.35 + 0.6 * Self.noise(sourceTime, seed: seed)) + 0.06 * Self.noise(sourceTime * 3.1, seed: seed &+ 7)
             } else {
-                level = 0.2 + 0.45 * Self.noise(sourceTime, seed: seed)   // not transcribed yet
+                level = 0.2 + 0.45 * Self.noise(sourceTime, seed: seed)   // not measured yet
             }
             let h = max(1, (rect.height - 4) * CGFloat(min(level, 1)))
             bars.append(NSBezierPath(rect: NSRect(x: bx.rounded(), y: rect.midY - h / 2, width: 1, height: h)))
