@@ -353,9 +353,18 @@ final class TimelineView: NSView {
                 session.selection = .range(placed.timeline)
             } else {
                 // Click moves the playhead; dragging selects a range.
-                let t = snapped(pointerTime(p))
-                if case .range = session.selection { session.selection = .none }
-                session.seek(to: t)
+                // Click moves the playhead; on a pause it also selects the whole pause, so
+                // Delete removes it in one go. Dragging selects a range.
+                let raw = pointerTime(p)
+                let t = snapped(raw)
+                if let i = data.gaps.firstIndex(where: { $0.contains(raw) }), i < data.gapWords.count {
+                    session.selection = .gap(afterWord: data.gapWords[i])
+                    session.seek(to: data.gaps[i].start)
+                } else {
+                    if case .range = session.selection { session.selection = .none }
+                    if case .gap = session.selection { session.selection = .none }
+                    session.seek(to: t)
+                }
                 dragMode = .select(anchor: t, dragged: false)
             }
         case .ruler, .empty:

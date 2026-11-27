@@ -280,17 +280,15 @@ final class EditorSession {
         case .item(let id):
             perform(.deleteItems(videoID, [id]), label: "Delete item")
             selection = .none
-        case .gap(let word):
-            // Delete on a selected pause removes its quiet part, leaving a short natural gap.
-            do {
-                try editor.apply([.shortenPausesAfter(videoID, word, to: 0)], label: "Remove pause")
-                selection = .none
-            } catch EditError.nothingToCut {
-                lastError = "This pause can't be shortened: the audio isn't quiet there "
-                    + "(breathing, background noise or a sound that wasn't transcribed)."
-            } catch {
-                lastError = "\(error)"
-            }
+        case .gap:
+            // Delete on a selected pause removes all of it, from the end of one word to the
+            // start of the next. The words keep their small pads (WordTiming.pad), so ~0.1 s
+            // remains and they don't collide. Unlike the Pauses tool, this also removes sounds
+            // in the gap (a breath, an "ehm"): you chose this pause yourself.
+            guard let span = selectedGapSpan else { return }
+            perform(.deleteRange(videoID, span), label: "Remove pause")
+            selection = .none
+            seek(to: span.start)
         case .range(let range):
             perform(.deleteRange(videoID, range), label: "Cut")
             selection = .none

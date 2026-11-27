@@ -61,7 +61,7 @@ struct PausesPopover: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(found.isEmpty || (!remove && length >= minimum))
+                .disabled(found.isEmpty || (!remove && length > minimum))
             }
         }
         .padding(16)

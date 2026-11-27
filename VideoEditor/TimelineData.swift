@@ -54,6 +54,8 @@ struct TimelineData {
     var cuts: [Double] = []
     /// Pauses shown as gap pills in the transcript; hatched on the spine.
     var gaps: [TimeRange] = []
+    /// The word before each gap (same order as `gaps`), so clicking a gap can select it.
+    var gapWords: [WordID] = []
     /// Spine stretches with a zoom.
     var zooms: [(time: TimeRange, amount: Double)] = []
     /// Split points inside a run (same recording, nothing removed): a faint line.
@@ -123,6 +125,7 @@ struct TimelineData {
         (cuts, gaps) = Self.cutsAndGaps(resolved: resolved, tokens: tokens)
         for token in tokens {
             if case .word(_, let text, let time) = token { words.append((time, text)) }
+            if case .gap(let afterWord, _) = token, resolved.wordTimes[afterWord] != nil { gapWords.append(afterWord) }
         }
 
         // MARK: Speech ranges for the waveform.

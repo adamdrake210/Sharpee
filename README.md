@@ -60,8 +60,9 @@ directly from a terminal may not open a window):
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
 - **Pauses:** every pause shows as a pill in the transcript. **Pauses…** (transcript header)
-  shortens or removes all pauses longer than a set length in one undoable step; select a pill
-  and press Delete to remove one. Only quiet audio is ever removed, so speech is never clipped.
+  shortens or removes all pauses longer than a set length in one undoable step (only quiet
+  audio is removed, so speech is never clipped). Click a pause (pill in the transcript, or the
+  hatched gap on the timeline) to select all of it; Delete removes it, sounds included.
 - **Timeline:** real thumbnails, the waveform, the spoken words and each pause's length.
   On the scene row: click moves the playhead, **drag selects a range** (snaps to word edges)
   and Delete cuts it, whatever is in it; **double-click selects a whole clip**; **drag a
