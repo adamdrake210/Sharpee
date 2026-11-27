@@ -1,54 +1,80 @@
 import AVFoundation
 import EditorCore
 
-/// Tells the compositor how to draw one stretch of the timeline (one spine segment).
+/// Tells the compositor how to draw one stretch of the timeline (part of one spine segment).
 ///
 /// AVFoundation asks the video composition which instruction covers each frame and hands it
 /// to the compositor with the frame request. Everything the compositor needs for that
-/// segment travels in here, so the compositor itself holds no edit state. Rebuilding the
+/// stretch travels in here, so the compositor itself holds no edit state. Rebuilding the
 /// composition after an edit therefore always shows the new edit, even while paused
 /// (spike gotcha 6).
 final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
+    /// One recording's picture: where to read it and how to frame it.
+    struct Picture {
+        /// The composition track to read from (kCMPersistentTrackID_Invalid = no video: black).
+        let trackID: CMPersistentTrackID
+        /// The segment's zoom, if any (QUICK-006).
+        let zoom: Zoom?
+        /// Rotation stored in the file (iPhone portrait videos are stored sideways).
+        let orientation: CGImagePropertyOrientation
+        /// Where the segment starts on the timeline: the zoom eases in from here.
+        let segmentStart: CMTime
+
+        /// Zoom amount at a moment: eases from 100% to the target over `easeSeconds` from the
+        /// start of the segment (smoothstep, so it starts and ends gently).
+        func zoomAmount(at time: CMTime) -> Double {
+            guard let zoom else { return 1 }
+            let elapsed = (time - segmentStart).seconds
+            guard zoom.easeSeconds > 0, elapsed < zoom.easeSeconds else { return zoom.amount }
+            let p = max(0, elapsed / zoom.easeSeconds)
+            let eased = p * p * (3 - 2 * p)
+            return 1 + (zoom.amount - 1) * eased
+        }
+    }
+
+    /// A crossfade in progress (OVL-003): a second picture, read from the second video track,
+    /// that fades with the main one across `window`.
+    struct Blend {
+        let picture: Picture
+        /// The whole crossfade.
+        let window: CMTimeRange
+        /// true: the second picture is the scene coming in (the main one is going out).
+        let incomingIsSecond: Bool
+
+        /// 0 at the start of the window (all outgoing) … 1 at its end (all incoming).
+        func progress(at time: CMTime) -> Double {
+            let d = window.duration.seconds
+            guard d > 0 else { return 1 }
+            return min(1, max(0, (time - window.start).seconds / d))
+        }
+    }
+
     let timeRange: CMTimeRange
-    /// The composition track to read the picture from (kCMPersistentTrackID_Invalid = no video).
-    let trackID: CMPersistentTrackID
-    /// The segment's zoom, if any (QUICK-006).
-    let zoom: Zoom?
-    /// Rotation stored in the file (iPhone portrait videos are stored sideways).
-    let orientation: CGImagePropertyOrientation
+    /// The main picture (nil = black).
+    let main: Picture?
+    let blend: Blend?
     /// Captions to draw on top (export only; the preview draws them as views so they can be
     /// selected and dragged).
     let captions: CaptionOverlays?
 
     // Required by the protocol.
     let enablePostProcessing = false
-    /// true: the picture can change even when the source frame doesn't (zoom easing), so
-    /// AVFoundation must not reuse the previous output frame.
+    /// true: the picture can change even when the source frame doesn't (zoom easing, fades),
+    /// so AVFoundation must not reuse the previous output frame.
     let containsTweening = true
     var requiredSourceTrackIDs: [NSValue]? {
-        trackID == kCMPersistentTrackID_Invalid ? [] : [NSNumber(value: trackID)]
+        [main?.trackID, blend?.picture.trackID].compactMap { $0 }
+            .filter { $0 != kCMPersistentTrackID_Invalid }
+            .map { NSNumber(value: $0) }
     }
     /// Invalid = never skip the compositor, even if a frame would come out unchanged.
     let passthroughTrackID = kCMPersistentTrackID_Invalid
 
-    init(timeRange: CMTimeRange, trackID: CMPersistentTrackID, zoom: Zoom?, orientation: CGImagePropertyOrientation,
-         captions: CaptionOverlays? = nil) {
-        self.captions = captions
+    init(timeRange: CMTimeRange, main: Picture?, blend: Blend? = nil, captions: CaptionOverlays? = nil) {
         self.timeRange = timeRange
-        self.trackID = trackID
-        self.zoom = zoom
-        self.orientation = orientation
-    }
-
-    /// Zoom amount at a moment of the segment: eases from 100% to the target over
-    /// `easeSeconds` from the start of the segment (smoothstep, so it starts and ends gently).
-    func zoomAmount(at time: CMTime) -> Double {
-        guard let zoom else { return 1 }
-        let elapsed = (time - timeRange.start).seconds
-        guard zoom.easeSeconds > 0, elapsed < zoom.easeSeconds else { return zoom.amount }
-        let p = max(0, elapsed / zoom.easeSeconds)
-        let eased = p * p * (3 - 2 * p)
-        return 1 + (zoom.amount - 1) * eased
+        self.main = main
+        self.blend = blend
+        self.captions = captions
     }
 }
 

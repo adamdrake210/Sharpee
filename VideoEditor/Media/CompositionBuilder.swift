@@ -60,32 +60,84 @@ nonisolated enum CompositionBuilder {
         var instructions: [SegmentInstruction] = []
         var cursor = CMTime.zero
         var frameDuration: CMTime?
+        func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600_000) }
+
+        // Crossfades (OVL-003) need two pictures at once. During a fade the main video track
+        // keeps playing the outgoing scene past the cut, and a second video track plays the
+        // incoming scene from a little before its start. Neither track changes clip inside
+        // the fade, so no frame is taken from the wrong side of the cut. The audio still cuts
+        // straight at the cut.
+        let blendTrack = resolved.transitions.isEmpty ? nil
+            : composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+        // Per segment index: the fade into it and the fade out of it.
+        var into: [Int: ResolvedVideo.PlacedTransition] = [:], outOf: [Int: ResolvedVideo.PlacedTransition] = [:]
+        for t in resolved.transitions { into[t.index] = t; outOf[t.index - 1] = t }
+        var blendTrackEnd = CMTime.zero
+
+        func picture(_ placed: ResolvedVideo.PlacedSegment, track: AVMutableCompositionTrack?, start: CMTime) -> SegmentInstruction.Picture {
+            let file = sources[placed.segment.source]
+            let trackID = file?.video == nil ? kCMPersistentTrackID_Invalid : (track?.trackID ?? kCMPersistentTrackID_Invalid)
+            return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
+                                              orientation: file?.orientation ?? .up, segmentStart: start)
+        }
 
         for placed in resolved.segments {
             let seg = placed.segment
-            // Times as CMTime with a fine timescale. The same values are used for the track
-            // and the instruction, so the instructions tile the timeline exactly.
-            let start = CMTime(seconds: seg.range.start, preferredTimescale: 600_000)
-            let duration = CMTime(seconds: seg.range.duration, preferredTimescale: 600_000)
+            // Times as CMTime with a fine timescale. The same values are used for the tracks
+            // and the instructions, so the instructions tile the timeline exactly.
+            let start = time(seg.range.start)
+            let duration = time(seg.range.duration)
             guard duration > .zero else { continue }
-            let range = CMTimeRange(start: start, duration: duration)
             let file = sources[seg.source]
+            let end = cursor + duration
 
             // insertTimeRange doesn't copy anything; it records "this part of the timeline
             // comes from that part of the file".
-            if let v = file?.video { try videoTrack.insertTimeRange(range, of: v, at: cursor) }
-            else { videoTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
+            let range = CMTimeRange(start: start, duration: duration)
             if let a = file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
             else { audioTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
 
-            instructions.append(SegmentInstruction(
-                timeRange: CMTimeRange(start: cursor, duration: duration),
-                trackID: file?.video == nil ? kCMPersistentTrackID_Invalid : videoTrack.trackID,
-                zoom: seg.zoom,
-                orientation: file?.orientation ?? .up,
-                captions: captions))
+            // The picture: shifted by any fades (its first part belongs to the previous fade,
+            // and it runs on past its end into the next one).
+            let fadeIn = into[placed.index].map { time($0.window.end - $0.cut) } ?? .zero
+            let fadeOutBefore = outOf[placed.index].map { time($0.cut - $0.window.start) } ?? .zero
+            let fadeOutAfter = outOf[placed.index].map { time($0.window.end - $0.cut) } ?? .zero
+            let pictureRange = CMTimeRange(start: start + fadeIn, end: start + duration + fadeOutAfter)
+            if let v = file?.video { try videoTrack.insertTimeRange(pictureRange, of: v, at: cursor + fadeIn) }
+            else { videoTrack.insertEmptyTimeRange(CMTimeRange(start: cursor + fadeIn, duration: pictureRange.duration)) }
+
+            let main = picture(placed, track: videoTrack, start: cursor)
+            let plain = CMTimeRange(start: cursor + fadeIn, end: end - fadeOutBefore)
+            if plain.duration > .zero {
+                instructions.append(SegmentInstruction(timeRange: plain, main: main, captions: captions))
+            }
+
+            if let t = outOf[placed.index] {
+                // The fade into the next scene, across the cut at `end`.
+                let window = CMTimeRange(start: end - fadeOutBefore, end: end + fadeOutAfter)
+                let incoming = resolved.segments[t.index]
+                if let blendTrack {
+                    if window.start > blendTrackEnd {
+                        blendTrack.insertEmptyTimeRange(CMTimeRange(start: blendTrackEnd, end: window.start))
+                    }
+                    // The incoming scene, starting `fadeOutBefore` early.
+                    let incomingStart = time(incoming.segment.range.start) - fadeOutBefore
+                    if let v = sources[incoming.segment.source]?.video {
+                        try blendTrack.insertTimeRange(CMTimeRange(start: incomingStart, duration: window.duration),
+                                                       of: v, at: window.start)
+                    } else {
+                        blendTrack.insertEmptyTimeRange(window)
+                    }
+                    blendTrackEnd = window.end
+                }
+                instructions.append(SegmentInstruction(
+                    timeRange: window, main: main,
+                    blend: .init(picture: picture(incoming, track: blendTrack, start: end), window: window,
+                                 incomingIsSecond: true),
+                    captions: captions))
+            }
             if frameDuration == nil, file?.video != nil { frameDuration = file?.frameDuration }
-            cursor = cursor + duration
+            cursor = end
         }
 
         // AVMutableVideoComposition is deprecated in macOS 26 in favour of

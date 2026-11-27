@@ -9,7 +9,8 @@ import os
 ///
 /// AVFoundation creates this object itself (we only give it the class) and calls
 /// `startRequest` once per output frame. Each request comes with a `SegmentInstruction`
-/// saying which track to read and which zoom to apply.
+/// saying which track to read and which zoom to apply (and, during a crossfade, a second
+/// track to fade with).
 ///
 /// Captions are drawn here for export (`SegmentInstruction.captions`). In the preview they're
 /// views on top of the picture, so they can be selected and dragged; both use
@@ -88,23 +89,37 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         }
         let canvas = request.renderContext.size
         let canvasRect = CGRect(origin: .zero, size: canvas)
-        var image = CIImage(color: .black).cropped(to: canvasRect)
+        let black = CIImage(color: .black).cropped(to: canvasRect)
+        let instruction = request.videoCompositionInstruction as? SegmentInstruction
+        let time = request.compositionTime
 
-        // A missing source frame is normal (e.g. the first frame of an iPhone file starts at
-        // 0.04 s). Always output *something*: failing a request stalls AVPlayer for good
-        // (spike gotcha 4), so draw black instead.
-        if let instruction = request.videoCompositionInstruction as? SegmentInstruction,
-           instruction.trackID != kCMPersistentTrackID_Invalid,
-           let source = request.sourceFrame(byTrackID: instruction.trackID) {
-            let picture = Self.sdrImage(source).oriented(instruction.orientation)
-            image = Self.fill(picture, canvas: canvas,
-                              zoom: instruction.zoomAmount(at: request.compositionTime),
-                              center: CGPoint(x: instruction.zoom?.centerX ?? 0.5, y: instruction.zoom?.centerY ?? 0.5))
-                .composited(over: image)
+        // One recording's frame, framed and zoomed for the canvas. A missing source frame is
+        // normal (e.g. the first frame of an iPhone file starts at 0.04 s). Always output
+        // *something*: failing a request stalls AVPlayer for good (spike gotcha 4), so a
+        // missing frame is drawn as black.
+        func picture(_ p: SegmentInstruction.Picture?) -> CIImage {
+            guard let p, p.trackID != kCMPersistentTrackID_Invalid,
+                  let source = request.sourceFrame(byTrackID: p.trackID) else { return black }
+            return Self.fill(Self.sdrImage(source).oriented(p.orientation), canvas: canvas,
+                             zoom: p.zoomAmount(at: time),
+                             center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5))
+                .composited(over: black)
         }
 
-        if let captions = (request.videoCompositionInstruction as? SegmentInstruction)?.captions,
-           let text = captions.image(at: request.compositionTime.seconds, canvas: canvas) {
+        var image = picture(instruction?.main)
+
+        // Crossfade (OVL-003): mix the outgoing and incoming scenes.
+        if let blend = instruction?.blend {
+            let second = picture(blend.picture)
+            let (from, to) = blend.incomingIsSecond ? (image, second) : (second, image)
+            let dissolve = CIFilter.dissolveTransition()
+            dissolve.inputImage = from
+            dissolve.targetImage = to
+            dissolve.time = Float(blend.progress(at: time))
+            image = dissolve.outputImage?.cropped(to: canvasRect) ?? image
+        }
+
+        if let captions = instruction?.captions, let text = captions.image(at: time.seconds, canvas: canvas) {
             image = text.composited(over: image)
         }
 

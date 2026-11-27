@@ -172,6 +172,14 @@ enum LaunchOptions {
                 app.session.selection = .range(TimeRange(cut[0], cut[1]))
                 app.session.deleteSelection()
             }
+            // -testTransition 10,0.8: a scene boundary at 10 s with a 0.8 s crossfade.
+            if let spec = defaults.string(forKey: "testTransition")?.split(separator: ",").compactMap({ Double($0) }), spec.count == 2 {
+                app.session.seek(to: spec[0])
+                app.session.splitAtPlayhead()
+                if let placed = app.session.resolved.segments.first(where: { abs($0.timeline.start - spec[0]) < 0.05 }) {
+                    app.session.setTransition(placed.segment.id, Transition(duration: spec[1]))
+                }
+            }
             // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
             // the transcript is there; -captionStyle "Bold pop" picks the style.
             // -testSubtitles 5,40: English subtitles on those words too.

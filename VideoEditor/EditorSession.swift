@@ -414,8 +414,16 @@ final class EditorSession {
         perform(.shortenPauses(videoID, longerThan: minimum, to: length), label: label)
     }
 
-    /// S: split the clip under the playhead.
+    /// S: split the clip under the playhead, starting a new scene there (EDIT-007).
     func splitAtPlayhead() { perform(.split(videoID, at: playhead), label: "Split") }
+
+    /// Sets (or, with nil, removes) the transition into the scene starting with `segment` (OVL-003).
+    func setTransition(_ segment: SegmentID, _ transition: Transition?) {
+        perform(.setTransition(videoID, segment, transition), label: transition == nil ? "Remove transition" : "Crossfade")
+    }
+
+    /// Removes a split: the two scenes become one again.
+    func joinScenes(_ segment: SegmentID) { perform(.joinScenes(videoID, segment), label: "Join scenes") }
 
     /// Clicking a cut marker restores the words.
     func restore(_ marker: CutMarker) {
