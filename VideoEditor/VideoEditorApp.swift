@@ -172,12 +172,14 @@ enum LaunchOptions {
                 app.session.selection = .range(TimeRange(cut[0], cut[1]))
                 app.session.deleteSelection()
             }
-            // -testTransition 10,0.8: a scene boundary at 10 s with a 0.8 s crossfade.
-            if let spec = defaults.string(forKey: "testTransition")?.split(separator: ",").compactMap({ Double($0) }), spec.count == 2 {
-                app.session.seek(to: spec[0])
+            // -testTransition 10,0.8;20,0: scene boundaries at 10 s (0.8 s crossfade) and 20 s (no fade).
+            for spec in (defaults.string(forKey: "testTransition") ?? "").split(separator: ";") {
+                let v = spec.split(separator: ",").compactMap { Double($0) }
+                guard v.count == 2 else { continue }
+                app.session.seek(to: v[0])
                 app.session.splitAtPlayhead()
-                if let placed = app.session.resolved.segments.first(where: { abs($0.timeline.start - spec[0]) < 0.05 }) {
-                    app.session.setTransition(placed.segment.id, Transition(duration: spec[1]))
+                if v[1] > 0, let placed = app.session.resolved.segments.first(where: { abs($0.timeline.start - v[0]) < 0.05 }) {
+                    app.session.setTransition(placed.segment.id, Transition(duration: v[1]))
                 }
             }
             // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once

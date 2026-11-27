@@ -39,7 +39,8 @@ struct TimelineData {
         }
     }
 
-    /// Consecutive spine segments from the same recording, drawn as one continuous clip.
+    /// One scene: consecutive spine segments up to the next scene boundary (a split or a
+    /// change of recording), drawn as one clip with a gap before the next (EDIT-007).
     struct SpineRun {
         let source: SourceID
         let name: String
@@ -48,8 +49,21 @@ struct TimelineData {
         let segments: [ResolvedVideo.PlacedSegment]
     }
 
+    /// Where one scene meets the next: the transition button sits here (OVL-003).
+    struct SceneBoundary {
+        let time: Double
+        /// The first piece of the incoming scene, which holds the transition.
+        let segment: SegmentID
+        let transition: Transition?
+        /// The fade as it will play (may be shorter than asked for; nil = no fade possible).
+        let window: TimeRange?
+        /// A split made with S can be joined again; a change of recording can't.
+        let canJoin: Bool
+    }
+
     var rows: [Row] = []
     var runs: [SpineRun] = []
+    var boundaries: [SceneBoundary] = []
     /// Timeline times of cut markers (words removed between two pieces of one recording).
     var cuts: [Double] = []
     /// Pauses shown as gap pills in the transcript; hatched on the spine.
@@ -58,8 +72,6 @@ struct TimelineData {
     var gapWords: [WordID] = []
     /// Spine stretches with a zoom.
     var zooms: [(time: TimeRange, amount: Double)] = []
-    /// Split points inside a run (same recording, nothing removed): a faint line.
-    var splits: [Double] = []
     /// Kept words on the timeline, in play order, for the words strip under the filmstrip.
     var words: [(time: TimeRange, text: String)] = []
     /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
@@ -98,7 +110,7 @@ struct TimelineData {
                             kind: .audio(layer.kind), clips: clips(layer)))
         }
 
-        // MARK: Spine runs, splits and zooms.
+        // MARK: Scenes, their boundaries, and zooms.
         var numbers: [SourceID: Int] = [:]
         var current: [ResolvedVideo.PlacedSegment] = []
         func closeRun() {
@@ -111,9 +123,12 @@ struct TimelineData {
             current = []
         }
         for placed in resolved.segments {
-            if let prev = current.last, prev.segment.source != placed.segment.source { closeRun() }
-            if let prev = current.last, abs(placed.segment.range.start - prev.segment.range.end) < 0.001 {
-                splits.append(placed.timeline.start)
+            if video.startsScene(placed.index) {
+                closeRun()
+                boundaries.append(SceneBoundary(
+                    time: placed.timeline.start, segment: placed.segment.id, transition: placed.segment.transition,
+                    window: resolved.transitions.first { $0.index == placed.index }?.window,
+                    canJoin: placed.segment.startsScene && placed.segment.source == video.spine[placed.index - 1].source))
             }
             current.append(placed)
             if let z = placed.segment.zoom { zooms.append((placed.timeline, z.amount)) }

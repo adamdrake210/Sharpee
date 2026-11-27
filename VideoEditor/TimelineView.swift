@@ -97,6 +97,13 @@ final class TimelineView: NSView {
     }
     private var dragMode = DragMode.none
 
+    /// The scene boundary whose transition button is under the pointer.
+    var hoveredBoundary: SegmentID? {
+        didSet { if hoveredBoundary != oldValue { needsDisplay = true } }
+    }
+    /// The open "Edit transition" popover.
+    var transitionPopover: NSPopover?
+
     /// While trimming: where the edge is, and the stretch that will be removed (or added back).
     private(set) var trimPreview: (edge: Double, removed: TimeRange, adding: Bool)?
     private var trackingArea: NSTrackingArea?
@@ -307,7 +314,7 @@ final class TimelineView: NSView {
             if d < bestDistance { best = c; bestDistance = d }
         }
         data.cuts.forEach(consider)
-        data.splits.forEach(consider)
+        data.boundaries.forEach { consider($0.time) }
         for g in data.gaps { consider(g.start); consider(g.end) }
         for r in data.runs { consider(r.time.start); consider(r.time.end) }
         for row in data.rows { for c in row.clips { consider(c.time.start); consider(c.time.end) } }
@@ -395,6 +402,11 @@ final class TimelineView: NSView {
         takeFocus()
         let p = convert(event.locationInWindow, from: nil)
         dragMode = .none
+        // The transition button between two scenes sits on top of everything.
+        if let b = transitionButton(at: p) {
+            showTransitionPopover(b)
+            return
+        }
         switch hit(at: p) {
         case .header:
             break
@@ -520,6 +532,14 @@ final class TimelineView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if let b = transitionButton(at: p) {
+            hoveredBoundary = b.segment
+            toolTip = "Edit transition"
+            NSCursor.pointingHand.set()
+            return
+        }
+        hoveredBoundary = nil
+        toolTip = nil
         (clipEdge(at: p) != nil || itemEdge(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
     }
 

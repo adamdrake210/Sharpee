@@ -79,6 +79,21 @@ the jobs indicator; Cancel in the Export popover). Captions are drawn into the v
 captions are English subtitles, a `<name>.en.srt` is written too. Titles, images and other
 layers aren't exported yet.
 
+## Scenes and crossfades
+
+- **S** splits at the playhead and starts a new scene. Scenes sit on the timeline with a gap
+  between them; a new recording is always a new scene. Cutting words near a split keeps the
+  scene boundary.
+- The round **hourglass button** between two scenes ("Edit transition") opens a popover:
+  **None** or **Crossfade**, the fade's length (0.1–2 s, default 0.5 s), and **Join Scenes**
+  to remove the split. With a crossfade the button is filled, shows the length, and the fade's
+  stretch is tinted.
+- The fade is centred on the cut and uses the picture just beyond it on each side, so the
+  video doesn't get shorter and words keep their times. The sound still cuts straight. Where
+  there's no picture beyond the cut (e.g. the very start of a recording) the fade is shorter,
+  and the popover says so.
+- Crossfades show in the preview and the export (same compositor).
+
 ## Captions and translated subtitles
 
 - **Captions on a selection:** select words in the transcript and press **C** (or right-click

@@ -166,3 +166,15 @@ Running log of surprises and decisions made while building. Newest at the bottom
   run against the real API (no key on the dev machine).
 - Tested on a 60 s clip of Adam's Czech video: clean and Bold pop word-by-word captions in the
   preview and in the exported file.
+
+## Scenes and crossfades (2026-11-27)
+- A crossfade needs two pictures at once, so a second composition video track carries the
+  incoming scene, starting early. First try switched the second track from incoming to
+  outgoing at the cut: the frame exactly at the cut came from the wrong clip (an edit
+  boundary inside the fade), so the fade jumped for one frame. Fix: no clip change inside a
+  fade on either track. The main track runs the outgoing scene on past the cut; the second
+  track holds only the incoming scene. Audio still cuts at the cut.
+- Scene starts are stored on the segment (`startsScene`), not inferred from "two pieces play
+  straight on", because cutting the first words of a scene would otherwise silently drop the
+  scene. Schema version 2 migrates old straight-on splits into scenes.
+- SwiftUI has its own `Transition` type: write `EditorCore.Transition` in SwiftUI files.

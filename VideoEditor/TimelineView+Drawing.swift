@@ -144,9 +144,9 @@ extension TimelineView {
         let top = row.minY + 3, height = row.height - 6
 
         for run in data.runs where isVisible(run.time) {
-            // 1 pt in from each end, so different recordings meet with a 2 pt gap.
-            let x0 = x(for: run.time.start) + 1
-            let x1 = x(for: run.time.end) - 1
+            // 3 pt in from each end, so scenes are separated by a clear 6 pt gap (EDIT-007).
+            let x0 = x(for: run.time.start) + 3
+            let x1 = x(for: run.time.end) - 3
             guard x1 - x0 > 1 else { continue }
             let r = NSRect(x: x0, y: top, width: x1 - x0, height: height)
             let shape = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)
@@ -181,12 +181,6 @@ extension TimelineView {
             drawText("Recording \(run.recordingNumber)", x: labelX + w + 6, midY: midY,
                      font: .systemFont(ofSize: 11), color: Theme.secondaryLabel)
             NSGraphicsContext.restoreGraphicsState()
-            // Split points inside the run (same recording, nothing removed): a faint line.
-            Theme.clipBorder.setFill()
-            for s in data.splits where s > run.time.start && s < run.time.end && isVisible(TimeRange(s, s)) {
-                NSRect(x: x(for: s).rounded() - 0.5, y: film.minY, width: 1,
-                       height: film.height + m.wordsHeight + m.waveformHeight).fill()
-            }
             NSGraphicsContext.restoreGraphicsState()
 
             let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 4.5, yRadius: 4.5)
@@ -237,6 +231,7 @@ extension TimelineView {
         for cut in data.cuts where isVisible(TimeRange(cut, cut)) {
             drawCutMarker(at: x(for: cut).rounded(), row: row)
         }
+        drawTransitionButtons(in: row)
     }
 
     /// Source time at a timeline time inside a run (nil in no segment).
