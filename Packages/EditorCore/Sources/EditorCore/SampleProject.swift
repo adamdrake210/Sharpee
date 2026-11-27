@@ -141,10 +141,10 @@ public enum SampleProject {
                                content: .media(screen.id, speechLocked: true), transform: Transform(x: 0, y: 0, scale: 1))
         let capA = Item(start: .word(word("So", in: r1w).id, edge: .start, offset: 0),
                         end: .word(word("speakers.", in: r1w).id, edge: .end, offset: 0),
-                        content: .caption(text: "So today we're going to talk about…", style: "Clean white"), transform: Transform(x: 0.135, y: 0.84))
+                        content: .captions(Captions()), transform: Captions.defaultTransform)
         let capB = Item(start: .word(r2w[0].id, edge: .start, offset: 0),
                         end: .word(word("stříkaček.“", in: r2w).id, edge: .end, offset: 0),
-                        content: .caption(text: "Tak jsem se ptal lidí na ulici…", style: "Clean white"), transform: Transform(x: 0.135, y: 0.84))
+                        content: .captions(Captions()), transform: Captions.defaultTransform)
         let music = Item(start: .absolute(0), end: .absolute(7), content: .sound(name: "rock intro"))
 
         project.videos[0].layers = [

@@ -30,6 +30,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case updateItem(VideoID, Item)                                  // replace by ID
     case deleteItems(VideoID, [ItemID])
     case moveLayer(VideoID, LayerID, StackMove)                     // QUICK-010: ⇧] / ⇧[
+    case addCaptions(VideoID, from: WordID, through: WordID, Captions) // QUICK-004, CAP-001/002/005
 
     public enum StackMove: String, Codable, Sendable { case forward, backward, toFront, toBack }
 }
@@ -152,6 +153,9 @@ extension Project {
                 for id in ids { guard video.indexOfItem(id) != nil else { throw EditError.unknownItem } }
                 for l in video.layers.indices { video.layers[l].items.removeAll { ids.contains($0.id) } }
             }
+
+        case .addCaptions(let videoID, let from, let through, let captions):
+            try addCaptions(videoID, from: from, through: through, captions: captions)
 
         case .moveLayer(let videoID, let layerID, let move):
             try editVideo(videoID) { video, _ in

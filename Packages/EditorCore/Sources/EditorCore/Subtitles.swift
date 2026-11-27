@@ -26,31 +26,40 @@ public enum Subtitles {
         for id in resolved.keptWords {
             if let t = resolved.wordTimes[id], let w = project.word(id)?.word { words.append((t, w)) }
         }
-        var cues: [Cue] = []
-        var current: [(time: TimeRange, word: Word)] = []
-        func close() {
-            guard let first = current.first, let last = current.last else { return }
-            cues.append(Cue(time: TimeRange(first.time.start, last.time.end),
-                            text: current.map(\.word.text).joined(separator: " ")))
-            current = []
+        let groups = Self.groups(words.map { ($0.time, $0.word.text) }, maxCharacters: maxCharacters,
+                                 breakAfter: { words[$0].word.sentenceEnd })
+        var cues = groups.map { g in
+            Cue(time: TimeRange(words[g.first!].time.start, words[g.last!].time.end),
+                text: g.map { words[$0].word.text }.joined(separator: " "))
         }
-        for (i, w) in words.enumerated() {
-            // Don't start a cue that would run too long with this word.
-            let length = current.map(\.word.text.count).reduce(0, +) + current.count + w.word.text.count
-            if let first = current.first, length > maxCharacters || w.time.end - first.time.start > maxDuration {
-                close()
-            }
-            current.append(w)
-            let pauseAfter = i + 1 < words.count ? words[i + 1].time.start - w.time.end : .infinity
-            if w.word.sentenceEnd || pauseAfter >= breakPause { close() }
-        }
-        close()
         // Short cues stay up a little longer, but never overlap the next one.
         for i in cues.indices where cues[i].time.duration < minDuration {
             let limit = i + 1 < cues.count ? cues[i + 1].time.start : .infinity
             cues[i].time.end = min(cues[i].time.start + minDuration, limit)
         }
         return cues
+    }
+
+    /// Groups words (in order) into cues, as lists of indices. A cue is closed before it gets
+    /// longer than `maxCharacters` or `maxDuration`, before a pause of `breakPause` or more,
+    /// and after any word for which `breakAfter` is true.
+    static func groups(_ words: [(time: TimeRange, text: String)], maxCharacters: Int,
+                       breakAfter: (Int) -> Bool = { _ in false }) -> [[Int]] {
+        var groups: [[Int]] = [], current: [Int] = []
+        var length = 0
+        for (i, w) in words.enumerated() {
+            // Don't start a cue that would run too long with this word.
+            if let first = current.first,
+               length + 1 + w.text.count > maxCharacters || w.time.end - words[first].time.start > maxDuration {
+                groups.append(current); current = []; length = 0
+            }
+            length += (current.isEmpty ? 0 : 1) + w.text.count
+            current.append(i)
+            let pauseAfter = i + 1 < words.count ? words[i + 1].time.start - w.time.end : .infinity
+            if breakAfter(i) || pauseAfter >= breakPause { groups.append(current); current = []; length = 0 }
+        }
+        if !current.isEmpty { groups.append(current) }
+        return groups
     }
 
     /// SubRip text: numbered cues with "00:01:02,345 --> 00:01:04,000" times.

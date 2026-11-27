@@ -1,0 +1,300 @@
+import Foundation
+
+// Captions drawn on the video (CAP-001–005, QUICK-004).
+//
+// A captions item covers a stretch of speech: its start and end are anchored to the first
+// and last word, like any other item. The text isn't stored in the item: it's built from the
+// transcript's kept words every time, so a corrected word or a cut shows up in the captions
+// straight away (design doc §3.4). Only the look, the position and any translation belong to
+// the item.
+
+/// How captions look. A copy lives in each captions item; the built-in and saved styles are
+/// starting points (CAP-004). Sizes are in output pixels on a 1080-pixel-high canvas.
+public struct CaptionStyle: Codable, Sendable, Hashable {
+    public enum Mode: String, Codable, Sendable, CaseIterable {
+        /// Each cue appears whole.
+        case `static`
+        /// The word being spoken is highlighted (CAP-003).
+        case wordByWord
+    }
+
+    public var name: String
+    public var mode: Mode = .static
+    /// Font size in pixels (at 1080p).
+    public var size: Double = 50
+    /// 0.3 (light) … 0.62 (heavy); the same scale as Core Text's font weight trait.
+    public var weight: Double = 0.3
+    /// "#RRGGBB" colours.
+    public var color: String = "#FFFFFF"
+    /// Word-by-word: colour of the word being spoken.
+    public var highlightColor: String = "#FFD60A"
+    /// Outline around the letters, in pixels (0 = none).
+    public var outlineWidth: Double = 0
+    public var outlineColor: String = "#000000"
+    /// A soft dark shadow under the letters.
+    public var shadow: Bool = true
+    /// A box behind the text; nil = no box.
+    public var boxColor: String? = nil
+    public var boxOpacity: Double = 0.7
+    public var uppercase: Bool = false
+    /// A cue is closed when it reaches this many characters (two lines of ~42 by default;
+    /// short punchy styles use fewer).
+    public var maxCharacters: Int = 84
+    /// Lines wrap at this fraction of the canvas width.
+    public var maxWidth: Double = 0.8
+
+    public init(name: String) { self.name = name }
+
+    // MARK: Built-in styles
+
+    /// White text with a soft shadow, two lines at the bottom: the default.
+    public static let clean = CaptionStyle(name: "Clean white")
+
+    /// White text on a dark box: readable over anything.
+    public static let boxed: CaptionStyle = {
+        var s = CaptionStyle(name: "Boxed")
+        s.size = 44; s.shadow = false; s.boxColor = "#000000"; s.boxOpacity = 0.72
+        return s
+    }()
+
+    /// Big, bold, outlined, a few words at a time, word by word: the Shorts look.
+    public static let bold: CaptionStyle = {
+        var s = CaptionStyle(name: "Bold pop")
+        s.mode = .wordByWord; s.size = 74; s.weight = 0.62; s.outlineWidth = 6
+        s.uppercase = true; s.maxCharacters = 22; s.maxWidth = 0.7
+        return s
+    }()
+
+    /// Smaller text on a light box, like TV subtitles: used for translations.
+    public static let subtitle: CaptionStyle = {
+        var s = CaptionStyle(name: "Subtitle")
+        s.size = 40; s.shadow = false; s.boxColor = "#000000"; s.boxOpacity = 0.55
+        return s
+    }()
+
+    public static let builtIn: [CaptionStyle] = [.clean, .boxed, .bold, .subtitle]
+}
+
+/// What a captions item shows (ItemContent.captions).
+public struct Captions: Codable, Sendable, Hashable {
+    public var style: CaptionStyle
+    /// nil: the words as spoken. A language: translated into it (CAP-005). Sentences already
+    /// spoken in that language are shown as spoken.
+    public var translateTo: Language?
+    /// Translations, keyed by the sentence as it's heard (kept words, corrected text). A
+    /// sentence whose words change (a correction, a cut inside it) no longer matches and
+    /// needs translating again; the others keep theirs.
+    public var translations: [String: String] = [:]
+    /// false: only written to the subtitle file on export, not drawn on the video (e.g. an
+    /// English track for the whole video that YouTube viewers can switch on).
+    public var onVideo: Bool = true
+
+    public init(style: CaptionStyle = .clean, translateTo: Language? = nil) {
+        self.style = style; self.translateTo = translateTo
+    }
+
+    /// The default position of a captions item: x is the centre, y the bottom of the text.
+    public static let defaultTransform = Transform(x: 0.5, y: 0.92)
+}
+
+/// One caption on screen.
+public struct CaptionCue: Sendable, Hashable {
+    public struct CueWord: Sendable, Hashable {
+        public var text: String
+        public var time: TimeRange
+    }
+    /// Timeline time.
+    public var time: TimeRange
+    public var text: String
+    /// The spoken words with their times, for the word-by-word highlight. Empty for
+    /// translated text, which has no word timing.
+    public var words: [CueWord]
+    /// Index into `words` of the word being spoken at `t`, if any.
+    public func word(at t: Double) -> Int? {
+        words.lastIndex { $0.time.start <= t }
+    }
+}
+
+/// A sentence of a captions item, as heard: what gets translated.
+public struct CaptionSentence: Sendable, Hashable {
+    public var text: String
+    public var language: Language
+}
+
+public enum CaptionCues {
+    /// Kept words inside a captions item, in play order, with their timeline times.
+    static func words(_ item: Item, resolved: ResolvedVideo, project: Project) -> [(time: TimeRange, word: Word)] {
+        guard let range = resolved.itemTimes[item.id] else { return [] }
+        var out: [(TimeRange, Word)] = []
+        for id in resolved.keptWords {
+            guard let t = resolved.wordTimes[id] else { continue }
+            let mid = (t.start + t.end) / 2
+            guard mid >= range.start - 0.001, mid <= range.end + 0.001,
+                  let w = project.word(id)?.word else { continue }
+            out.append((t, w))
+        }
+        return out
+    }
+
+    /// The item's kept words split into sentences (at sentence ends).
+    static func sentences(_ words: [(time: TimeRange, word: Word)]) -> [[(time: TimeRange, word: Word)]] {
+        var out: [[(time: TimeRange, word: Word)]] = [], current: [(time: TimeRange, word: Word)] = []
+        for w in words {
+            current.append(w)
+            if w.word.sentenceEnd { out.append(current); current = [] }
+        }
+        if !current.isEmpty { out.append(current) }
+        return out
+    }
+
+    static func text(_ words: [(time: TimeRange, word: Word)]) -> String {
+        words.map(\.word.text).joined(separator: " ")
+    }
+
+    /// The sentences to translate (all of them, translated or not), in order.
+    public static func sentences(item: Item, resolved: ResolvedVideo, project: Project) -> [CaptionSentence] {
+        sentences(words(item, resolved: resolved, project: project)).map { s in
+            // A sentence's language is its majority language.
+            let cs = s.filter { $0.word.language == .cs }.count
+            return CaptionSentence(text: text(s), language: cs * 2 > s.count ? .cs : .en)
+        }
+    }
+
+    /// Sentences that still need translating (none if the item isn't translated).
+    public static func untranslated(item: Item, captions: Captions, resolved: ResolvedVideo, project: Project) -> [CaptionSentence] {
+        guard let target = captions.translateTo else { return [] }
+        return sentences(item: item, resolved: resolved, project: project)
+            .filter { $0.language != target && captions.translations[$0.text] == nil }
+    }
+
+    /// The cues of a captions item, in timeline order.
+    public static func cues(item: Item, captions: Captions, resolved: ResolvedVideo, project: Project) -> [CaptionCue] {
+        let style = captions.style
+        let all = words(item, resolved: resolved, project: project)
+        var cues: [CaptionCue] = []
+        for sentence in sentences(all) {
+            let spoken = text(sentence)
+            let language = sentence.filter { $0.word.language == .cs }.count * 2 > sentence.count ? Language.cs : .en
+            let groups = Subtitles.groups(sentence.map { ($0.time, $0.word.text) }, maxCharacters: style.maxCharacters)
+            if let target = captions.translateTo, language != target {
+                // Translated: the translation is split into as many pieces as the spoken
+                // sentence has cues, and each piece is shown while its spoken part plays.
+                // Untranslated sentences show the spoken words until they're translated.
+                if let translated = captions.translations[spoken] {
+                    let pieces = split(translated, into: groups.count, maxCharacters: style.maxCharacters)
+                    for (group, piece) in zip(groups, pieces) {
+                        let ws = group.map { sentence[$0] }
+                        cues.append(CaptionCue(time: TimeRange(ws.first!.time.start, ws.last!.time.end),
+                                               text: piece, words: []))
+                    }
+                    continue
+                }
+            }
+            for group in groups {
+                let ws = group.map { sentence[$0] }
+                cues.append(CaptionCue(time: TimeRange(ws.first!.time.start, ws.last!.time.end),
+                                       text: text(ws),
+                                       words: ws.map { .init(text: $0.word.text, time: $0.time) }))
+            }
+        }
+        // Each cue stays up until the next one starts if the gap is short (no flicker
+        // between cues), and at least `Subtitles.minDuration` where there's room.
+        for i in cues.indices {
+            let next = i + 1 < cues.count ? cues[i + 1].time.start : .infinity
+            if next - cues[i].time.end < 0.5 { cues[i].time.end = max(cues[i].time.end, min(next, cues[i].time.end + 0.5)) }
+            if cues[i].time.duration < Subtitles.minDuration {
+                cues[i].time.end = min(cues[i].time.start + Subtitles.minDuration, next)
+            }
+        }
+        return cues
+    }
+
+    /// The cue showing at a timeline time.
+    public static func cue(at t: Double, in cues: [CaptionCue]) -> CaptionCue? {
+        cues.last { $0.time.start <= t && t < $0.time.end }
+    }
+
+    /// Splits text into `count` pieces at spaces, with about the same number of characters
+    /// each (more pieces if a piece would be longer than `maxCharacters`, merged at the end).
+    static func split(_ text: String, into count: Int, maxCharacters: Int) -> [String] {
+        let words = text.split(separator: " ").map(String.init)
+        guard count > 1, words.count > 1 else { return [text] + Array(repeating: "", count: max(0, count - 1)) }
+        let n = min(count, words.count)
+        let total = text.count
+        var pieces: [String] = [], current: [String] = []
+        var used = 0
+        for (i, w) in words.enumerated() {
+            current.append(w)
+            used += w.count + 1
+            let remainingWords = words.count - i - 1
+            let remainingPieces = n - pieces.count - 1
+            // Close the piece when it has its share of the characters, keeping at least one
+            // word for each piece still to come.
+            if remainingPieces > 0, remainingWords >= remainingPieces,
+               Double(used) >= Double(total) * Double(pieces.count + 1) / Double(n) || remainingWords == remainingPieces {
+                pieces.append(current.joined(separator: " ")); current = []
+            }
+        }
+        if !current.isEmpty { pieces.append(current.joined(separator: " ")) }
+        // Keep one piece per spoken cue (empty pieces just don't show anything).
+        while pieces.count < count { pieces.append("") }
+        return pieces
+    }
+}
+
+// MARK: - Subtitle files
+
+extension Subtitles {
+    /// The cues of every translated captions item into `language` (for `<name>.en.srt`).
+    public static func translatedCues(project: Project, video: Video, language: Language) -> [Cue] {
+        let resolved = ResolvedVideo(project: project, video: video)
+        var out: [Cue] = []
+        for layer in video.layers {
+            for item in layer.items {
+                guard case .captions(let c) = item.content, c.translateTo == language else { continue }
+                // Files use the normal subtitle length, whatever the on-screen style.
+                var plain = c
+                plain.style.maxCharacters = maxCharacters
+                out += CaptionCues.cues(item: item, captions: plain, resolved: resolved, project: project)
+                    .filter { !$0.text.isEmpty }
+                    .map { Cue(time: $0.time, text: $0.text) }
+            }
+        }
+        return out.sorted { $0.time.start < $1.time.start }
+    }
+}
+
+// MARK: - Adding captions
+
+extension Project {
+    /// Adds a captions item over the words `from`…`through` (play order). It goes on the
+    /// front-most captions layer that's free at that time, or a new captions layer at the front.
+    mutating func addCaptions(_ videoID: VideoID, from: WordID, through: WordID, captions: Captions) throws {
+        guard let v = videos.firstIndex(where: { $0.id == videoID }) else { throw EditError.unknownVideo }
+        let resolved = ResolvedVideo(project: self, video: videos[v])
+        guard let a = resolved.keptWords.firstIndex(of: from),
+              let b = resolved.keptWords.firstIndex(of: through) else { throw EditError.unknownWord }
+        let first = resolved.keptWords[min(a, b)], last = resolved.keptWords[max(a, b)]
+        let range = TimeRange(resolved.wordTimes[first]!.start, resolved.wordTimes[last]!.end)
+        let item = Item(start: .word(first, edge: .start, offset: 0), end: .word(last, edge: .end, offset: 0),
+                        content: .captions(captions), transform: Captions.defaultTransform)
+
+        let free = videos[v].layers.indices.reversed().first { l in
+            let layer = videos[v].layers[l]
+            return layer.kind == .caption && !layer.items.contains { other in
+                resolved.itemTimes[other.id].map { $0.overlaps(range) } ?? false
+            }
+        }
+        if let l = free {
+            videos[v].layers[l].items.append(item)
+        } else {
+            let name = captions.translateTo.map { "\($0.name) subtitles" } ?? "Captions"
+            videos[v].layers.append(Layer(name: name, kind: .caption, items: [item]))
+        }
+    }
+}
+
+extension Language {
+    /// "English", "Czech".
+    public var name: String { self == .en ? "English" : "Czech" }
+}

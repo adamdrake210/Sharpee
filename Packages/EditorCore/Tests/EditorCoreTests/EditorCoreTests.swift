@@ -494,3 +494,77 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(chunks.last!.end == 70)
     }
 }
+
+@Suite struct CaptionTests {
+    /// Captions over w2…w6, with a sentence end after w4.
+    func captioned() throws -> (Project, VideoID, [Word], Item) {
+        var (p, vid, words) = makeSimpleProject()
+        p.transcripts[0].words[4].sentenceEnd = true
+        try p.apply(.addCaptions(vid, from: words[2].id, through: words[6].id, Captions()))
+        let item = p.videos[0].layers.last!.items[0]
+        return (p, vid, words, item)
+    }
+
+    func cues(_ p: Project, _ item: Item) -> [CaptionCue] {
+        let current = p.videos[0].item(item.id)!.item
+        guard case .captions(let c) = current.content else { return [] }
+        return CaptionCues.cues(item: current, captions: c, resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p)
+    }
+
+    @Test func captionsFollowSentencesCorrectionsAndCuts() throws {
+        var (p, vid, words, item) = try captioned()
+        #expect(p.videos[0].layers.last!.kind == .caption)
+        #expect(cues(p, item).map(\.text) == ["w2 w3 w4", "w5 w6"])
+        #expect(cues(p, item)[0].words.count == 3)
+        // A correction shows up; a cut inside removes the word and moves the rest.
+        p.transcripts[0].words[3].text = "W3"
+        try p.apply(.deleteWords(vid, from: words[5].id, through: words[5].id))
+        let after = cues(p, item)
+        #expect(after.map(\.text) == ["w2 W3 w4", "w6"])
+        #expect(abs(after[1].time.start - 7.5) < 0.001)      // w6 moved 1.5 s earlier
+    }
+
+    @Test func secondCaptionsOnSameLayerUnlessOverlapping() throws {
+        var (p, vid, words, _) = try captioned()
+        try p.apply(.addCaptions(vid, from: words[8].id, through: words[9].id, Captions()))
+        #expect(p.videos[0].layers.count == 1)
+        try p.apply(.addCaptions(vid, from: words[0].id, through: words[3].id, Captions()))
+        #expect(p.videos[0].layers.count == 2)                 // overlaps w2–w3: a new layer
+    }
+
+    @Test func translationReplacesSentencesAndGoesStaleOnEdits() throws {
+        var (p, vid, words, item) = try captioned()
+        for i in p.transcripts[0].words.indices { p.transcripts[0].words[i].language = .cs }
+        guard case .captions(var c) = item.content else { Issue.record(); return }
+        c.translateTo = .en
+        var translated = item
+        translated.content = .captions(c)
+        try p.apply(.updateItem(vid, translated))
+        let resolved = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(CaptionCues.untranslated(item: translated, captions: c, resolved: resolved, project: p).map(\.text)
+                == ["w2 w3 w4", "w5 w6"])
+        c.translations = ["w2 w3 w4": "One two three", "w5 w6": "Four five"]
+        translated.content = .captions(c)
+        try p.apply(.updateItem(vid, translated))
+        #expect(cues(p, item).map(\.text) == ["One two three", "Four five"])
+        #expect(Subtitles.translatedCues(project: p, video: p.videos[0], language: .en).count == 2)
+        // Cutting w6 changes the second sentence: it shows as spoken until translated again.
+        try p.apply(.deleteWords(vid, from: words[6].id, through: words[6].id))
+        #expect(cues(p, item).map(\.text) == ["One two three", "w5"])
+    }
+
+    @Test func longTranslationSplitsAcrossSpokenCues() {
+        let pieces = CaptionCues.split("This is a fairly long sentence in English", into: 2, maxCharacters: 84)
+        #expect(pieces.count == 2)
+        #expect(pieces.joined(separator: " ") == "This is a fairly long sentence in English")
+        #expect(abs(pieces[0].count - pieces[1].count) < 12)
+        #expect(CaptionCues.split("Short", into: 3, maxCharacters: 84) == ["Short", "", ""])
+    }
+
+    @Test func captionsSurviveSaving() throws {
+        let (p, _, _, item) = try captioned()
+        let data = try JSONEncoder().encode(p)
+        let back = try JSONDecoder().decode(Project.self, from: data)
+        #expect(back.videos[0].item(item.id)?.item.content == item.content)
+    }
+}

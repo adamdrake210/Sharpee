@@ -252,7 +252,8 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// Short label for the timeline and inspector header.
     public var label: String {
         switch content {
-        case .title(let text, _), .caption(let text, _): return text
+        case .title(let text, _): return text
+        case .captions(let c): return c.translateTo.map { "\($0.name) subtitles" } ?? "Captions"
         case .image(let name), .sound(let name): return name
         case .media(let source, _): return source.description
         }
@@ -261,8 +262,8 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
 
 public enum ItemContent: Codable, Sendable, Hashable {
     case title(text: String, style: String)
-    /// Caption text normally comes from the transcript; it's stored here for the shell.
-    case caption(text: String, style: String)
+    /// Captions over the item's words (Captions.swift). The text comes from the transcript.
+    case captions(Captions)
     case image(name: String)
     case sound(name: String)
     /// A video source on a layer, e.g. a screen share. `speechLocked` = recorded over playback (REC-010).
