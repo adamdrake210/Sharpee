@@ -229,6 +229,8 @@ extension TranscriptTextView {
             case "s": session.splitAtPlayhead()
             case "c":                           // captions on the selected words (QUICK-004)
                 if session.canAddCaptions { session.addCaptionsToSelection() } else { NSSound.beep() }
+            case "t":                           // a title over the selection, or at the playhead
+                if session.canAddTitle { session.addTitle() } else { NSSound.beep() }
             default: super.keyDown(with: event)
             }
         }

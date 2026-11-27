@@ -12,9 +12,10 @@ import os
 /// saying which track to read and which zoom to apply (and, during a crossfade, a second
 /// track to fade with).
 ///
-/// Captions are drawn here for export (`SegmentInstruction.captions`). In the preview they're
-/// views on top of the picture, so they can be selected and dragged; both use
-/// `CaptionRenderer`, so they look the same. Titles and images aren't drawn here yet.
+/// Captions and titles are drawn here for export (`SegmentInstruction.captions`). In the
+/// preview they're views on top of the picture, so they can be selected and dragged; both use
+/// `CaptionRenderer` / `TitleRenderer`, so they look the same. Videos and images on layers
+/// are drawn here in both.
 final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
 
     // MARK: Shared GPU objects: created once per app, never per frame.

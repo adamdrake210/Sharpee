@@ -127,6 +127,8 @@ struct PreviewCanvas: View {
     private func overlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
         if case .captions(let c) = item.content {
             captionOverlay(item, captions: c, canvas: canvas)
+        } else if case .title(let text, let style) = item.content {
+            titleOverlay(item, text: text, style: style, kind: kind, canvas: canvas)
         } else {
             boxOverlay(item, kind: kind, canvas: canvas)
         }
@@ -166,6 +168,34 @@ struct PreviewCanvas: View {
                 .offset(x: f.minX / scale, y: f.minY / scale)
                 .onTapGesture { session.selection = .item(item.id) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: true))
+        }
+    }
+
+    /// A title, drawn by the same renderer as the export (at the preview's own pixel size).
+    @ViewBuilder
+    private func titleOverlay(_ item: Item, text: String, style: String, kind: LayerKind, canvas: CGSize) -> some View {
+        let selected = session.selection == .item(item.id)
+        let scale = max(1, displayScale)
+        let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+        let transform = selected ? dragged(item.transform) : item.transform
+        if let r = TitleRenderer.shared.render(text, style: style, scale: item.transform.scale, canvas: pixels) {
+            let f = r.frame(transform: transform, canvas: pixels)
+            let inset = r.margin / scale
+            Image(decorative: r.image, scale: scale)
+                .overlay {
+                    if selected { OverlaySelectionBox().padding(inset) }
+                }
+                .overlay(alignment: .topLeading) {
+                    if selected, let tag = anchorText(item) {
+                        AnchorTag(text: tag, color: Color(Theme.layer(kind).stroke))
+                            .fixedSize()
+                            .offset(x: inset - 5, y: inset - 30)
+                    }
+                }
+                .fixedSize()
+                .offset(x: f.minX / scale, y: f.minY / scale)
+                .onTapGesture { session.selection = .item(item.id) }
+                .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
         }
     }
 
@@ -257,25 +287,8 @@ struct OverlayContent: View {
     var body: some View {
         let unit = canvasHeight / 1080          // 1 output pixel, in points
         switch item.content {
-        case .title(let text, _):
-            // "Bold lower · yellow": first letter in a yellow tile, the rest on a dark bar.
-            let first = String(text.prefix(1)), rest = String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
-            HStack(spacing: 0) {
-                Text(first)
-                    .font(.system(size: 92 * unit, weight: .heavy))
-                    .foregroundStyle(.black)
-                    .frame(width: 118 * unit, height: 128 * unit)
-                    .background(Color(nsColor: NSColor(hex: "#FFD60A")))
-                Text(rest.hasPrefix("—") ? String(rest.dropFirst()).trimmingCharacters(in: .whitespaces) : rest)
-                    .font(.system(size: 46 * unit, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 30 * unit)
-                    .frame(height: 128 * unit)
-                    .background(Color.black.opacity(0.82))
-            }
-            .scaleEffect(item.transform.scale, anchor: .topLeading)
-        case .captions:
-            EmptyView()             // drawn by PreviewCanvas.captionOverlay
+        case .title, .captions:
+            EmptyView()             // drawn by PreviewCanvas (titleOverlay, captionOverlay)
         case .image(let name):
             RoundedRectangle(cornerRadius: 8 * unit)
                 .fill(Color.white.opacity(0.9))

@@ -125,6 +125,11 @@ struct EditorCommands: Commands {
             Button("English Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .en) }
                 .disabled(!session.hasWords)
             Divider()
+            // Over the selected words, or at the playhead. T is handled by the transcript and
+            // timeline views, like C.
+            Button("Add Title (T)") { session.addTitle() }
+                .disabled(!session.canAddTitle)
+            Divider()
             Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
                 .keyboardShortcut("]", modifiers: .shift)
             Button("Send Layer Backward") { session.moveSelectedLayer(.backward) }
@@ -210,6 +215,16 @@ enum LaunchOptions {
                 }
             }
             try? await Task.sleep(for: .seconds(2))
+            // -testTitles "5|Ř — hard sounds;12|Clean one|Clean lower · white": titles at 5 s and
+            // 12 s (text, optional style), as if added with T at the playhead.
+            for spec in (defaults.string(forKey: "testTitles") ?? "").split(separator: ";") {
+                let parts = spec.split(separator: "|").map(String.init)
+                guard parts.count >= 2, let t = Double(parts[0]) else { continue }
+                if parts.count > 2 { EditorSession.lastTitleStyle = parts[2] }
+                app.session.selection = .none
+                app.session.seek(to: t)
+                app.session.addTitle(text: parts[1])
+            }
             // -testSelectMedia YES: select the first video or image on a layer (and show its frame).
             if defaults.bool(forKey: "testSelectMedia"), let item = app.session.video.layers.flatMap(\.items).first(where: {
                 if case .media = $0.content { true } else { false } }) {

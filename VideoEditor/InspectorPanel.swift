@@ -88,7 +88,7 @@ struct TitleInspector: View {
     @State private var textDraft = ""
     @State private var editingItem: ItemID?
 
-    private let styles = ["Bold lower · yellow", "Clean lower · white", "Wide bar"]
+    private let styles = TitleRenderer.styles
 
     var body: some View {
         guard case .title(let text, let style) = item.content else { return AnyView(EmptyView()) }
@@ -242,6 +242,7 @@ struct TitleInspector: View {
         guard case .title(let text, _) = item.content else { return }
         var changed = item
         changed.content = .title(text: text, style: newStyle)
+        EditorSession.lastTitleStyle = newStyle          // new titles get it too
         session.updateItem(changed, label: "Change title style")
     }
 

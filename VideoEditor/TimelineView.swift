@@ -633,6 +633,7 @@ final class TimelineView: NSView {
             case "k": if session.isPlaying { session.togglePlay() }; return
             case "l": session.skip(5); return
             case "s": session.splitAtPlayhead(); return
+            case "t": session.addTitle(); return
             default: break
             }
         }

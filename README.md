@@ -76,8 +76,8 @@ directly from a terminal may not open a window):
 frame rate, from the original files, through the same compositor as the preview, plus an
 optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
 the jobs indicator; Cancel in the Export popover). Captions are drawn into the video; if any
-captions are English subtitles, a `<name>.en.srt` is written too. Videos and images on
-layers are exported; titles aren't yet.
+captions are English subtitles, a `<name>.en.srt` is written too. Titles, videos and images
+on layers are exported too.
 
 ## Media library (all projects)
 
@@ -115,6 +115,19 @@ layers are exported; titles aren't yet.
   there's no picture beyond the cut (e.g. the very start of a recording) the fade is shorter,
   and the popover says so.
 - Crossfades show in the preview and the export (same compositor).
+
+## Titles
+
+- **T** (in the transcript or timeline) or **Edit Video ▸ Add Title**: a title over the
+  selected words, or at the playhead for 4 s, on a "Titles" layer. It's selected, so type its
+  text in the inspector (Return starts a new line). It's attached to the words, so it moves
+  with them when earlier parts are cut.
+- Styles: **Bold lower · yellow** (first letter in a yellow tile, the rest on a dark bar;
+  "Ř — the hardest sound" puts "Ř" in the tile), **Clean lower · white** (white text, soft
+  shadow, short rule) and **Wide bar**. New titles get the style used last.
+- Drag a title on the preview to move it; size and position are in the inspector.
+- The preview and the export draw titles with the same renderer (`TitleRenderer`), so they
+  look the same.
 
 ## Captions and translated subtitles
 

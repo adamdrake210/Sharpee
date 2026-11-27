@@ -195,39 +195,66 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
     }
 }
 
-/// Every caption to draw on the video, prepared once from the project so the compositor
-/// (which runs off the main thread) can look them up by time without touching the project.
+/// Every caption and title to draw on the video, prepared once from the project so the
+/// compositor (which runs off the main thread) can look them up by time without touching the
+/// project. Used for export; the preview draws the same images as views, so they can be
+/// selected and dragged.
 nonisolated final class CaptionOverlays: @unchecked Sendable {
     struct Track {
         let cues: [CaptionCue]
         let style: CaptionStyle
         let transform: Transform
     }
+    struct Title {
+        let time: TimeRange
+        let text: String
+        let style: String
+        let transform: Transform
+    }
     /// Back to front.
     let tracks: [Track]
+    /// Back to front. Drawn under the captions.
+    let titles: [Title]
 
-    init(tracks: [Track]) { self.tracks = tracks }
+    init(tracks: [Track], titles: [Title] = []) { self.tracks = tracks; self.titles = titles }
 
-    /// Collects the captions items of a video that are drawn on it.
+    /// Collects the captions items of a video that are drawn on it, and its titles.
     @MainActor
     convenience init(project: Project, resolved: ResolvedVideo) {
         var tracks: [Track] = []
+        var titles: [Title] = []
         for layer in resolved.video.layers {
             for item in layer.items {
-                guard case .captions(let c) = item.content, c.onVideo else { continue }
-                tracks.append(Track(cues: CaptionCues.cues(item: item, captions: c, resolved: resolved, project: project),
-                                    style: c.style, transform: item.transform))
+                switch item.content {
+                case .captions(let c) where c.onVideo:
+                    tracks.append(Track(cues: CaptionCues.cues(item: item, captions: c, resolved: resolved, project: project),
+                                        style: c.style, transform: item.transform))
+                case .title(let text, let style):
+                    if let time = resolved.itemTimes[item.id], time.end > time.start {
+                        titles.append(Title(time: time, text: text, style: style, transform: item.transform))
+                    }
+                default:
+                    break
+                }
             }
         }
-        self.init(tracks: tracks)
+        self.init(tracks: tracks, titles: titles)
     }
 
-    var isEmpty: Bool { tracks.allSatisfy { $0.cues.isEmpty } }
+    var isEmpty: Bool { titles.isEmpty && tracks.allSatisfy { $0.cues.isEmpty } }
 
-    /// The captions showing at timeline time `t`, as one image over a transparent canvas
-    /// (Core Image coordinates: origin at the bottom-left).
+    /// The titles and captions showing at timeline time `t`, as one image over a transparent
+    /// canvas (Core Image coordinates: origin at the bottom-left).
     func image(at t: Double, canvas: CGSize) -> CIImage? {
         var result: CIImage?
+        for title in titles where title.time.start <= t && t < title.time.end {
+            guard let r = TitleRenderer.shared.render(title.text, style: title.style,
+                                                      scale: title.transform.scale, canvas: canvas) else { continue }
+            let f = r.frame(transform: title.transform, canvas: canvas)
+            let placed = CIImage(cgImage: r.image)
+                .transformed(by: CGAffineTransform(translationX: f.minX, y: canvas.height - f.maxY))
+            result = result.map { placed.composited(over: $0) } ?? placed
+        }
         for track in tracks {
             guard let cue = CaptionCues.cue(at: t, in: track.cues) else { continue }
             let highlight = track.style.mode == .wordByWord ? cue.word(at: t) : nil

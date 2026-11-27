@@ -191,3 +191,6 @@ Running log of surprises and decisions made while building. Newest at the bottom
   transcribed and show as a named divider in the transcript.
 - SwiftUI `.draggable(URL)` isn't guaranteed to put `public.file-url` on the pasteboard for an
   AppKit drop target; `.onDrag { NSItemProvider(object: url as NSURL) }` does.
+- Titles used to be SwiftUI views in the preview only, so the export couldn't match them.
+  They're now drawn by `TitleRenderer` (Core Text into a cached image), shown as an image in
+  the preview and drawn into frames by the compositor via `CaptionOverlays`, like captions.
