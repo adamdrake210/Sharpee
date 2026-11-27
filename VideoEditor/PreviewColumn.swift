@@ -144,8 +144,9 @@ struct PreviewCanvas: View {
         let scale = max(1, displayScale)
         let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
         let transform = selected ? dragged(item.transform) : item.transform
-        let highlight = captions.style.mode == .wordByWord ? cue?.word(at: t) : nil
-        if let cue, let r = CaptionRenderer.shared.render(cue.text, highlight: highlight, style: captions.style,
+        let style = session.captionStyleDraft?.item == item.id ? session.captionStyleDraft!.style : captions.style
+        let highlight = style.mode == .wordByWord ? cue?.word(at: t) : nil
+        if let cue, let r = CaptionRenderer.shared.render(cue.text, highlight: highlight, style: style,
                                                          scale: item.transform.scale, canvas: pixels) {
             let f = r.frame(transform: transform, canvas: pixels)
             let inset = r.margin / scale

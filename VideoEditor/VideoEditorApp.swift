@@ -32,6 +32,7 @@ struct VideoEditorApp: App {
             FileCommands(app: app)
             EditorCommands(session: app.session)
         }
+        Settings { SettingsView() }
     }
 }
 
@@ -112,6 +113,18 @@ struct EditorCommands: Commands {
             Divider()
             Button("Split at Playhead") { session.splitAtPlayhead() }
             Divider()
+            // Captions (QUICK-004) and translated subtitles (CAP-005). C is handled by the
+            // transcript view, so typing a "c" elsewhere never adds captions.
+            Button("Add Captions to Selection (C)") { session.addCaptionsToSelection() }
+                .disabled(!session.canAddCaptions)
+            Button("Add English Subtitles to Selection") { session.addCaptionsToSelection(translateTo: .en) }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(!session.canAddCaptions)
+            Button("Caption Whole Video") { session.addCaptionsToWholeVideo() }
+                .disabled(!session.hasWords)
+            Button("English Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .en) }
+                .disabled(!session.hasWords)
+            Divider()
             Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
                 .keyboardShortcut("]", modifiers: .shift)
             Button("Send Layer Backward") { session.moveSelectedLayer(.backward) }
@@ -158,6 +171,21 @@ enum LaunchOptions {
             if let cut = defaults.string(forKey: "testCut")?.split(separator: ",").compactMap({ Double($0) }), cut.count == 2 {
                 app.session.selection = .range(TimeRange(cut[0], cut[1]))
                 app.session.deleteSelection()
+            }
+            // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
+            // the transcript is there; -captionStyle "Bold pop" picks the style.
+            if let spec = defaults.string(forKey: "testCaptions")?.split(separator: ","), spec.count >= 2,
+               let a = Int(spec[0]), let b = Int(spec[1]) {
+                for _ in 0..<240 where app.session.resolved.keptWords.count <= b { try? await Task.sleep(for: .seconds(1)) }
+                let words = app.session.resolved.keptWords
+                if b < words.count {
+                    if let name = defaults.string(forKey: "captionStyle") {
+                        CaptionLibrary.setDefault(name, translated: spec.count > 2)
+                    }
+                    app.session.selection = .words(from: words[a], through: words[b])
+                    app.session.addCaptionsToSelection(translateTo: spec.count > 2 ? .en : nil)
+                    if let t = app.session.resolved.wordTimes[words[a]]?.start { app.session.seek(to: t + 1.5) }
+                }
             }
             if let path = defaults.string(forKey: "exportTo") {
                 try? await Task.sleep(for: .seconds(1))

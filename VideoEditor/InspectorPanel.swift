@@ -13,6 +13,8 @@ struct InspectorPanel: View {
                 switch item.content {
                 case .title:
                     TitleInspector(session: session, item: item, layer: layer)
+                case .captions:
+                    CaptionInspector(session: session, item: item, layer: layer)
                 default:
                     GenericItemInspector(session: session, item: item, layer: layer)
                 }

@@ -143,6 +143,7 @@ struct JobsIndicator: View {
             if case .building(let p) = s.proxy { list.append(("Preview copy · \(s.name)", p)) }
         }
         if let p = session.exportProgress { list.append(("Exporting · \(session.project.name)", p)) }
+        for (_, p) in session.translating { list.append(("Translating subtitles", p)) }
         for (id, p) in session.transcribing {
             list.append(("Transcribing · \(session.project.source(id)?.name ?? "recording")", p))
         }

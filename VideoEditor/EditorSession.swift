@@ -94,6 +94,18 @@ final class EditorSession {
         startNextTranscription()
     }
 
+    // MARK: Translation (background)
+
+    /// Progress (0…1) of running translations, per captions item.
+    var translating: [ItemID: Double] = [:]
+    /// What the last translation cost, e.g. shown in the caption inspector (NFR-007).
+    var lastTranslationCost: Double?
+    @ObservationIgnored var translationTasks: [ItemID: Task<Void, Never>] = [:]
+    /// A caption style being adjusted in the inspector (a slider mid-drag, a colour being
+    /// picked): the preview shows it at once; it's saved as an edit when the change settles.
+    var captionStyleDraft: (item: ItemID, style: CaptionStyle)?
+    @ObservationIgnored var captionStyleCommit: Task<Void, Never>?
+
     // MARK: Export (background)
 
     /// The Export popover is open (toolbar button or File ▸ Export…).

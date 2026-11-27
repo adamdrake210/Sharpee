@@ -227,6 +227,8 @@ extension TranscriptTextView {
             case "k": session.pausePlayback()
             case "l": session.skip(5)
             case "s": session.splitAtPlayhead()
+            case "c":                           // captions on the selected words (QUICK-004)
+                if session.canAddCaptions { session.addCaptionsToSelection() } else { NSSound.beep() }
             default: super.keyDown(with: event)
             }
         }
@@ -332,6 +334,24 @@ extension TranscriptTextView: NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) {
         commitInlineEdit()
     }
+}
+
+/// Right-click on selected words: captions and subtitles (the selection popup, QUICK-009,
+/// will offer the same actions later).
+extension TranscriptTextView {
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard session.canAddCaptions else { return nil }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Add Captions", action: #selector(addCaptionsFromMenu(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Add English Subtitles", action: #selector(addEnglishFromMenu(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
+        for item in menu.items { item.target = self }
+        return menu
+    }
+
+    @objc func addCaptionsFromMenu(_ sender: Any?) { session.addCaptionsToSelection() }
+    @objc func addEnglishFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .en) }
 }
 
 extension TranscriptTextView: NSMenuItemValidation {
