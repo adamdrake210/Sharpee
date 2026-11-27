@@ -1,0 +1,181 @@
+import AppKit
+import AVFoundation
+import UniformTypeIdentifiers
+import Observation
+
+/// The media library shared by every project (LIB-001, LIB-003, LIB-007, LIB-008): intros,
+/// outros, overlays, photos, sounds and music that get reused across videos.
+///
+/// It's simply a folder (default `~/Movies/VideoEditor/Library`, changeable in Settings).
+/// Whatever is in the folder, including subfolders, is in the library, so files can be added
+/// in Finder too; the folder is watched and the list updates by itself. Adding files from the
+/// app copies them into the folder. Projects reference library files in place, like any
+/// other import.
+@MainActor @Observable
+final class MediaLibrary {
+    static let shared = MediaLibrary()
+
+    enum Kind: String, CaseIterable {
+        case video, image, audio
+        var title: String {
+            switch self {
+            case .video: "Videos"
+            case .image: "Images"
+            case .audio: "Sounds & music"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .video: "film"
+            case .image: "photo"
+            case .audio: "music.note"
+            }
+        }
+    }
+
+    struct Entry: Identifiable, Hashable {
+        let url: URL
+        let kind: Kind
+        var id: URL { url }
+        var name: String { url.deletingPathExtension().lastPathComponent }
+    }
+
+    /// Everything in the library, sorted by name.
+    private(set) var entries: [Entry] = []
+    /// Small preview frames, filled in as they're made.
+    private(set) var thumbnails: [URL: NSImage] = [:]
+    /// "0:06", "1920×1080" … filled in as files are read.
+    private(set) var details: [URL: String] = [:]
+
+    // MARK: The folder
+
+    static var folder: URL {
+        if let path = UserDefaults.standard.string(forKey: "libraryFolder") {
+            return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Movies/VideoEditor/Library")
+    }
+
+    static func setFolder(_ url: URL) {
+        UserDefaults.standard.set(url.path, forKey: "libraryFolder")
+        shared.startWatching()
+    }
+
+    private var watcher: DispatchSourceFileSystemObject?
+
+    private init() {
+        startWatching()
+    }
+
+    /// Creates the folder if needed, lists it, and re-lists it whenever something in it changes.
+    private func startWatching() {
+        watcher?.cancel()
+        let folder = Self.folder
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        rescan()
+        // A kernel event when the folder's contents change (a file added, removed or renamed).
+        let fd = open(folder.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete],
+                                                               queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.rescan() }
+        }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        watcher = source
+    }
+
+    /// Lists the folder (and its subfolders).
+    func rescan() {
+        let keys: [URLResourceKey] = [.contentTypeKey, .isRegularFileKey]
+        guard let walker = FileManager.default.enumerator(at: Self.folder, includingPropertiesForKeys: keys,
+                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
+        var found: [Entry] = []
+        for case let url as URL in walker {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                  let kind = Self.kind(of: values.contentType) else { continue }
+            found.append(Entry(url: url, kind: kind))
+        }
+        entries = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        for e in entries where thumbnails[e.url] == nil { load(e) }
+    }
+
+    static func kind(of type: UTType?) -> Kind? {
+        guard let type else { return nil }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
+        if type.conforms(to: .image) { return .image }
+        if type.conforms(to: .audio) { return .audio }
+        return nil
+    }
+
+    static func kind(of url: URL) -> Kind? {
+        kind(of: (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType)
+    }
+
+    // MARK: Adding and removing
+
+    /// Copies files into the library folder (the originals stay where they are). A name
+    /// that's taken gets " 2", " 3"…
+    func add(_ urls: [URL]) throws {
+        let fm = FileManager.default
+        for url in urls where Self.kind(of: url) != nil {
+            let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
+            var target = Self.folder.appending(path: url.lastPathComponent)
+            var n = 2
+            while fm.fileExists(atPath: target.path) {
+                target = Self.folder.appending(path: "\(base) \(n)" + (ext.isEmpty ? "" : ".\(ext)"))
+                n += 1
+            }
+            try fm.copyItem(at: url, to: target)
+        }
+        rescan()
+    }
+
+    /// Moves a file to the Trash (projects that use it will show it as missing).
+    func moveToTrash(_ entry: Entry) throws {
+        try FileManager.default.trashItem(at: entry.url, resultingItemURL: nil)
+        rescan()
+    }
+
+    // MARK: Thumbnails and details
+
+    private func load(_ entry: Entry) {
+        let url = entry.url
+        switch entry.kind {
+        case .image:
+            // ImageIO makes a small thumbnail without decoding the whole photo.
+            let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                           kCGImageSourceCreateThumbnailWithTransform: true,
+                           kCGImageSourceThumbnailMaxPixelSize: 192] as CFDictionary
+            if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options) {
+                thumbnails[url] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                   let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int {
+                    details[url] = "\(w)×\(h)"
+                }
+            }
+        case .video, .audio:
+            Task {
+                let asset = AVURLAsset(url: url)
+                let seconds = (try? await asset.load(.duration).seconds) ?? 0
+                details[url] = Self.duration(seconds)
+                guard entry.kind == .video else { return }
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 192, height: 108)
+                // A frame a little way in: first frames are often black.
+                let at = CMTime(seconds: min(1, seconds / 2), preferredTimescale: 600)
+                if let (cg, _) = try? await generator.image(at: at) {
+                    thumbnails[url] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                }
+            }
+        }
+    }
+
+    static func duration(_ s: Double) -> String {
+        let total = Int(s.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}

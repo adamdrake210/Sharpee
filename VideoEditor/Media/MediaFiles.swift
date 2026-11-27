@@ -17,6 +17,18 @@ enum MediaFiles {
     /// Opens a file and reads what the project needs to know about it: length, frame rate,
     /// picture size. Nothing is copied: imports are referenced in place (design doc §3.6).
     static func probe(_ url: URL) async throws -> SourceMedia {
+        // A still image (a photo, a logo): its size from ImageIO, no length of its own.
+        if MediaLibrary.kind(of: url) == .image {
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+                  var w = props[kCGImagePropertyPixelWidth] as? Int, var h = props[kCGImagePropertyPixelHeight] as? Int
+            else { throw ProbeError.nothingPlayable(url.lastPathComponent) }
+            // EXIF orientations 5–8 are rotated 90°: swap to the size as shown.
+            if let o = props[kCGImagePropertyOrientation] as? Int, o >= 5 { swap(&w, &h) }
+            return SourceMedia(name: url.lastPathComponent,
+                               location: .referenced(path: url.path, bookmark: try? url.bookmarkData()),
+                               kind: .image, duration: SourceMedia.stillDuration, fps: 30, pixelWidth: w, pixelHeight: h)
+        }
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let duration = try await asset.load(.duration).seconds
         let video = try await asset.loadTracks(withMediaType: .video).first

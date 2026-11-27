@@ -73,6 +73,9 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
                     duration: 3600, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
     }
     public var isBlank: Bool { kind == .blank }
+    /// A still image has no length; it's treated as an hour long, so it can be shown for
+    /// as long as needed.
+    public static let stillDuration: Double = 3600
 
     /// Sources above 1080p get a 1080p preview copy (spike: HEVC proxy, design doc §6.2).
     public var needsProxy: Bool { max(pixelWidth, pixelHeight) > 1920 }
