@@ -157,15 +157,23 @@ extension TimelineView {
             shape.addClip()
             let film = NSRect(x: r.minX, y: r.minY + m.clipLabelHeight, width: r.width,
                               height: r.height - m.clipLabelHeight - m.wordsHeight - m.waveformHeight)
-            drawFilmstrip(run, in: film, runStart: x0)
+            if run.isBlank {
+                NSColor.black.setFill()
+                film.fill()
+            } else {
+                drawFilmstrip(run, in: film, runStart: x0)
+            }
             Theme.spineTrack.setFill()
             NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.wordsHeight + m.waveformHeight).fill()
-            drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY + m.wordsHeight, width: r.width, height: m.waveformHeight))
+            if !run.isBlank {       // a blank scene is silent
+                drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY + m.wordsHeight, width: r.width, height: m.waveformHeight))
+            }
             // Label strip: file name (semibold) + "Recording N".
             let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
             // The label stays in view when the run starts off screen, and steps around zoom
             // markers (which share the top strip) so they never overlap.
-            var labelX = max(r.minX, lanesX) + 7
+            // (12 pt in, clear of the "Insert scene" button at the scene's start.)
+            var labelX = max(r.minX, lanesX) + (run.time.start > 0 ? 12 : 7)
             var labelEnd = r.maxX
             for z in data.zooms where z.time.overlaps(run.time) {
                 let zx0 = x(for: z.time.start), zx1 = x(for: z.time.end)
@@ -178,8 +186,10 @@ extension TimelineView {
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(rect: NSRect(x: labelX, y: r.minY, width: max(0, labelEnd - labelX), height: m.clipLabelHeight)).addClip()
             let w = drawText(run.name, x: labelX, midY: midY, font: font, color: Theme.label)
-            drawText("Recording \(run.recordingNumber)", x: labelX + w + 6, midY: midY,
-                     font: .systemFont(ofSize: 11), color: Theme.secondaryLabel)
+            if run.recordingNumber > 0 {
+                drawText("Recording \(run.recordingNumber)", x: labelX + w + 6, midY: midY,
+                         font: .systemFont(ofSize: 11), color: Theme.secondaryLabel)
+            }
             NSGraphicsContext.restoreGraphicsState()
             NSGraphicsContext.restoreGraphicsState()
 

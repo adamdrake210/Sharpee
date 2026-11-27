@@ -79,6 +79,7 @@ _Added 2026-11-24, **V1** (a real need). Like Descript's built-in recorder: reco
 - **EDIT-004** — Two silence modes: **shorten** (every pause longer than X becomes length Y, which is the default) or **remove** entirely.
 - **EDIT-005** — **Reliable silence handling:** shortening pauses must **never cut into speech**. Cuts snap to word boundaries from the transcript timestamps, so no clipped words or syllables. _(Descript's version sometimes cut real content.)_
 - **EDIT-006** — **Visible gaps:** every pause is shown in the timeline/transcript with its **duration** (e.g. "1.2 s"). Clicking it selects the gap, so it can be deleted or shortened by hand, one at a time. _(Something Adam likes in Descript.)_
+- **EDIT-008** — **Insert scene:** a small **+** at each scene boundary ("Insert scene", as in Descript) puts a **blank scene** in there (black and silent, 3 s by default, resizable), ready for titles, images or a recording. _(Added 2026-11-27 from Adam.)_
 - **EDIT-007** — **Splits are visible scene boundaries:** after **S**, the timeline shows a clear **gap between the two clips** (not just a thin line), so they read as separate scenes. The boundary has a **transition button** (Descript-style hourglass icon, tooltip "Edit transition"): click it to add or edit a transition there (OVL-003), and the button shows the transition's length when one is set. _(Added 2026-11-27 from Adam: "In Descript you see a visible gap and you can easily put a transition in between.")_
 
 ### Fast manual editing (`QUICK`)
@@ -147,7 +148,7 @@ _Proposed by Claude, confirmed by Adam on 2026-11-24 (were PROP-001 to PROP-004)
 - **OVL-011** — **Commercial-use filter:** search **only shows images that can be used commercially**, because the YouTube videos may be monetised. Licences that forbid commercial use (e.g. CC BY-NC variants) are hidden.
 - **OVL-012** — **Default placement:** an inserted image appears **small and centred** on the frame, keeping its aspect ratio. It can then be resized or moved, or switched to full screen with a preset (OVL-005).
 - **OVL-013** — **Titles** (styled text overlays) can be placed anywhere on the frame and positioned differently each time.
-- **OVL-003** — **Crossfade** transitions between clips or scenes, with adjustable duration (typically 200–800 ms), added from the transition button on a split (EDIT-007). Other transition types are not needed for now.
+- **OVL-003** — **Crossfade** transitions between clips or scenes, with adjustable duration (typically 200–800 ms), added from the transition button on a split (EDIT-007). Also a **cross zoom** (the outgoing scene zooms in with a zoom blur, the incoming one arrives zoomed in and settles), added 2026-11-27 at Adam's request. Other transition types are not needed for now.
 
 ### Captions & subtitles (`CAP`)
 - **CAP-001** — Captions can be generated from the transcript. _(Was OVL-002.)_
@@ -215,7 +216,7 @@ _The design phase covers **everything**. These tiers only decide what gets built
 **V1: fast editing core + LLM at the cursor + recording**
 - Foundation: NFR-001–008, PROJ-001–005 (data model designed for multiple videos from day one; the UI can start with long-form only), UI-001–002
 - Transcript: TXT-001–007, TXT-009, TXT-010, TXT-003–004
-- Timeline: EDIT-001–007
+- Timeline: EDIT-001–008
 - AI (early): AI-002, AI-003, AI-007 (MCP), AI-009, AI-010, AI-011, QUICK-008, FLOW-003 (command bar)
 - Fast manual editing: QUICK-001–007, QUICK-009, QUICK-010 (layer order), FLOW-001 (combos)
 - Overlays & text: OVL-001, OVL-003–005, OVL-012, OVL-013, CAP-001–004, CAP-008
@@ -314,3 +315,4 @@ _None open. Resolved 2026-11-14: 1, 2, 4, 5, 6, 7, 9. Resolved 2026-11-19: 3, 8,
 - 2026-11-24 — New **Recording (REC)** section: REC-001 (Camera and Screen & Camera modes), REC-002 (auto-added and transcribed), REC-003 (Insert into scene), REC-004 (Add as layer), REC-005 (choose before, switch after). Claude's proposals: REC-006 (separate synced tracks), REC-008 (countdown and shortcuts), REC-009 (crash-safe recording). Also REC-007 (quality). Stack table, technical note and out of scope updated. Tentatively V2; open questions 26–28.
 - 2026-11-24 — Adam's answers on recording: **Recording moved to V1**. New **Screen only** mode (REC-001). Layer audio default changed to **keep the scene's audio**, with replace and mix as options (REC-004). New **REC-010**: record a screen share over a scene while it plays back with audio, locked to the playback, mic off by default, optional auto-stop at the end of a selection. REC-006 layout confirmed. **Mic only**, no system audio. "Record screen over this" added to the selection popup (QUICK-009). Recording-over-playback technical note added. Questions 26–28 resolved.
 - 2026-11-27 — Added EDIT-007 (splits show a visible gap between scenes, with a transition button like Descript's; feeds OVL-003). V1.
+- 2026-11-27 — Added EDIT-008 (Insert scene: + at a scene boundary adds a blank scene) and the cross zoom transition (OVL-003). V1.

@@ -44,7 +44,10 @@ struct TimelineData {
     struct SpineRun {
         let source: SourceID
         let name: String
+        /// 0 for a blank scene.
         let recordingNumber: Int
+        /// An inserted blank scene (EDIT-008): no frames to show.
+        let isBlank: Bool
         let time: TimeRange
         let segments: [ResolvedVideo.PlacedSegment]
     }
@@ -116,9 +119,10 @@ struct TimelineData {
         func closeRun() {
             guard let first = current.first, let last = current.last else { return }
             let source = first.segment.source
-            if numbers[source] == nil { numbers[source] = numbers.count + 1 }
-            runs.append(SpineRun(source: source, name: project.source(source)?.name ?? "Recording",
-                                 recordingNumber: numbers[source]!,
+            let isBlank = project.source(source)?.isBlank == true
+            if numbers[source] == nil, !isBlank { numbers[source] = numbers.count + 1 }
+            runs.append(SpineRun(source: source, name: isBlank ? "Blank scene" : project.source(source)?.name ?? "Recording",
+                                 recordingNumber: numbers[source] ?? 0, isBlank: isBlank,
                                  time: TimeRange(first.timeline.start, last.timeline.end), segments: current))
             current = []
         }

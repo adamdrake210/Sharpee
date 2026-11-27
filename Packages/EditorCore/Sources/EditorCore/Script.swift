@@ -46,12 +46,14 @@ public enum Script {
         for placed in resolved.segments {
             let seg = placed.segment
             let source = seg.source
-            if recordingNumbers[source] == nil { recordingNumbers[source] = recordingNumbers.count + 1 }
+            // Blank scenes (EDIT-008) aren't recordings: no number, nothing to transcribe.
+            let isBlank = project.source(source)?.isBlank == true
+            if recordingNumbers[source] == nil, !isBlank { recordingNumbers[source] = recordingNumbers.count + 1 }
 
             // A new recording starts: divider (but not before the very first one).
             if let prev = previousSegment, prev.source != source {
-                let name = project.source(source)?.name ?? "Recording"
-                tokens.append(.recordingDivider(source: source, number: recordingNumbers[source]!, name: name))
+                let name = isBlank ? "Blank scene" : project.source(source)?.name ?? "Recording"
+                tokens.append(.recordingDivider(source: source, number: recordingNumbers[source] ?? 0, name: name))
                 previousWord = nil
                 paragraphLanguage = nil
             }
@@ -69,7 +71,7 @@ public enum Script {
             previousSegment = seg
 
             guard let transcript = project.transcript(for: source) else {
-                if !placeholderShown.contains(source) {
+                if !isBlank, !placeholderShown.contains(source) {
                     tokens.append(.paragraph(time: placed.timeline.start, language: lastLanguage ?? .en))
                     tokens.append(.transcribing(source: source, progress: transcribing[source] ?? -1))
                     placeholderShown.insert(source)

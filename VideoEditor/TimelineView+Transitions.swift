@@ -3,9 +3,28 @@ import SwiftUI
 import EditorCore
 
 /// Scene boundaries on the timeline (EDIT-007): the round transition button between two
-/// scenes, and the popover it opens to add a crossfade (OVL-003) or join the scenes again.
+/// scenes, the popover it opens to add a transition (OVL-003) or join the scenes again, and
+/// the small "+" above it that inserts a blank scene there (EDIT-008).
 extension TimelineView {
     static let transitionButtonSize: CGFloat = 22
+    static let insertButtonSize: CGFloat = 15
+
+    /// The "+" for a boundary: centred on the cut, in the label strip at the top of the scenes.
+    func insertButtonRect(_ b: TimelineData.SceneBoundary) -> NSRect? {
+        guard let i = data.rows.firstIndex(where: { $0.kind == .scene }) else { return nil }
+        let row = rowRects()[i]
+        let size = Self.insertButtonSize
+        let cy = row.minY + 3 + metrics.clipLabelHeight / 2
+        return NSRect(x: x(for: b.time) - size / 2, y: cy - size / 2, width: size, height: size)
+    }
+
+    /// The boundary whose "+" is under a point.
+    func insertButton(at p: NSPoint) -> TimelineData.SceneBoundary? {
+        guard p.x >= lanesX else { return nil }
+        return data.boundaries.first { b in
+            insertButtonRect(b).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
+        }
+    }
 
     /// The button for a boundary: centred on the cut, halfway down the filmstrip.
     func transitionButtonRect(_ b: TimelineData.SceneBoundary) -> NSRect? {
@@ -34,6 +53,19 @@ extension TimelineView {
         let top = row.minY + 3, height = row.height - 6
         let filmHeight = height - m.clipLabelHeight - m.wordsHeight - m.waveformHeight
         for b in data.boundaries where isTimeVisible(b.time) {
+            if let plus = insertButtonRect(b) {
+                let hovered = hoveredInsert == b.segment
+                let circle = NSBezierPath(ovalIn: plus)
+                (hovered ? Theme.accent : Theme.controlBackground).setFill()
+                circle.fill()
+                Theme.clipBorder.setStroke()
+                circle.lineWidth = 1
+                circle.stroke()
+                // A plus sign.
+                (hovered ? Theme.onAccent : Theme.label).setFill()
+                NSRect(x: plus.midX - 3.5, y: plus.midY - 0.75, width: 7, height: 1.5).fill()
+                NSRect(x: plus.midX - 0.75, y: plus.midY - 3.5, width: 1.5, height: 7).fill()
+            }
             guard let rect = transitionButtonRect(b) else { continue }
             let hasFade = b.transition != nil
 
@@ -104,7 +136,7 @@ extension TimelineView {
     }
 }
 
-/// "Edit transition": None or Crossfade, its length, and Join Scenes. Every change is one
+/// "Edit transition": None, Crossfade or Cross zoom, its length, and Join Scenes. Every change is one
 /// undoable edit; the slider saves when released.
 struct TransitionPopover: View {
     let session: EditorSession
@@ -131,11 +163,12 @@ struct TransitionPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Transition").font(.system(size: 13, weight: .semibold))
-            Picker("", selection: Binding(get: { fade == nil ? 0 : 1 }, set: { v in
-                session.setTransition(segment, v == 0 ? nil : EditorCore.Transition())
+            Picker("", selection: Binding(get: { fade?.kind }, set: { kind in
+                // Switching kind keeps the length.
+                session.setTransition(segment, kind.map { EditorCore.Transition(kind: $0, duration: fade?.duration ?? 0.5) })
             })) {
-                Text("None").tag(0)
-                Text("Crossfade").tag(1)
+                Text("None").tag(EditorCore.Transition.Kind?.none)
+                ForEach(EditorCore.Transition.Kind.allCases, id: \.self) { Text($0.name).tag(Optional($0)) }
             }
             .pickerStyle(.segmented).labelsHidden()
 
@@ -150,7 +183,7 @@ struct TransitionPopover: View {
                        in: EditorCore.Transition.durations) { editing in
                     if !editing, let d = dragging {
                         dragging = nil
-                        if d != t.duration { session.setTransition(segment, EditorCore.Transition(duration: d)) }
+                        if d != t.duration { session.setTransition(segment, EditorCore.Transition(kind: t.kind, duration: d)) }
                     }
                 }
                 .controlSize(.small)
@@ -170,6 +203,6 @@ struct TransitionPopover: View {
                               : "Different recordings are always separate scenes.")
         }
         .padding(14)
-        .frame(width: 240)
+        .frame(width: 280)
     }
 }

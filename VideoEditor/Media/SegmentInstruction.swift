@@ -40,6 +40,8 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         let window: CMTimeRange
         /// true: the second picture is the scene coming in (the main one is going out).
         let incomingIsSecond: Bool
+        /// Crossfade or cross zoom.
+        let kind: Transition.Kind
 
         /// 0 at the start of the window (all outgoing) … 1 at its end (all incoming).
         func progress(at time: CMTime) -> Double {

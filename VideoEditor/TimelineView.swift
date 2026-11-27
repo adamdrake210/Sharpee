@@ -101,6 +101,10 @@ final class TimelineView: NSView {
     var hoveredBoundary: SegmentID? {
         didSet { if hoveredBoundary != oldValue { needsDisplay = true } }
     }
+    /// The scene boundary whose "+" (Insert scene) is under the pointer.
+    var hoveredInsert: SegmentID? {
+        didSet { if hoveredInsert != oldValue { needsDisplay = true } }
+    }
     /// The open "Edit transition" popover.
     var transitionPopover: NSPopover?
 
@@ -402,7 +406,11 @@ final class TimelineView: NSView {
         takeFocus()
         let p = convert(event.locationInWindow, from: nil)
         dragMode = .none
-        // The transition button between two scenes sits on top of everything.
+        // The buttons between two scenes sit on top of everything.
+        if let b = insertButton(at: p) {
+            session.insertBlankScene(at: b.time)
+            return
+        }
         if let b = transitionButton(at: p) {
             showTransitionPopover(b)
             return
@@ -532,6 +540,14 @@ final class TimelineView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if let b = insertButton(at: p) {
+            hoveredInsert = b.segment
+            hoveredBoundary = nil
+            toolTip = "Insert scene"
+            NSCursor.pointingHand.set()
+            return
+        }
+        hoveredInsert = nil
         if let b = transitionButton(at: p) {
             hoveredBoundary = b.segment
             toolTip = "Edit transition"

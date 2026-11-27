@@ -108,15 +108,17 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
 
         var image = picture(instruction?.main)
 
-        // Crossfade (OVL-003): mix the outgoing and incoming scenes.
+        // Transition (OVL-003): mix the outgoing and incoming scenes.
         if let blend = instruction?.blend {
             let second = picture(blend.picture)
             let (from, to) = blend.incomingIsSecond ? (image, second) : (second, image)
-            let dissolve = CIFilter.dissolveTransition()
-            dissolve.inputImage = from
-            dissolve.targetImage = to
-            dissolve.time = Float(blend.progress(at: time))
-            image = dissolve.outputImage?.cropped(to: canvasRect) ?? image
+            let p = blend.progress(at: time)
+            switch blend.kind {
+            case .crossfade:
+                image = Self.dissolve(from, to, p, canvas: canvasRect)
+            case .crossZoom:
+                image = Self.crossZoom(from, to, p, canvas: canvasRect)
+            }
         }
 
         if let captions = instruction?.captions, let text = captions.image(at: time.seconds, canvas: canvas) {
@@ -137,6 +139,40 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         CVBufferSetAttachment(output, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
         CVBufferSetAttachment(output, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
         request.finish(withComposedVideoFrame: output)
+    }
+
+    /// `from` dissolving into `to`; `p` 0…1.
+    static func dissolve(_ from: CIImage, _ to: CIImage, _ p: Double, canvas: CGRect) -> CIImage {
+        let f = CIFilter.dissolveTransition()
+        f.inputImage = from
+        f.targetImage = to
+        f.time = Float(p)
+        return f.outputImage?.cropped(to: canvas) ?? to
+    }
+
+    /// Cross zoom: the outgoing scene rushes towards the viewer (zooming in, speeding up),
+    /// swaps with the incoming scene at the midpoint, which arrives zoomed in and settles back
+    /// to normal (slowing down). A zoom blur, strongest in the middle, sells the motion.
+    static func crossZoom(_ from: CIImage, _ to: CIImage, _ p: Double, canvas: CGRect) -> CIImage {
+        let centre = CGPoint(x: canvas.midX, y: canvas.midY)
+        func zoomed(_ image: CIImage, _ scale: Double) -> CIImage {
+            image.transformed(by: CGAffineTransform(translationX: -centre.x, y: -centre.y)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: centre.x, y: centre.y)))
+                .cropped(to: canvas)
+        }
+        let maxZoom = 2.0
+        let outgoing = zoomed(from, 1 + (maxZoom - 1) * p * p)                 // eases in
+        let incoming = zoomed(to, 1 + (maxZoom - 1) * (1 - p) * (1 - p))       // eases out
+        // A quick swap around the middle (from 40% to 60% of the way).
+        let swap = min(1, max(0, (p - 0.4) / 0.2))
+        let mixed = dissolve(outgoing, incoming, swap * swap * (3 - 2 * swap), canvas: canvas)
+        let blur = CIFilter.zoomBlur()
+        // Repeat the edge pixels outwards, so the blur doesn't pull black in from outside.
+        blur.inputImage = mixed.clampedToExtent()
+        blur.center = centre
+        blur.amount = Float(sin(Double.pi * p) * 30 * canvas.height / 1080)
+        return blur.outputImage?.cropped(to: canvas) ?? mixed
     }
 
     /// Scales the source to fill the canvas (cropping the edges if the shape differs), times

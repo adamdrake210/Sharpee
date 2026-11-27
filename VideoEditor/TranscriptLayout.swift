@@ -274,7 +274,7 @@ enum TranscriptLayoutBuilder {
             case .recordingDivider(_, let number, let name):
                 startBlock()
                 let frame = CGRect(x: m.textX, y: y, width: m.textMaxX - m.textX, height: dividerHeight)
-                out.boxes.append(TranscriptBox(kind: .divider("Recording \(number) · \(name)"), frame: frame, rowTop: y, line: -1))
+                out.boxes.append(TranscriptBox(kind: .divider(number == 0 ? name : "Recording \(number) · \(name)"), frame: frame, rowTop: y, line: -1))
                 y += dividerHeight
                 minYAfterParagraph = 0
 

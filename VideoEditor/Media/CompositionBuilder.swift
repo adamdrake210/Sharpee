@@ -133,7 +133,7 @@ nonisolated enum CompositionBuilder {
                 instructions.append(SegmentInstruction(
                     timeRange: window, main: main,
                     blend: .init(picture: picture(incoming, track: blendTrack, start: end), window: window,
-                                 incomingIsSecond: true),
+                                 incomingIsSecond: true, kind: t.transition.kind),
                     captions: captions))
             }
             if frameDuration == nil, file?.video != nil { frameDuration = file?.frameDuration }

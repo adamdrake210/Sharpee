@@ -172,15 +172,22 @@ enum LaunchOptions {
                 app.session.selection = .range(TimeRange(cut[0], cut[1]))
                 app.session.deleteSelection()
             }
-            // -testTransition 10,0.8;20,0: scene boundaries at 10 s (0.8 s crossfade) and 20 s (no fade).
+            // -testTransition 10,0.8;20,0;25,1,zoom: scene boundaries at 10 s (0.8 s crossfade),
+            // 20 s (no transition) and 25 s (1 s cross zoom).
             for spec in (defaults.string(forKey: "testTransition") ?? "").split(separator: ";") {
-                let v = spec.split(separator: ",").compactMap { Double($0) }
+                let parts = spec.split(separator: ",")
+                let v = parts.prefix(2).compactMap { Double($0) }
                 guard v.count == 2 else { continue }
                 app.session.seek(to: v[0])
                 app.session.splitAtPlayhead()
+                let kind: EditorCore.Transition.Kind = parts.count > 2 && parts[2] == "zoom" ? .crossZoom : .crossfade
                 if v[1] > 0, let placed = app.session.resolved.segments.first(where: { abs($0.timeline.start - v[0]) < 0.05 }) {
-                    app.session.setTransition(placed.segment.id, Transition(duration: v[1]))
+                    app.session.setTransition(placed.segment.id, EditorCore.Transition(kind: kind, duration: v[1]))
                 }
+            }
+            // -testInsertScene 20: a blank scene inserted at 20 s.
+            if defaults.object(forKey: "testInsertScene") != nil {
+                app.session.insertBlankScene(at: defaults.double(forKey: "testInsertScene"))
             }
             // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
             // the transcript is there; -captionStyle "Bold pop" picks the style.
