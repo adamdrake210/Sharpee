@@ -43,12 +43,18 @@ extension TimelineView {
                 drawSpine(in: rect)
             } else if let kind = row.layerKind {
                 let colors = Theme.layer(kind)
-                for clip in row.clips where isVisible(clip.time) && clip.item.id != selectedID {
+                // An item being resized draws at its new size.
+                let clips = row.clips.map { c -> TimelineData.Clip in
+                    guard let r = itemResizePreview, r.id == c.item.id else { return c }
+                    return TimelineData.Clip(item: c.item, time: r.time, label: c.label,
+                                             speechLocked: c.speechLocked, anchoredToWord: c.anchoredToWord)
+                }
+                for clip in clips where isVisible(clip.time) && clip.item.id != selectedID {
                     let sibling = selectedGroup != nil && clip.item.groupID == selectedGroup
                     drawClip(clip, in: rect, colors: colors, selected: false, sibling: sibling)
                 }
                 // The selected clip last, so its ring sits above its neighbours.
-                if let clip = row.clips.first(where: { $0.item.id == selectedID }), isVisible(clip.time) {
+                if let clip = clips.first(where: { $0.item.id == selectedID }), isVisible(clip.time) {
                     drawClip(clip, in: rect, colors: colors, selected: true, sibling: false)
                 }
             }

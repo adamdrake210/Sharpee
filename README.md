@@ -94,6 +94,10 @@ layers aren't exported yet.
   words per caption, weight, colours, outline, shadow, capitals, box, position. **Save Style…**
   keeps a style for every project; **Make Default** makes new captions (or new translated
   subtitles) use it. Drag the captions on the preview to move them.
+- New captions sit just above the subtitles, and subtitles near the bottom edge, so both can
+  show at once.
+- **Cover more or fewer words:** drag the start or end of a captions block (or any layer item)
+  on the timeline. The edge snaps to the nearest word.
 
 ## What works in the shell
 

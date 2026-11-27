@@ -174,18 +174,20 @@ enum LaunchOptions {
             }
             // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
             // the transcript is there; -captionStyle "Bold pop" picks the style.
-            if let spec = defaults.string(forKey: "testCaptions")?.split(separator: ","), spec.count >= 2,
-               let a = Int(spec[0]), let b = Int(spec[1]) {
+            // -testSubtitles 5,40: English subtitles on those words too.
+            for (key, english) in [("testCaptions", false), ("testSubtitles", true)] {
+                guard let spec = defaults.string(forKey: key)?.split(separator: ","), spec.count >= 2,
+                      let a = Int(spec[0]), let b = Int(spec[1]) else { continue }
+                let translate = english || spec.count > 2
                 for _ in 0..<240 where app.session.resolved.keptWords.count <= b { try? await Task.sleep(for: .seconds(1)) }
                 let words = app.session.resolved.keptWords
-                if b < words.count {
-                    if let name = defaults.string(forKey: "captionStyle") {
-                        CaptionLibrary.setDefault(name, translated: spec.count > 2)
-                    }
-                    app.session.selection = .words(from: words[a], through: words[b])
-                    app.session.addCaptionsToSelection(translateTo: spec.count > 2 ? .en : nil)
-                    if let t = app.session.resolved.wordTimes[words[a]]?.start { app.session.seek(to: t + 1.5) }
+                guard b < words.count else { continue }
+                if let name = defaults.string(forKey: "captionStyle"), !english {
+                    CaptionLibrary.setDefault(name, translated: translate)
                 }
+                app.session.selection = .words(from: words[a], through: words[b])
+                app.session.addCaptionsToSelection(translateTo: translate ? .en : nil)
+                if let t = app.session.resolved.wordTimes[words[a]]?.start { app.session.seek(to: t + 1.5) }
             }
             if let path = defaults.string(forKey: "exportTo") {
                 try? await Task.sleep(for: .seconds(1))

@@ -93,8 +93,12 @@ public struct Captions: Codable, Sendable, Hashable {
         self.style = style; self.translateTo = translateTo
     }
 
-    /// The default position of a captions item: x is the centre, y the bottom of the text.
-    public static let defaultTransform = Transform(x: 0.5, y: 0.92)
+    /// Default positions (x is the centre, y the bottom of the text). Translated subtitles sit
+    /// low, near the bottom edge; captions sit above them, so both can show at once without
+    /// overlapping (Adam often uses both).
+    public static let captionsTransform = Transform(x: 0.5, y: 0.80)
+    public static let subtitlesTransform = Transform(x: 0.5, y: 0.955)
+    public var defaultTransform: Transform { translateTo == nil ? Self.captionsTransform : Self.subtitlesTransform }
 }
 
 /// One caption on screen.
@@ -277,7 +281,7 @@ extension Project {
         let first = resolved.keptWords[min(a, b)], last = resolved.keptWords[max(a, b)]
         let range = TimeRange(resolved.wordTimes[first]!.start, resolved.wordTimes[last]!.end)
         let item = Item(start: .word(first, edge: .start, offset: 0), end: .word(last, edge: .end, offset: 0),
-                        content: .captions(captions), transform: Captions.defaultTransform)
+                        content: .captions(captions), transform: captions.defaultTransform)
 
         let free = videos[v].layers.indices.reversed().first { l in
             let layer = videos[v].layers[l]

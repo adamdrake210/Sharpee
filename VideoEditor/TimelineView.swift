@@ -75,7 +75,20 @@ final class TimelineView: NSView {
         case select(anchor: Double, dragged: Bool)
         /// Dragging the start or end edge of a clip (spine segment).
         case trim(Trim)
+        /// Dragging the start or end edge of a layer item (captions, title…) to cover more or
+        /// fewer words.
+        case resizeItem(ItemResize)
     }
+    struct ItemResize {
+        let item: Item
+        let atStart: Bool
+        let original: TimeRange
+        /// The new edge: a word (snapped) or, with no words nearby, a plain time.
+        var anchor: Anchor
+        var time: TimeRange
+    }
+    /// While resizing an item: its new time range, drawn instead of the old one.
+    private(set) var itemResizePreview: (id: ItemID, time: TimeRange)?
     struct Trim {
         let segment: ResolvedVideo.PlacedSegment
         let atStart: Bool
@@ -319,6 +332,54 @@ final class TimelineView: NSView {
         return best.map { ($0.0, $0.1) }
     }
 
+    /// The start or end edge of a layer item within 5 pt of a point (only on items wide enough
+    /// that the middle can still be clicked to select them).
+    private func itemEdge(at p: NSPoint) -> (clip: TimelineData.Clip, atStart: Bool)? {
+        guard p.x >= lanesX, p.y >= metrics.rulerHeight else { return nil }
+        let rects = rowRects()
+        guard let i = rects.firstIndex(where: { $0.minY <= p.y && p.y < $0.maxY }), data.rows[i].kind != .scene else { return nil }
+        let reach: CGFloat = 5
+        var best: (TimelineData.Clip, Bool, CGFloat)?
+        for clip in data.rows[i].clips {
+            let x0 = x(for: clip.time.start), x1 = x(for: clip.time.end)
+            guard x1 - x0 >= 14 else { continue }
+            for (atStart, x) in [(true, x0), (false, x1)] {
+                let d = abs(x - p.x)
+                if d <= reach, best == nil || d < best!.2 { best = (clip, atStart, d) }
+            }
+        }
+        return best.map { ($0.0, $0.1) }
+    }
+
+    /// Where a dragged item edge lands: on the nearest word edge (the start of a word for the
+    /// item's start, the end of a word for its end), never past the other edge. Items that
+    /// aren't attached to words (e.g. music from 0:00) move freely, with the usual snapping.
+    private func itemEdgeTarget(_ resize: ItemResize, pointer t: Double) -> (Anchor, Double) {
+        let resolved = session.resolved
+        let wordAnchored: Bool = {
+            if case .captions = resize.item.content { return true }
+            if case .word = (resize.atStart ? resize.item.start : resize.item.end) { return true }
+            return false
+        }()
+        guard wordAnchored else {
+            let v = snapped(t)
+            let clamped = resize.atStart ? min(v, resize.original.end - 0.1) : max(v, resize.original.start + 0.1)
+            return (.absolute(max(0, clamped)), max(0, clamped))
+        }
+        var best: (WordID, Double)?
+        for id in resolved.keptWords {
+            guard let w = resolved.wordTimes[id] else { continue }
+            let edge = resize.atStart ? w.start : w.end
+            // Keep at least one word inside the item.
+            if resize.atStart ? edge >= resize.original.end - 0.001 : edge <= resize.original.start + 0.001 { continue }
+            if best == nil || abs(edge - t) < abs(best!.1 - t) { best = (id, edge) }
+        }
+        guard let (id, edge) = best else {
+            return (resize.atStart ? resize.item.start : resize.item.end, resize.atStart ? resize.original.start : resize.original.end)
+        }
+        return (.word(id, edge: resize.atStart ? .start : .end, offset: 0), edge)
+    }
+
     /// The timeline time under the pointer, kept inside the lanes.
     private func pointerTime(_ p: NSPoint) -> Double {
         time(for: min(max(p.x, lanesX), bounds.maxX))
@@ -338,10 +399,15 @@ final class TimelineView: NSView {
         case .header:
             break
         case .clip(let id):
-            session.selection = .item(id)
-            // Dragging clips to move them, and dragging the trim grips at their edges, would
-            // start here (set a drag mode, then update the item's anchors in mouseDragged via
-            // session.updateItem). Not built yet.
+            if let (clip, atStart) = itemEdge(at: p) {
+                // Grab an item's edge to make it cover more or fewer words.
+                session.selection = .item(clip.item.id)
+                dragMode = .resizeItem(ItemResize(item: clip.item, atStart: atStart, original: clip.time,
+                                                  anchor: atStart ? clip.item.start : clip.item.end, time: clip.time))
+            } else {
+                session.selection = .item(id)
+                // Dragging a whole clip to move it isn't built yet.
+            }
         case .spine:
             if let (segment, atStart) = clipEdge(at: p) {
                 // Grab a clip edge to trim it.
@@ -368,6 +434,13 @@ final class TimelineView: NSView {
                 dragMode = .select(anchor: t, dragged: false)
             }
         case .ruler, .empty:
+            // The edge grab area reaches a few points outside the item.
+            if let (clip, atStart) = itemEdge(at: p) {
+                session.selection = .item(clip.item.id)
+                dragMode = .resizeItem(ItemResize(item: clip.item, atStart: atStart, original: clip.time,
+                                                  anchor: atStart ? clip.item.start : clip.item.end, time: clip.time))
+                return
+            }
             dragMode = .scrub
             scrub(to: p)
         }
@@ -407,6 +480,13 @@ final class TimelineView: NSView {
             }
             dragMode = .trim(trim)
             needsDisplay = true
+        case .resizeItem(var resize):
+            let (anchor, edge) = itemEdgeTarget(resize, pointer: time(for: p.x))
+            resize.anchor = anchor
+            resize.time = resize.atStart ? TimeRange(edge, resize.original.end) : TimeRange(resize.original.start, edge)
+            dragMode = .resizeItem(resize)
+            itemResizePreview = (resize.item.id, resize.time)
+            needsDisplay = true
         case .none:
             break
         }
@@ -416,7 +496,13 @@ final class TimelineView: NSView {
         if case .trim(let trim) = dragMode, trim.newRange != trim.segment.segment.range {
             session.trimSegment(trim.segment.segment.id, to: trim.newRange)
         }
+        if case .resizeItem(let resize) = dragMode, resize.time != resize.original {
+            var item = resize.item
+            if resize.atStart { item.start = resize.anchor } else { item.end = resize.anchor }
+            session.updateItem(item, label: resize.atStart ? "Change start of \(item.label)" : "Change end of \(item.label)")
+        }
         trimPreview = nil
+        itemResizePreview = nil
         dragMode = .none
         needsDisplay = true
     }
@@ -434,7 +520,7 @@ final class TimelineView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        (clipEdge(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
+        (clipEdge(at: p) != nil || itemEdge(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
     }
 
     override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }

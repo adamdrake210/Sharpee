@@ -170,7 +170,8 @@ struct CaptionInspector: View {
     private var positionSection: some View {
         InspectorSection(title: "Position") {
             HStack(spacing: 6) {
-                ForEach([("Top", 0.2), ("Middle", 0.6), ("Bottom", 0.92)], id: \.0) { name, y in
+                // Bottom: just above the subtitles for captions, at the very bottom for subtitles.
+                ForEach([("Top", 0.2), ("Middle", 0.6), ("Bottom", captions.defaultTransform.y)], id: \.0) { name, y in
                     Button(name) {
                         session.updateCaptions(item.id, label: "Move captions") { _, item in
                             item.transform.x = 0.5; item.transform.y = y
