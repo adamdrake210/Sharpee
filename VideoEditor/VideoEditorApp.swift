@@ -51,6 +51,16 @@ struct EditorRootView: View {
                     LaunchOptions.applyMedia(app)
                 }
             }
+            .alert("Export finished", isPresented: Binding(get: { session.exportedFile != nil },
+                                                           set: { if !$0 { session.exportedFile = nil } })) {
+                Button("Show in Finder") {
+                    if let url = session.exportedFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    session.exportedFile = nil
+                }
+                Button("OK", role: .cancel) { session.exportedFile = nil }
+            } message: {
+                Text(session.exportedFile?.lastPathComponent ?? "")
+            }
             .alert("Can't do that", isPresented: Binding(get: { session.lastError != nil },
                                                          set: { if !$0 { session.lastError = nil } })) {
                 Button("OK") { session.lastError = nil }
@@ -84,6 +94,10 @@ struct EditorCommands: Commands {
     let session: EditorSession
 
     var body: some Commands {
+        CommandGroup(after: .saveItem) {
+            Button("Export…") { session.showExportPanel = true }
+                .keyboardShortcut("e", modifiers: .command)
+        }
         CommandGroup(replacing: .undoRedo) {
             Button(session.editor.undoLabel.map { "Undo \($0)" } ?? "Undo") { session.undo() }
                 .keyboardShortcut("z", modifiers: .command)
@@ -139,6 +153,18 @@ enum LaunchOptions {
             try? await Task.sleep(for: .seconds(1))
             if defaults.object(forKey: "seekTo") != nil { app.session.seek(to: defaults.double(forKey: "seekTo")) }
             if defaults.bool(forKey: "autoplay") { app.session.togglePlay() }
+            // Testing: -testCut 60,62 cuts that stretch; -exportTo file.mp4 [-exportCodec hevc]
+            // exports (with subtitles) once the recordings are open.
+            if let cut = defaults.string(forKey: "testCut")?.split(separator: ",").compactMap({ Double($0) }), cut.count == 2 {
+                app.session.selection = .range(TimeRange(cut[0], cut[1]))
+                app.session.deleteSelection()
+            }
+            if let path = defaults.string(forKey: "exportTo") {
+                try? await Task.sleep(for: .seconds(1))
+                let codec = ExportCodec(rawValue: defaults.string(forKey: "exportCodec") ?? "") ?? .h264
+                app.session.export(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
+                                   codec: codec, subtitles: true)
+            }
         }
     }
 

@@ -43,7 +43,7 @@ struct EditorToolbar: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 14) {
                 LoudnessMeter(lufs: -15.1, target: -14)
-                ExportButton()
+                ExportButton(session: session)
             }
             .padding(.leading, 6)
         }
@@ -142,6 +142,7 @@ struct JobsIndicator: View {
         for s in session.project.sources {
             if case .building(let p) = s.proxy { list.append(("Preview copy · \(s.name)", p)) }
         }
+        if let p = session.exportProgress { list.append(("Exporting · \(session.project.name)", p)) }
         for (id, p) in session.transcribing {
             list.append(("Transcribing · \(session.project.source(id)?.name ?? "recording")", p))
         }
@@ -302,8 +303,10 @@ struct LoudnessMeter: View {
 
 /// Filled accent button. Drawn by hand because toolbar buttons are restyled by the system.
 struct ExportButton: View {
+    @Bindable var session: EditorSession
+
     var body: some View {
-        Button { } label: {
+        Button { session.showExportPanel = true } label: {
             HStack(spacing: 5) {
                 Image(systemName: "square.and.arrow.up")
                 Text("Export")
@@ -315,6 +318,7 @@ struct ExportButton: View {
                 .background(RoundedRectangle(cornerRadius: 7).fill(Color(Theme.accent)))
         }
         .buttonStyle(.plain)
-        .help("Export the video (not built yet)")
+        .help("Export the video (⌘E)")
+        .popover(isPresented: $session.showExportPanel, arrowEdge: .bottom) { ExportPanel(session: session) }
     }
 }

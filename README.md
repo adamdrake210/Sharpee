@@ -7,7 +7,8 @@ an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+,
 **Status:** early. The core model (EditorCore) and the main window are built. Real recordings
 can be imported, played through the custom compositor (HDR footage is tone-mapped, 4K plays
 directly) and are transcribed automatically in the background with whisper.cpp, so they can be
-edited by text. No proxies or export yet. Without a project open, the app shows a
+edited by text, and exported to 1080p with subtitles. No proxies yet; titles and captions
+aren't in the export yet. Without a project open, the app shows a
 sample project that reproduces the design mockups.
 
 ## Layout
@@ -36,6 +37,7 @@ Launch options for testing (pass them with `open -n <app> --args …`; starting 
 directly from a terminal may not open a window):
 - `-windowSize 1512x982`, `-appearance light|dark`
 - `-projectsFolder ~/tmp/projects -newProjectFrom movie.mov -seekTo 12.5 -autoplay YES`
+- `-testCut 60,62 -exportTo ~/tmp/out.mp4 [-exportCodec hevc]`
 
 ## Requirements
 
@@ -67,6 +69,14 @@ directly from a terminal may not open a window):
   On the scene row: click moves the playhead, **drag selects a range** (snaps to word edges)
   and Delete cuts it, whatever is in it; **double-click selects a whole clip**; **drag a
   clip's edge** to trim it (or drag outwards to bring cut material back). The ruler scrubs.
+
+## Export
+
+**File ▸ Export… (⌘E)** or the Export button: 1080p H.264 (or HEVC) at the first recording's
+frame rate, from the original files, through the same compositor as the preview, plus an
+optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
+the jobs indicator; Cancel in the Export popover). Titles, captions and other layers aren't
+exported yet.
 
 ## What works in the shell
 

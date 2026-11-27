@@ -3,7 +3,7 @@ import EditorCore
 
 /// A source file opened for playback, with the facts the composition needs. Loading these
 /// takes a moment (AVFoundation reads the file's headers), so it's done once per file.
-struct LoadedSource {
+nonisolated struct LoadedSource {
     let asset: AVURLAsset
     let video: AVAssetTrack?
     let audio: AVAssetTrack?
@@ -41,7 +41,7 @@ struct LoadedSource {
     }
 }
 
-enum CompositionBuilder {
+nonisolated enum CompositionBuilder {
     /// Turns the edit into something AVPlayer can play: an `AVMutableComposition` that lists
     /// which stretch of which file plays when (no media is copied), and a video composition
     /// that sends every frame through `VideoCompositor`.

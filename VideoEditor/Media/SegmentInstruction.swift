@@ -47,7 +47,7 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     }
 }
 
-extension CGImagePropertyOrientation {
+nonisolated extension CGImagePropertyOrientation {
     /// Converts a track's `preferredTransform` (a rotation) into an image orientation that Core
     /// Image can apply with `oriented(_:)`.
     init(transform t: CGAffineTransform) {

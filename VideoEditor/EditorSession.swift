@@ -94,6 +94,67 @@ final class EditorSession {
         startNextTranscription()
     }
 
+    // MARK: Export (background)
+
+    /// The Export popover is open (toolbar button or File ▸ Export…).
+    var showExportPanel = false
+    /// Progress (0…1) of the running export, nil when none is running.
+    var exportProgress: Double?
+    /// The file of the last finished export (shows "Export finished" with Show in Finder).
+    var exportedFile: URL?
+    @ObservationIgnored private var exportTask: Task<Void, Never>?
+
+    /// Why export isn't possible right now, or nil when it is.
+    var exportBlocker: String? {
+        if packageURL == nil { return "Open or create a project to export." }
+        if resolved.duration <= 0 { return "The video is empty." }
+        if exportProgress != nil { return "An export is already running." }
+        if let missing = playback?.missingFiles, !missing.isEmpty {
+            return "Some recordings can't be found: \(missing.joined(separator: ", "))."
+        }
+        return nil
+    }
+
+    /// Exports the edited video to `url`, plus `<name>.srt` next to it if `subtitles`.
+    /// Runs in the background; editing carries on (the export uses the edit as it was).
+    func export(to url: URL, codec: ExportCodec, subtitles: Bool) {
+        guard exportBlocker == nil, let packageURL else { return }
+        var files: [SourceID: URL] = [:]
+        for placed in resolved.segments {
+            let id = placed.segment.source
+            if files[id] == nil, let source = project.source(id), let file = MediaFiles.url(for: source, package: packageURL) {
+                files[id] = file
+            }
+        }
+        let exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
+        let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil
+        exportProgress = 0
+        exportTask = Task { [weak self] in
+            do {
+                try await exporter.run { p in
+                    Task { @MainActor in if self?.exportProgress != nil { self?.exportProgress = p } }
+                }
+                if let srt {
+                    try srt.write(to: url.deletingPathExtension().appendingPathExtension("srt"),
+                                  atomically: true, encoding: .utf8)
+                }
+                self?.exportProgress = nil
+                self?.exportedFile = url
+            } catch is CancellationError {
+                self?.exportProgress = nil
+            } catch {
+                self?.exportProgress = nil
+                self?.lastError = error.localizedDescription
+            }
+        }
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+        exportTask = nil
+        exportProgress = nil
+    }
+
     // MARK: Waveforms (background)
 
     /// Loudness per recording, for the timeline's waveform. Filled in the background.

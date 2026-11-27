@@ -133,3 +133,18 @@ Running log of surprises and decisions made while building. Newest at the bottom
   (orange) or comes back (blue); applied on mouse-up as `trimSegment` (one undo step).
 - Interaction was built and compiles; only the drawing was checked by screenshot (driving the
   mouse would move Adam's pointer).
+
+## 2026-11-27: export
+
+- **Ported the spike exporter:** composition + `VideoCompositor` → `AVAssetReaderVideoCompositionOutput`
+  → `AVAssetWriter` (H.264/HEVC, 1080p, first recording's fps, ~18 Mbps at 30 fps scaled by fps,
+  Rec.709 tags, AAC 192 kbps). `.mp4` or `.mov` by extension. Cancel deletes the partial file.
+- **Subtitles:** `Subtitles.cues` groups kept words into cues (break at sentence ends, pauses
+  ≥ 0.6 s, 84 characters or 6 s), corrected text, timeline times; SRT with two-line split.
+- **Tested** on the 9½-min 4K HLG Czech video with a 2 s cut: ~80 s (~7× real time, with
+  transcription running alongside), 1.28 GB, 1920×1080, 24/1 fps, bt709, video 564.667 s /
+  audio 564.653 s (= 566.655 − 2). Audio after the cut matches the source at 0.0 ms offset
+  (cross-correlation). Picture correct (HLG tone-mapped).
+- `CompositionBuilder`/`LoadedSource` became `nonisolated` so export runs off the main thread.
+- Not yet: titles/captions/layers in the compositor (the panel warns), export presets, chapter
+  timestamps, description pack.
