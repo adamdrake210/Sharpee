@@ -36,6 +36,17 @@ extension EditorSession {
         return TimeRange(min(ra.start, rb.start), max(ra.end, rb.end))
     }
 
+    /// The selected timeline range, if a range is selected.
+    var selectedRange: TimeRange? {
+        if case .range(let r) = selection { return r }
+        return nil
+    }
+
+    /// Trims a clip (spine segment) to a new stretch of its recording. One undo step.
+    func trimSegment(_ id: SegmentID, to range: TimeRange) {
+        perform(.trimSegment(videoID, id, range), label: "Trim clip")
+    }
+
     /// The timeline span of a selected gap.
     var selectedGapSpan: TimeRange? {
         guard case .gap(let word) = selection, let w = resolved.wordTimes[word] else { return nil }

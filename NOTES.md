@@ -119,3 +119,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
   speech (no words to select in the transcript).
 - macOS briefly blocked access to ~/Documents mid-session ("Operation not permitted");
   restored by Adam.
+
+## 2026-11-27: timeline editing pass
+
+- **Scene row is taller** than the mockup (104 pt laptop / 144 pt external) with a words strip
+  and a bigger waveform, as Adam asked (Descript-style). Pause lengths are drawn on the hatched
+  gaps; words are skipped where they'd collide (zoom in to see them all).
+- **New selection `.range`** (timeline seconds). Scene row: click = seek, drag = range,
+  double-click = the clip's range. Ruler/empty rows scrub. Delete → `deleteRange`, which cuts
+  anything (also untranscribed sounds). Cutting silence leaves no cut marker (no words), only
+  undo brings it back.
+- **Trim:** drag a segment edge (5 pt grab zone, resize cursor). Preview shades what goes
+  (orange) or comes back (blue); applied on mouse-up as `trimSegment` (one undo step).
+- Interaction was built and compiles; only the drawing was checked by screenshot (driving the
+  mouse would move Adam's pointer).

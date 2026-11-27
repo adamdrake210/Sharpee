@@ -62,7 +62,10 @@ directly from a terminal may not open a window):
 - **Pauses:** every pause shows as a pill in the transcript. **Pauses…** (transcript header)
   shortens or removes all pauses longer than a set length in one undoable step; select a pill
   and press Delete to remove one. Only quiet audio is ever removed, so speech is never clipped.
-- The timeline shows real thumbnails and the recording's waveform.
+- **Timeline:** real thumbnails, the waveform, the spoken words and each pause's length.
+  On the scene row: click moves the playhead, **drag selects a range** (snaps to word edges)
+  and Delete cuts it, whatever is in it; **double-click selects a whole clip**; **drag a
+  clip's edge** to trim it (or drag outwards to bring cut material back). The ruler scrubs.
 
 ## What works in the shell
 

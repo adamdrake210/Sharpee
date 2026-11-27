@@ -11,13 +11,19 @@ struct TimelineMetrics {
     let sceneRow: CGFloat
     let audioRow: CGFloat
     let waveformHeight: CGFloat
+    /// The strip of spoken words between the filmstrip and the waveform.
+    let wordsHeight: CGFloat
     let clipLabelHeight: CGFloat
     let zoomMarkerHeight: CGFloat
 
-    static let laptop = TimelineMetrics(rowHeaderWidth: 128, rulerHeight: 22, layerRow: 24, sceneRow: 64,
-                                        audioRow: 22, waveformHeight: 18, clipLabelHeight: 16, zoomMarkerHeight: 12)
-    static let external = TimelineMetrics(rowHeaderWidth: 168, rulerHeight: 24, layerRow: 30, sceneRow: 96,
-                                          audioRow: 28, waveformHeight: 28, clipLabelHeight: 18, zoomMarkerHeight: 14)
+    // The scene row is taller than the mockup's, with a bigger waveform and a words strip
+    // (Adam's feedback, modelled on Descript), so pauses and speech are easy to see.
+    static let laptop = TimelineMetrics(rowHeaderWidth: 128, rulerHeight: 22, layerRow: 24, sceneRow: 104,
+                                        audioRow: 22, waveformHeight: 32, wordsHeight: 15,
+                                        clipLabelHeight: 16, zoomMarkerHeight: 12)
+    static let external = TimelineMetrics(rowHeaderWidth: 168, rulerHeight: 24, layerRow: 30, sceneRow: 144,
+                                          audioRow: 28, waveformHeight: 46, wordsHeight: 17,
+                                          clipLabelHeight: 18, zoomMarkerHeight: 14)
 
     /// The external sizes kick in when the pane is about as wide as a 2560-px window *and* tall
     /// enough to show every row at those sizes; otherwise the compact laptop sizes are used.
@@ -60,8 +66,27 @@ final class TimelineView: NSView {
     private let playheadClip = PassthroughView()
     private let playheadView = TimelinePlayheadView()
 
-    private enum DragMode { case none, scrub }
+    /// What a mouse drag is doing.
+    private enum DragMode {
+        case none
+        /// Ruler or empty rows: move the playhead.
+        case scrub
+        /// Scene row: drag out a range from `anchor` (timeline seconds).
+        case select(anchor: Double, dragged: Bool)
+        /// Dragging the start or end edge of a clip (spine segment).
+        case trim(Trim)
+    }
+    struct Trim {
+        let segment: ResolvedVideo.PlacedSegment
+        let atStart: Bool
+        let sourceDuration: Double
+        var newRange: TimeRange
+    }
     private var dragMode = DragMode.none
+
+    /// While trimming: where the edge is, and the stretch that will be removed (or added back).
+    private(set) var trimPreview: (edge: Double, removed: TimeRange, adding: Bool)?
+    private var trackingArea: NSTrackingArea?
 
     /// Filmstrip frames, made on demand.
     let thumbnails = ThumbnailCache()
@@ -181,7 +206,7 @@ final class TimelineView: NSView {
     private func playheadDidChange() {
         // Auto-page: during playback, or when the playhead jumps off screen (a click in the
         // transcript, ⌥→…), scroll so it's visible. Not while scrubbing here.
-        if dragMode != .scrub { viewport.reveal(session.playhead) }
+        if case .scrub = dragMode {} else { viewport.reveal(session.playhead) }
         positionPlayhead()
     }
 
@@ -273,7 +298,30 @@ final class TimelineView: NSView {
         for g in data.gaps { consider(g.start); consider(g.end) }
         for r in data.runs { consider(r.time.start); consider(r.time.end) }
         for row in data.rows { for c in row.clips { consider(c.time.start); consider(c.time.end) } }
+        // Word edges, so a selection starts and ends between words rather than inside one.
+        for w in data.words where abs(w.time.start - t) < reach || abs(w.time.end - t) < reach {
+            consider(w.time.start); consider(w.time.end)
+        }
         return best
+    }
+
+    /// The clip edge (spine segment start or end) within 5 pt of a point on the scene row.
+    private func clipEdge(at p: NSPoint) -> (segment: ResolvedVideo.PlacedSegment, atStart: Bool)? {
+        guard case .spine = hit(at: p) else { return nil }
+        let reach: CGFloat = 5
+        var best: (ResolvedVideo.PlacedSegment, Bool, CGFloat)?
+        for placed in session.resolved.segments {
+            for (atStart, t) in [(true, placed.timeline.start), (false, placed.timeline.end)] {
+                let d = abs(x(for: t) - p.x)
+                if d <= reach, best == nil || d < best!.2 { best = (placed, atStart, d) }
+            }
+        }
+        return best.map { ($0.0, $0.1) }
+    }
+
+    /// The timeline time under the pointer, kept inside the lanes.
+    private func pointerTime(_ p: NSPoint) -> Double {
+        time(for: min(max(p.x, lanesX), bounds.maxX))
     }
 
     private func scrub(to p: NSPoint) {
@@ -294,24 +342,93 @@ final class TimelineView: NSView {
             // Dragging clips to move them, and dragging the trim grips at their edges, would
             // start here (set a drag mode, then update the item's anchors in mouseDragged via
             // session.updateItem). Not built yet.
-        case .ruler, .spine, .empty:
+        case .spine:
+            if let (segment, atStart) = clipEdge(at: p) {
+                // Grab a clip edge to trim it.
+                let duration = session.project.source(segment.segment.source)?.duration ?? segment.segment.range.end
+                dragMode = .trim(Trim(segment: segment, atStart: atStart, sourceDuration: duration,
+                                      newRange: segment.segment.range))
+            } else if event.clickCount == 2, let placed = session.resolved.segment(at: pointerTime(p)) {
+                // Double-click selects the whole clip (Delete then removes it).
+                session.selection = .range(placed.timeline)
+            } else {
+                // Click moves the playhead; dragging selects a range.
+                let t = snapped(pointerTime(p))
+                if case .range = session.selection { session.selection = .none }
+                session.seek(to: t)
+                dragMode = .select(anchor: t, dragged: false)
+            }
+        case .ruler, .empty:
             dragMode = .scrub
             scrub(to: p)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard dragMode == .scrub else { return }
         let p = convert(event.locationInWindow, from: nil)
-        // Dragging past either edge pans the view a little, so you can scrub beyond it.
+        if case .none = dragMode { return }
+        // Dragging past either edge pans the view a little, so you can go beyond it.
         if p.x > bounds.maxX - 8 { viewport.visibleStart += viewport.visibleDuration * 0.02; viewport.clamp() }
         if p.x < lanesX + 8, viewport.visibleStart > 0 { viewport.visibleStart -= viewport.visibleDuration * 0.02; viewport.clamp() }
-        scrub(to: p)
+
+        switch dragMode {
+        case .scrub:
+            scrub(to: p)
+        case .select(let anchor, let dragged):
+            let t = snapped(pointerTime(p))
+            guard dragged || abs(x(for: t) - x(for: anchor)) > 3 else { return }
+            dragMode = .select(anchor: anchor, dragged: true)
+            session.selection = .range(TimeRange(min(anchor, t), max(anchor, t)))
+        case .trim(var trim):
+            let t = snapped(time(for: p.x))
+            let seg = trim.segment
+            if trim.atStart {
+                // Moving the start edge right trims material away; left brings earlier material back.
+                let start = min(max(0, seg.segment.range.start + (t - seg.timeline.start)), seg.segment.range.end - 0.05)
+                trim.newRange = TimeRange(start, seg.segment.range.end)
+                let edge = seg.timeline.start + (start - seg.segment.range.start)
+                trimPreview = (edge, TimeRange(min(edge, seg.timeline.start), max(edge, seg.timeline.start)),
+                               start < seg.segment.range.start)
+            } else {
+                let end = max(min(trim.sourceDuration, seg.segment.range.end + (t - seg.timeline.end)), seg.segment.range.start + 0.05)
+                trim.newRange = TimeRange(seg.segment.range.start, end)
+                let edge = seg.timeline.end + (end - seg.segment.range.end)
+                trimPreview = (edge, TimeRange(min(edge, seg.timeline.end), max(edge, seg.timeline.end)),
+                               end > seg.segment.range.end)
+            }
+            dragMode = .trim(trim)
+            needsDisplay = true
+        case .none:
+            break
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
+        if case .trim(let trim) = dragMode, trim.newRange != trim.segment.segment.range {
+            session.trimSegment(trim.segment.segment.id, to: trim.newRange)
+        }
+        trimPreview = nil
         dragMode = .none
+        needsDisplay = true
     }
+
+    // MARK: - Cursor: a resize cursor over clip edges
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect, .cursorUpdate],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        (clipEdge(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
+    }
+
+    override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }
 
     // MARK: - Scrolling and zooming
 

@@ -149,10 +149,12 @@ extension TimelineView {
 
             NSGraphicsContext.saveGraphicsState()
             shape.addClip()
-            let film = NSRect(x: r.minX, y: r.minY + m.clipLabelHeight,
-                              width: r.width, height: r.height - m.clipLabelHeight - m.waveformHeight)
+            let film = NSRect(x: r.minX, y: r.minY + m.clipLabelHeight, width: r.width,
+                              height: r.height - m.clipLabelHeight - m.wordsHeight - m.waveformHeight)
             drawFilmstrip(run, in: film, runStart: x0)
-            drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.waveformHeight))
+            Theme.spineTrack.setFill()
+            NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.wordsHeight + m.waveformHeight).fill()
+            drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY + m.wordsHeight, width: r.width, height: m.waveformHeight))
             // Label strip: file name (semibold) + "Recording N".
             let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
             // The label stays in view when the run starts off screen, and steps around zoom
@@ -176,7 +178,8 @@ extension TimelineView {
             // Split points inside the run (same recording, nothing removed): a faint line.
             Theme.clipBorder.setFill()
             for s in data.splits where s > run.time.start && s < run.time.end && isVisible(TimeRange(s, s)) {
-                NSRect(x: x(for: s).rounded() - 0.5, y: film.minY, width: 1, height: film.height + m.waveformHeight).fill()
+                NSRect(x: x(for: s).rounded() - 0.5, y: film.minY, width: 1,
+                       height: film.height + m.wordsHeight + m.waveformHeight).fill()
             }
             NSGraphicsContext.restoreGraphicsState()
 
@@ -186,14 +189,40 @@ extension TimelineView {
             border.stroke()
         }
 
-        // Selected words (or a selected gap) from the transcript: highlight that span.
-        if let span = session.selectedWordSpan ?? session.selectedGapSpan, isVisible(span) {
+        // The strip of words, and each pause's length, between the filmstrip and the waveform.
+        let wordsY = top + height - metrics.waveformHeight - metrics.wordsHeight
+        let gapRects = data.gaps.filter(isVisible).map {
+            NSRect(x: x(for: $0.start), y: wordsY, width: x(for: $0.end) - x(for: $0.start),
+                   height: metrics.wordsHeight + metrics.waveformHeight)
+        }
+        // Words never run into a pause's label.
+        drawWords(y: wordsY, avoiding: zip(gapRects, data.gaps.filter(isVisible)).compactMap {
+            gapLabelRect($1.duration, in: $0)
+        })
+
+        // Selected words, gap or range: highlight that span.
+        if let span = session.selectedWordSpan ?? session.selectedGapSpan ?? session.selectedRange, isVisible(span) {
             Theme.accentFill.setFill()
             NSRect(x: x(for: span.start), y: row.minY, width: max(2, x(for: span.end) - x(for: span.start)), height: row.height - 1).fill()
+            if session.selectedRange != nil {
+                // A range gets edges too, so a thin one is easy to see.
+                Theme.accentSelectionRing.setFill()
+                NSRect(x: x(for: span.start) - 0.5, y: row.minY, width: 1.5, height: row.height - 1).fill()
+                NSRect(x: x(for: span.end) - 1, y: row.minY, width: 1.5, height: row.height - 1).fill()
+            }
         }
 
-        for gap in data.gaps where isVisible(gap) {
-            drawGap(NSRect(x: x(for: gap.start), y: top, width: x(for: gap.end) - x(for: gap.start), height: height))
+        for (r, gap) in zip(gapRects, data.gaps.filter(isVisible)) {
+            drawGap(r)
+            drawGapLabel(gap.duration, in: r)
+        }
+        if let trim = trimPreview, isVisible(trim.removed) {
+            // Dragging a clip edge: shade what will be trimmed away (or added back).
+            (trim.adding ? Theme.accentFill : Theme.cutMarker.withAlphaComponent(0.25)).setFill()
+            NSRect(x: x(for: trim.removed.start), y: top, width: x(for: trim.removed.end) - x(for: trim.removed.start),
+                   height: height).fill()
+            Theme.cutMarker.setFill()
+            NSRect(x: x(for: trim.edge) - 1, y: row.minY, width: 2, height: row.height - 1).fill()
         }
         for zoom in data.zooms where isVisible(zoom.time) {
             drawZoomMarker(zoom.amount, x0: x(for: zoom.time.start) + 2, x1: x(for: zoom.time.end) - 2, top: top + 1)
@@ -329,6 +358,56 @@ extension TimelineView {
     }
 
     /// Gap region: 135° hatching (2 pt on, 4 pt off) with 1 pt edges.
+    /// Spoken words in a strip, starting at each word's start. A word that would run into the
+    /// previous one is skipped, so zoomed out you see every few words, zoomed in all of them.
+    private func drawWords(y: CGFloat, avoiding labels: [NSRect]) {
+        let font = NSFont.systemFont(ofSize: metrics.wordsHeight > 15 ? 11 : 10)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: Theme.secondaryLabel]
+        let left = time(for: lanesX), right = time(for: bounds.maxX)
+        var lastEnd = -CGFloat.infinity
+        // Binary search for the first visible word.
+        var lo = 0, hi = data.words.count
+        while lo < hi { let mid = (lo + hi) / 2; if data.words[mid].time.end < left { lo = mid + 1 } else { hi = mid } }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: NSRect(x: lanesX, y: y, width: bounds.maxX - lanesX, height: metrics.wordsHeight)).addClip()
+        for i in lo..<data.words.count {
+            let w = data.words[i]
+            if w.time.start > right { break }
+            let wx = max(x(for: w.time.start), lanesX) + 2
+            guard wx >= lastEnd + 4 else { continue }
+            let text = w.text as NSString
+            let size = text.size(withAttributes: attrs)
+            if labels.contains(where: { $0.minX - 3 < wx + size.width && wx < $0.maxX + 3 }) { continue }
+            // Fit within the word's own span when possible; otherwise let it run on until the
+            // next word that gets drawn (skipped words make room).
+            text.draw(at: NSPoint(x: wx, y: y + (metrics.wordsHeight - size.height) / 2), withAttributes: attrs)
+            lastEnd = wx + size.width
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private static let gapLabelAttrs: [NSAttributedString.Key: Any] = [
+        .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium), .foregroundColor: Theme.label]
+
+    /// Where a pause's "1.2s" label goes (nil when the pause is too narrow for it).
+    private func gapLabelRect(_ seconds: Double, in r: NSRect) -> NSRect? {
+        let size = (String(format: "%.1fs", seconds) as NSString).size(withAttributes: Self.gapLabelAttrs)
+        guard r.width >= size.width + 8 else { return nil }
+        return NSRect(x: r.midX - size.width / 2 - 4, y: r.minY + (metrics.wordsHeight - 13) / 2,
+                      width: size.width + 8, height: 13)
+    }
+
+    /// "1.2s" in the middle of a pause, when it fits.
+    private func drawGapLabel(_ seconds: Double, in r: NSRect) {
+        let label = String(format: "%.1fs", seconds) as NSString
+        let attrs = Self.gapLabelAttrs
+        let size = label.size(withAttributes: attrs)
+        guard let pill = gapLabelRect(seconds, in: r) else { return }
+        Theme.controlBackground.setFill()
+        NSBezierPath(roundedRect: pill, xRadius: 6.5, yRadius: 6.5).fill()
+        label.draw(at: NSPoint(x: pill.minX + 4, y: pill.midY - size.height / 2), withAttributes: attrs)
+    }
+
     private func drawGap(_ r: NSRect) {
         guard r.width > 0.5 else { return }
         NSGraphicsContext.saveGraphicsState()

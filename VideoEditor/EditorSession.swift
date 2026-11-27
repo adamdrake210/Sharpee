@@ -12,6 +12,9 @@ enum Selection: Equatable {
     case item(ItemID)
     /// The pause after a word.
     case gap(afterWord: WordID)
+    /// A stretch of the timeline (seconds), dragged out on the scene row. Delete cuts it,
+    /// whatever is in it: words, pauses, sounds that weren't transcribed.
+    case range(TimeRange)
 }
 
 /// Which pane has keyboard focus (⌃` toggles between transcript and timeline).
@@ -288,6 +291,10 @@ final class EditorSession {
             } catch {
                 lastError = "\(error)"
             }
+        case .range(let range):
+            perform(.deleteRange(videoID, range), label: "Cut")
+            selection = .none
+            seek(to: range.start)
         case .none:
             break
         }

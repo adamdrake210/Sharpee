@@ -58,6 +58,8 @@ struct TimelineData {
     var zooms: [(time: TimeRange, amount: Double)] = []
     /// Split points inside a run (same recording, nothing removed): a faint line.
     var splits: [Double] = []
+    /// Kept words on the timeline, in play order, for the words strip under the filmstrip.
+    var words: [(time: TimeRange, text: String)] = []
     /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
     var speech: [SourceID: [TimeRange]] = [:]
     var duration: Double = 0
@@ -119,6 +121,9 @@ struct TimelineData {
         // MARK: Cuts and gaps, from the same script tokens the transcript uses, so the
         // counts always agree with the transcript's cut markers and gap pills.
         (cuts, gaps) = Self.cutsAndGaps(resolved: resolved, tokens: tokens)
+        for token in tokens {
+            if case .word(_, let text, let time) = token { words.append((time, text)) }
+        }
 
         // MARK: Speech ranges for the waveform.
         for t in project.transcripts {
