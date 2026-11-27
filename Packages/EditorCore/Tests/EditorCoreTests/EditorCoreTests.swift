@@ -459,6 +459,23 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@Suite struct SubtitleTests {
+    @Test func cuesFollowPausesSentencesAndCuts() throws {
+        var (p, vid, words) = makeSimpleProject()     // 10 words, 0.5 s pauses (< 0.6 s break)
+        p.transcripts[0].words[2].sentenceEnd = true
+        p.transcripts[0].words[1].text = "W1"         // a correction is used
+        try p.apply(.deleteWords(vid, from: words[5].id, through: words[5].id))
+        let cues = Subtitles.cues(project: p, video: p.videos[0])
+        #expect(cues[0].text == "w0 W1 w2")           // ends at the sentence end
+        #expect(cues[0].time == TimeRange(0, 4))
+        #expect(!cues.contains { $0.text.contains("w5") })
+        // 6 s cap: w3 starts at 4.5; w3…w8 would last longer, so a cue breaks before.
+        #expect(cues.allSatisfy { $0.time.duration <= Subtitles.maxDuration })
+        let srt = Subtitles.srt(cues)
+        #expect(srt.hasPrefix("1\n00:00:00,000 --> 00:00:04,000\nw0 W1 w2\n"))
+    }
+}
+
 @Suite struct ChunkerTests {
     @Test func cutsAtPausesAndSkipsSilence() {
         // 70 s at 10 ms frames: speech everywhere except pauses at 22 s and 47 s,
