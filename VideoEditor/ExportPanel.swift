@@ -57,7 +57,7 @@ struct ExportPanel: View {
     }
 
     private var frameRate: String {
-        let fps = session.project.sources.first { $0.kind != .image }?.fps ?? 30
+        let fps = session.project.sources.first { $0.kind != .image && !$0.isBlank }?.fps ?? 30
         return fps.rounded() == fps ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps)
     }
 

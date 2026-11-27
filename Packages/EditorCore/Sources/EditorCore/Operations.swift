@@ -22,6 +22,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
+    case insertBlankScene(VideoID, at: Double, duration: Double)    // EDIT-008: "+" on a split
     /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
     /// the end of the scene. Undo takes it out of the scene and the project again.
     case appendMedia(VideoID, SourceMedia)                          // import / drop a file
@@ -141,6 +142,14 @@ extension Project {
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 guard video.spine[i].startsScene else { throw EditError.notASceneStart }
                 Spine.join(in: &video, at: i)
+            }
+
+        case .insertBlankScene(let videoID, let time, let duration):
+            guard duration > 0.05 else { throw EditError.nothingToCut }
+            if !sources.contains(where: \.isBlank) { sources.append(.blank()) }
+            let blank = sources.first(where: \.isBlank)!.id
+            try editVideo(videoID) { video, project in
+                try Spine.insertBlankScene(in: &video, project: project, blank: blank, at: time, duration: duration)
             }
 
         case .appendMedia(let videoID, let media):
@@ -353,6 +362,34 @@ enum Spine {
         first.range.end = sourceTime
         second.range.start = sourceTime
         video.spine.replaceSubrange(placed.index...placed.index, with: [first, second])
+    }
+
+    /// Puts a blank scene in at `time` (EDIT-008): on a scene boundary it goes between the two
+    /// scenes; elsewhere the scene is split there first. The scene after it keeps its
+    /// transition, which now leads out of the blank scene.
+    static func insertBlankScene(in video: inout Video, project: Project, blank: SourceID, at time: Double, duration: Double) throws {
+        let resolved = ResolvedVideo(project: project, video: video)
+        guard time >= 0, time <= resolved.duration + 0.001 else { throw EditError.outsideVideo }
+        // Where it goes: before the piece starting at `time` (splitting one if needed).
+        let index: Int
+        if time >= resolved.duration - 0.02 {
+            index = video.spine.count
+        } else if let placed = resolved.segments.first(where: { abs($0.timeline.start - time) < 0.02 }) {
+            index = placed.index
+        } else {
+            try split(in: &video, project: project, at: time)
+            let after = ResolvedVideo(project: project, video: video)
+            guard let placed = after.segments.first(where: { abs($0.timeline.start - time) < 0.02 }) else {
+                throw EditError.outsideVideo
+            }
+            index = placed.index
+        }
+        // A stretch from the middle of the blank hour, so a transition either side has
+        // "picture" (black) beyond the cut to fade with.
+        var scene = Segment(source: blank, range: TimeRange(60, 60 + duration))
+        scene.startsScene = index > 0
+        video.spine.insert(scene, at: index)
+        if index + 1 < video.spine.count { video.spine[index + 1].startsScene = true }
     }
 
     /// Removes the scene boundary at piece `index` (the opposite of S). If the two pieces

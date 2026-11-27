@@ -30,11 +30,11 @@ struct LibrarySidebar: View {
             List {
                 Section("This project") {
                     DisclosureGroup(isExpanded: $mediaExpanded) {
-                        ForEach(session.project.sources.filter { $0.kind != .audio && matches($0.name) }) { source in
+                        ForEach(session.project.sources.filter { $0.kind != .audio && !$0.isBlank && matches($0.name) }) { source in
                             MediaItemRow(source: source)
                         }
                     } label: {
-                        LibrarySectionRow(name: "Media", symbol: "folder", count: session.project.sources.count)
+                        LibrarySectionRow(name: "Media", symbol: "folder", count: session.project.sources.filter { !$0.isBlank }.count)
                     }
                     DisclosureGroup(isExpanded: $takesExpanded) {
                         Text("No takes yet").foregroundStyle(.secondary).font(.system(size: 12))

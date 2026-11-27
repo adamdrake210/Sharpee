@@ -662,4 +662,31 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(migrated.videos[0].spine[1].startsScene)
         #expect(migrated.schemaVersion == Project.currentSchemaVersion)
     }
+
+    @Test func insertingABlankSceneAtASplit() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        try p.apply(.insertBlankScene(vid, at: 6, duration: 3))
+        let v = p.videos[0]
+        #expect(v.spine.count == 3)
+        #expect(p.source(v.spine[1].source)?.isBlank == true)
+        #expect(v.spine.map(\.startsScene) == [false, true, true])
+        let r = ResolvedVideo(project: p, video: v)
+        #expect(r.duration == 18)
+        #expect(r.wordTimes[words[4].id]?.start == 9)       // w4 moved 3 s later
+        // A second blank scene reuses the same blank source.
+        try p.apply(.insertBlankScene(vid, at: 0, duration: 2))
+        #expect(p.sources.filter(\.isBlank).count == 1)
+        #expect(p.videos[0].spine.map(\.startsScene) == [false, true, true, true])
+    }
+
+    @Test func insertingABlankSceneMidSceneSplitsIt() throws {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.insertBlankScene(vid, at: 4, duration: 1))
+        let v = p.videos[0]
+        #expect(v.spine.count == 3)
+        #expect(v.spine[0].range == TimeRange(0, 4))
+        #expect(v.spine[2].range == TimeRange(4, 15))
+        #expect(v.spine.map(\.startsScene) == [false, true, true])
+    }
 }

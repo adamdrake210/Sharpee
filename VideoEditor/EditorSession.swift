@@ -206,7 +206,7 @@ final class EditorSession {
     @ObservationIgnored private var transcribeAgainQueue: Set<SourceID> = []
 
     /// True when there's at least one recording that can be transcribed.
-    var canTranscribeAgain: Bool { packageURL != nil && project.sources.contains { $0.kind != .image } }
+    var canTranscribeAgain: Bool { packageURL != nil && project.sources.contains { $0.kind != .image && !$0.isBlank } }
 
     /// Transcribes every recording in the project again, e.g. after the recogniser improved.
     /// The old transcript stays until the new one is ready; titles anchored to words and word
@@ -419,7 +419,16 @@ final class EditorSession {
 
     /// Sets (or, with nil, removes) the transition into the scene starting with `segment` (OVL-003).
     func setTransition(_ segment: SegmentID, _ transition: Transition?) {
-        perform(.setTransition(videoID, segment, transition), label: transition == nil ? "Remove transition" : "Crossfade")
+        perform(.setTransition(videoID, segment, transition), label: transition?.kind.name ?? "Remove transition")
+    }
+
+    /// "+" between two scenes: a blank scene (black, silent) of `duration` seconds, to fill
+    /// with titles, images or a recording (EDIT-008).
+    func insertBlankScene(at time: Double, duration: Double = 3) {
+        perform(.insertBlankScene(videoID, at: time, duration: duration), label: "Insert scene")
+        if let placed = resolved.segments.first(where: { abs($0.timeline.start - time) < 0.05 && project.source($0.segment.source)?.isBlank == true }) {
+            seek(to: placed.timeline.start)
+        }
     }
 
     /// Removes a split: the two scenes become one again.

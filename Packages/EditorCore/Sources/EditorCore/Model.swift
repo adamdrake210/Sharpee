@@ -67,11 +67,23 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
         self.fps = fps; self.pixelWidth = pixelWidth; self.pixelHeight = pixelHeight
     }
 
+    /// The project's one blank "recording" (an hour of black silence), for inserted scenes.
+    public static func blank() -> SourceMedia {
+        SourceMedia(name: "Blank", location: .collected(relativePath: ""), kind: .blank,
+                    duration: 3600, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+    }
+    public var isBlank: Bool { kind == .blank }
+
     /// Sources above 1080p get a 1080p preview copy (spike: HEVC proxy, design doc §6.2).
     public var needsProxy: Bool { max(pixelWidth, pixelHeight) > 1920 }
 }
 
-public enum SourceKind: String, Codable, Sendable { case camera, screen, audio, image, clip }
+public enum SourceKind: String, Codable, Sendable {
+    case camera, screen, audio, image, clip
+    /// No file: plays as black silence. Used for inserted blank scenes (EDIT-008), which get
+    /// filled with titles, images or a recording later.
+    case blank
+}
 
 /// Where the file lives (PROJ-005, design doc §3.6).
 public enum MediaLocation: Codable, Sendable, Hashable {
@@ -209,9 +221,22 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// A transition between two scenes (OVL-003). Only crossfades for now.
+/// A transition between two scenes (OVL-003).
 public struct Transition: Codable, Sendable, Hashable {
-    public enum Kind: String, Codable, Sendable { case crossfade }
+    public enum Kind: String, Codable, Sendable, CaseIterable {
+        /// The picture dissolves from one scene to the other.
+        case crossfade
+        /// The outgoing scene zooms in fast and blurs; the incoming one arrives zoomed in and
+        /// settles back to normal.
+        case crossZoom
+
+        public var name: String {
+            switch self {
+            case .crossfade: "Crossfade"
+            case .crossZoom: "Cross zoom"
+            }
+        }
+    }
     public var kind: Kind = .crossfade
     /// Seconds, centred on the cut: half before it, half after.
     public var duration: Double = 0.5
