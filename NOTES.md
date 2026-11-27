@@ -98,3 +98,24 @@ Running log of surprises and decisions made while building. Newest at the bottom
   only real changes are stored and the transcript repaints in the same event.
 - Test script `~/tmp/vea-media.sh` now saves and restores the app's settings (it used to wipe
   Adam's last-project and pane sizes).
+
+## 2026-11-26/27: word timing, pause tools, timeline media
+
+- **whisper's word times stretch over pauses** (gaps came out as exactly 0 or 1.00 s). Now:
+  `-dtw large.v3.turbo -nfa -ojf` gives a DTW onset per token (~20% slower), and
+  `WordTiming.refine` matches word edges to quiet stretches in the audio (threshold from the
+  recording's noise floor and speech level; quiet < 0.2 s is part of speech; 0.05 s pad).
+- **Pause tools only remove audio-quiet time** (`Transcript.pauses`), never anything audible,
+  whatever the words say (EDIT-005). On the 9½-min Czech video, "> 1 s → 0.4 s" removed 43
+  pauses (46 s); all removed audio ≥ 10 dB below speech. Gaps with untranscribed sounds
+  ("ehm", mumbling, wind) only lose their quiet parts. Lengths are "as heard" between words,
+  matching the pills.
+- Existing projects need **Transcribe Again** for the new timing and pause data.
+- **Timeline:** real thumbnails (`AVAssetImageGenerator`, on demand, memory cache) and the
+  real waveform (10 ms loudness, cached in `cache/waveforms/`).
+- **Adam's feedback (Descript as the model for the timeline):** taller audio row; pause
+  durations ("1.0s") drawn on the timeline gaps; snippets of the spoken words on the timeline
+  so you can see what's said where. Also wanted: selecting and deleting stretches that aren't
+  speech (no words to select in the transcript).
+- macOS briefly blocked access to ~/Documents mid-session ("Operation not permitted");
+  restored by Adam.

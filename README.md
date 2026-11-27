@@ -59,6 +59,10 @@ directly from a terminal may not open a window):
   sentence is tagged CS or EN. A transcript isn't an edit: it isn't undoable and survives undo.
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
+- **Pauses:** every pause shows as a pill in the transcript. **Pauses…** (transcript header)
+  shortens or removes all pauses longer than a set length in one undoable step; select a pill
+  and press Delete to remove one. Only quiet audio is ever removed, so speech is never clipped.
+- The timeline shows real thumbnails and the recording's waveform.
 
 ## What works in the shell
 
