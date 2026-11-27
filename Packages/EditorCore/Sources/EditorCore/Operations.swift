@@ -15,6 +15,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case deleteWords(VideoID, from: WordID, through: WordID)        // TXT-002: cut by text
     case restore(VideoID, source: SourceID, range: TimeRange)       // click a cut marker
     case split(VideoID, at: Double)                                 // EDIT-001: "S"
+    case deleteRange(VideoID, TimeRange)                            // timeline selection: cut any stretch
+    case trimSegment(VideoID, SegmentID, TimeRange)                 // drag a clip edge: new source range
     case shortenPauses(VideoID, longerThan: Double, to: Double)     // EDIT-003/004: the Pauses tool
     case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
@@ -78,6 +80,24 @@ extension Project {
 
         case .restore(let videoID, let source, let range):
             try editVideo(videoID) { video, _ in Spine.restore(in: &video, source: source, range: range) }
+
+        case .deleteRange(let videoID, let range):
+            try editVideo(videoID) { video, project in
+                let resolved = ResolvedVideo(project: project, video: video)
+                let cut = TimeRange(max(0, range.start), min(resolved.duration, range.end))
+                guard cut.duration > 0.001 else { throw EditError.nothingToCut }
+                Spine.removeTimeline(cut, from: &video, resolved: resolved)
+            }
+
+        case .trimSegment(let videoID, let segmentID, let range):
+            try editVideo(videoID) { video, project in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                // Within the recording, and at least one frame long.
+                let length = project.source(video.spine[i].source)?.duration ?? range.end
+                let start = max(0, range.start), end = min(length, range.end)
+                guard end - start >= 0.02 else { throw EditError.nothingToCut }
+                video.spine[i].range = TimeRange(start, end)
+            }
 
         case .shortenPauses(let videoID, let minimum, let length):
             try editVideo(videoID) { video, project in

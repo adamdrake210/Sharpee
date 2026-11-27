@@ -437,6 +437,28 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@Suite struct TimelineEditTests {
+    @Test func deletingARangeCutsAnyStretch() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.deleteRange(vid, TimeRange(1.0, 1.5)))      // the pause after w0, no words
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.duration - 14.5) < 1e-9 && r.keptWords.count == 10)
+        try p.apply(.deleteRange(vid, TimeRange(0, 2.0)))        // w0, w1 (its midpoint is cut)
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.wordTimes[words[0].id] == nil && r.wordTimes[words[2].id] != nil)
+        #expect(throws: EditError.self) { try p.apply(.deleteRange(vid, TimeRange(50, 60))) }
+    }
+
+    @Test func trimmingAClipKeepsItInTheRecording() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let seg = p.videos[0].spine[0].id
+        try p.apply(.trimSegment(vid, seg, TimeRange(2, 9)))
+        #expect(p.videos[0].spine[0].range == TimeRange(2, 9))
+        try p.apply(.trimSegment(vid, seg, TimeRange(-5, 99)))   // clamped to the recording
+        #expect(p.videos[0].spine[0].range == TimeRange(0, 15))
+    }
+}
+
 @Suite struct ChunkerTests {
     @Test func cutsAtPausesAndSkipsSilence() {
         // 70 s at 10 ms frames: speech everywhere except pauses at 22 s and 47 s,
