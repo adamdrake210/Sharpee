@@ -178,3 +178,16 @@ Running log of surprises and decisions made while building. Newest at the bottom
   straight on", because cutting the first words of a scene would otherwise silently drop the
   scene. Schema version 2 migrates old straight-on splits into scenes.
 - SwiftUI has its own `Transition` type: write `EditorCore.Transition` in SwiftUI files.
+
+## Media library and layer media (2026-11-27)
+- Adam's like-and-subscribe overlays are green-screen H.264 (no alpha), so FX-003 keying came
+  with the library. A 64³ `CIColorCubeWithColorSpace` keyed on hue ± range, with saturation and
+  brightness gates and spill suppression, gives a clean edge on his overlay. Auto-on when all
+  four corners of a frame are clearly green.
+- Each layer video gets a stretch of a composition track; overlapping ones get separate tracks
+  ("lanes"). Instructions list the lane tracks they overlap in `requiredSourceTrackIDs`, or the
+  compositor isn't handed their frames.
+- Whisper invents "Titulky vytvořil" on a music-only intro, so library files are never
+  transcribed and show as a named divider in the transcript.
+- SwiftUI `.draggable(URL)` isn't guaranteed to put `public.file-url` on the pasteboard for an
+  AppKit drop target; `.onDrag { NSItemProvider(object: url as NSURL) }` does.

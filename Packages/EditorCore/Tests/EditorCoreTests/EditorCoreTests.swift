@@ -689,4 +689,30 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(v.spine[2].range == TimeRange(4, 15))
         #expect(v.spine.map(\.startsScene) == [false, true, true])
     }
+
+    @Test func libraryClipReplacesABlankScene() throws {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.insertBlankScene(vid, at: 6, duration: 3))
+        let blankID = p.videos[0].spine[1].id
+        let intro = SourceMedia(name: "intro.mp4", location: .referenced(path: "/intro.mp4", bookmark: nil),
+                                kind: .camera, duration: 6.5, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        try p.apply(.addSource(intro))
+        try p.apply(.replaceScene(vid, blankID, Segment(source: intro.id, range: TimeRange(0, 6.5))))
+        let v = p.videos[0]
+        #expect(v.spine.count == 3)
+        #expect(v.spine[1].source == intro.id)
+        #expect(v.spine.map(\.startsScene) == [false, true, true])
+        #expect(ResolvedVideo(project: p, video: v).duration == 21.5)
+    }
+
+    @Test func libraryClipInsertedAsAScene() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let intro = SourceMedia(name: "intro.mp4", location: .referenced(path: "/intro.mp4", bookmark: nil),
+                                kind: .camera, duration: 6.5, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        try p.apply(.addSource(intro))
+        try p.apply(.insertScene(vid, Segment(source: intro.id, range: TimeRange(0, 6.5)), at: 0))
+        let v = p.videos[0]
+        #expect(v.spine.first?.source == intro.id)
+        #expect(v.spine.map(\.startsScene) == [false, true])
+    }
 }

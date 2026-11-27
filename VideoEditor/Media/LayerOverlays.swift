@@ -1,0 +1,138 @@
+import AVFoundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import EditorCore
+import os
+
+/// Videos and images on layers (OVL-001, OVL-006), drawn over the scenes by the compositor,
+/// in the preview and the export alike.
+///
+/// The composition builder gives every layer video its own stretch of a composition track
+/// (videos that overlap in time go on different tracks) and records here where each one is
+/// and how to draw it. The compositor then asks for what shows at a moment. Like
+/// `CaptionOverlays`, it's prepared once per build and only read afterwards, so the
+/// compositor's threads can use it freely.
+nonisolated final class LayerOverlays: @unchecked Sendable {
+    struct Overlay {
+        /// When it shows, in composition time.
+        let time: CMTimeRange
+        /// Where its frames come from: a composition track (video) or a still image.
+        let trackID: CMPersistentTrackID
+        let still: CIImage?
+        let orientation: CGImagePropertyOrientation
+        /// Position (top-left) and width as a fraction of the frame's width.
+        let transform: Transform
+        let chromaKey: ChromaKey?
+    }
+
+    /// Back to front.
+    let overlays: [Overlay]
+
+    init(overlays: [Overlay]) { self.overlays = overlays }
+
+    var isEmpty: Bool { overlays.isEmpty }
+
+    /// Tracks the compositor must be handed frames from during `range`.
+    func trackIDs(overlapping range: CMTimeRange) -> [CMPersistentTrackID] {
+        Array(Set(overlays.filter { $0.trackID != kCMPersistentTrackID_Invalid && $0.time.intersection(range).duration > .zero }
+            .map(\.trackID)))
+    }
+
+    /// Draws every overlay showing at `time` over `image`.
+    func draw(over image: CIImage, at time: CMTime, canvas: CGSize,
+              frame: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage {
+        var result = image
+        for o in overlays where o.time.containsTime(time) {
+            var picture: CIImage
+            if let still = o.still {
+                picture = still
+            } else if let buffer = frame(o.trackID) {
+                picture = VideoCompositor.sdrImage(buffer).oriented(o.orientation)
+            } else {
+                continue
+            }
+            if let key = o.chromaKey { picture = ChromaKeyFilter.apply(key, to: picture) }
+            // Scale to its width on the frame, and place its top-left corner (the model's y
+            // runs down; Core Image's runs up).
+            let e = picture.extent
+            guard e.width > 0, e.height > 0 else { continue }
+            let s = o.transform.scale * canvas.width / e.width
+            let w = e.width * s, h = e.height * s
+            let x = o.transform.x * canvas.width
+            let y = canvas.height - o.transform.y * canvas.height - h
+            picture = picture.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY)
+                .concatenating(CGAffineTransform(scaleX: s, y: s))
+                .concatenating(CGAffineTransform(translationX: x, y: y)))
+            result = picture.composited(over: result)
+        }
+        return result.cropped(to: CGRect(origin: .zero, size: canvas))
+    }
+}
+
+/// Green-screen removal (FX-003) with a colour cube: a lookup table that gives every colour a
+/// new colour and transparency. Colours close to the key hue (and saturated enough to be the
+/// screen, not a grey or a skin tone) become transparent, with a soft edge; green light
+/// spilling onto the edges of what's kept is toned down. Built once per key setting.
+nonisolated enum ChromaKeyFilter {
+    private static let size = 64
+    private static let cubes = OSAllocatedUnfairLock(initialState: [ChromaKey: Data]())
+
+    static func apply(_ key: ChromaKey, to image: CIImage) -> CIImage {
+        let f = CIFilter.colorCubeWithColorSpace()
+        f.inputImage = image
+        f.cubeDimension = Float(size)
+        f.cubeData = cube(for: key)
+        f.colorSpace = CGColorSpace(name: CGColorSpace.sRGB)
+        return f.outputImage ?? image
+    }
+
+    private static func cube(for key: ChromaKey) -> Data {
+        if let data = cubes.withLock({ $0[key] }) { return data }
+        var values = [Float](repeating: 0, count: size * size * size * 4)
+        var i = 0
+        // The cube is ordered blue (slowest), green, red (fastest).
+        for b in 0..<size {
+            for g in 0..<size {
+                for r in 0..<size {
+                    var rgb = (Float(r), Float(g), Float(b))
+                    rgb = (rgb.0 / Float(size - 1), rgb.1 / Float(size - 1), rgb.2 / Float(size - 1))
+                    let (hue, sat, val) = hsv(rgb.0, rgb.1, rgb.2)
+                    var distance = abs(hue - Float(key.hue))
+                    if distance > 180 { distance = 360 - distance }
+                    // How much this looks like the screen: 1 inside the range, fading to 0
+                    // over the last 12°, and only for saturated, not-too-dark colours.
+                    let inHue = min(1, max(0, (Float(key.range) - distance) / 12 + 0.5))
+                    let saturated = min(1, max(0, (sat - 0.22) / 0.15))
+                    let bright = min(1, max(0, (val - 0.12) / 0.1))
+                    let screen = inHue * saturated * bright
+                    let alpha = 1 - screen
+                    // Spill: near-key colours that stay keep less of the key's green.
+                    var (red, green, blue) = rgb
+                    if distance < Float(key.range) + 30 {
+                        let limit = max(red, blue)
+                        if green > limit { green = limit + (green - limit) * 0.35 }
+                    }
+                    // Premultiplied, as Core Image expects.
+                    values[i] = red * alpha; values[i + 1] = green * alpha; values[i + 2] = blue * alpha; values[i + 3] = alpha
+                    i += 4
+                }
+            }
+        }
+        let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
+        cubes.withLock { $0[key] = data }
+        return data
+    }
+
+    /// Hue in degrees (0–360), saturation and value (0–1).
+    private static func hsv(_ r: Float, _ g: Float, _ b: Float) -> (Float, Float, Float) {
+        let maxV = max(r, g, b), minV = min(r, g, b), d = maxV - minV
+        guard d > 0.0001 else { return (0, 0, maxV) }
+        var h: Float
+        if maxV == r { h = (g - b) / d }
+        else if maxV == g { h = 2 + (b - r) / d }
+        else { h = 4 + (r - g) / d }
+        h *= 60
+        if h < 0 { h += 360 }
+        return (h, d / maxV, maxV)
+    }
+}

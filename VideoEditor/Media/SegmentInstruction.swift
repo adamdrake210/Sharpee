@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import EditorCore
 
 /// Tells the compositor how to draw one stretch of the timeline (part of one spine segment).
@@ -19,6 +20,8 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         let orientation: CGImagePropertyOrientation
         /// Where the segment starts on the timeline: the zoom eases in from here.
         let segmentStart: CMTime
+        /// A still image (a photo as a scene) instead of a track.
+        var still: CIImage? = nil
 
         /// Zoom amount at a moment: eases from 100% to the target over `easeSeconds` from the
         /// start of the segment (smoothstep, so it starts and ends gently).
@@ -55,6 +58,8 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// The main picture (nil = black).
     let main: Picture?
     let blend: Blend?
+    /// Videos and images on layers, drawn over the scene.
+    let layers: LayerOverlays?
     /// Captions to draw on top (export only; the preview draws them as views so they can be
     /// selected and dragged).
     let captions: CaptionOverlays?
@@ -65,18 +70,25 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
     /// so AVFoundation must not reuse the previous output frame.
     let containsTweening = true
     var requiredSourceTrackIDs: [NSValue]? {
-        [main?.trackID, blend?.picture.trackID].compactMap { $0 }
-            .filter { $0 != kCMPersistentTrackID_Invalid }
-            .map { NSNumber(value: $0) }
+        layerTrackIDs.map { NSNumber(value: $0) }
+            + [main?.trackID, blend?.picture.trackID].compactMap { $0 }
+                .filter { $0 != kCMPersistentTrackID_Invalid }
+                .map { NSNumber(value: $0) }
     }
     /// Invalid = never skip the compositor, even if a frame would come out unchanged.
     let passthroughTrackID = kCMPersistentTrackID_Invalid
 
-    init(timeRange: CMTimeRange, main: Picture?, blend: Blend? = nil, captions: CaptionOverlays? = nil) {
+    /// Layer video tracks that play during this instruction.
+    private let layerTrackIDs: [CMPersistentTrackID]
+
+    init(timeRange: CMTimeRange, main: Picture?, blend: Blend? = nil, layers: LayerOverlays? = nil,
+         captions: CaptionOverlays? = nil) {
         self.timeRange = timeRange
         self.main = main
         self.blend = blend
+        self.layers = layers
         self.captions = captions
+        layerTrackIDs = layers?.trackIDs(overlapping: timeRange) ?? []
     }
 }
 

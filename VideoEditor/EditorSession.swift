@@ -132,9 +132,8 @@ final class EditorSession {
     func export(to url: URL, codec: ExportCodec, subtitles: Bool) {
         guard exportBlocker == nil, let packageURL else { return }
         var files: [SourceID: URL] = [:]
-        for placed in resolved.segments {
-            let id = placed.segment.source
-            if files[id] == nil, let source = project.source(id), let file = MediaFiles.url(for: source, package: packageURL) {
+        for id in resolved.usedSources {
+            if let source = project.source(id), let file = MediaFiles.url(for: source, package: packageURL) {
                 files[id] = file
             }
         }
@@ -223,8 +222,11 @@ final class EditorSession {
     /// whisper uses the whole GPU.
     private func startNextTranscription() {
         guard let packageURL, !transcriptionRunning else { return }
+        // Only recordings get transcribed: not images, and not library files (intros,
+        // overlays, music), where whisper would just invent words over the music.
         guard let source = project.sources.first(where: {
-            $0.kind != .image && !failedTranscriptions.contains($0.id)
+            $0.kind != .image && !$0.isBlank && !MediaLibrary.contains($0.location.path)
+                && !failedTranscriptions.contains($0.id)
                 && (project.transcript(for: $0.id) == nil || transcribeAgainQueue.contains($0.id))
                 && MediaFiles.url(for: $0, package: packageURL) != nil
         }), let url = MediaFiles.url(for: source, package: packageURL) else { return }
@@ -304,7 +306,8 @@ final class EditorSession {
         guard revision != cachedRevision || progress != cachedTranscribing || cachedResolved == nil else { return }
         cachedTranscribing = progress
         cachedResolved = ResolvedVideo(project: project, video: video)
-        cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing)
+        cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing,
+                                     untranscribed: Set(project.sources.filter { MediaLibrary.contains($0.location.path) }.map(\.id)))
         cachedCues = [:]
         cachedRevision = revision
     }

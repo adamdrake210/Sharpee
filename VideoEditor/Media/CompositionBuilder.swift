@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import EditorCore
 
 /// A source file opened for playback, with the facts the composition needs. Loading these
@@ -10,8 +11,20 @@ nonisolated struct LoadedSource {
     let orientation: CGImagePropertyOrientation
     /// e.g. 1/30 s. Snapped to a standard rate (see `standardFrameDuration`).
     let frameDuration: CMTime
+    /// A still image (photo, logo): drawn as it is, no tracks.
+    var still: CIImage?
+    /// The file's length (zero for a still).
+    var duration: CMTime = .zero
 
     static func load(_ url: URL) async throws -> LoadedSource {
+        if MediaLibrary.kind(of: url) == .image {
+            // Turned the right way up from its EXIF orientation, decoded once and reused.
+            guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
+                throw MediaFiles.ProbeError.nothingPlayable(url.lastPathComponent)
+            }
+            return LoadedSource(asset: AVURLAsset(url: url), video: nil, audio: nil, orientation: .up,
+                                frameDuration: CMTime(value: 1, timescale: 30), still: image)
+        }
         // Precise timing: needed for frame-accurate seeks and exact durations.
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let video = try await asset.loadTracks(withMediaType: .video).first
@@ -23,7 +36,9 @@ nonisolated struct LoadedSource {
             orientation = CGImagePropertyOrientation(transform: transform)
             frameDuration = standardFrameDuration(fps: Double(fps)) ?? (minFrame.isValid && minFrame.seconds > 0 ? minFrame : frameDuration)
         }
-        return LoadedSource(asset: asset, video: video, audio: audio, orientation: orientation, frameDuration: frameDuration)
+        var loaded = LoadedSource(asset: asset, video: video, audio: audio, orientation: orientation, frameDuration: frameDuration)
+        loaded.duration = try await asset.load(.duration)
+        return loaded
     }
 
     /// The file's frame rate is an average (e.g. 30.002 for joined iPhone clips), but the
@@ -78,8 +93,11 @@ nonisolated enum CompositionBuilder {
             let file = sources[placed.segment.source]
             let trackID = file?.video == nil ? kCMPersistentTrackID_Invalid : (track?.trackID ?? kCMPersistentTrackID_Invalid)
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
-                                              orientation: file?.orientation ?? .up, segmentStart: start)
+                                              orientation: file?.orientation ?? .up, segmentStart: start,
+                                              still: file?.still)
         }
+
+        let layers = try buildLayers(resolved, sources: sources, composition: composition)
 
         for placed in resolved.segments {
             let seg = placed.segment
@@ -109,7 +127,7 @@ nonisolated enum CompositionBuilder {
             let main = picture(placed, track: videoTrack, start: cursor)
             let plain = CMTimeRange(start: cursor + fadeIn, end: end - fadeOutBefore)
             if plain.duration > .zero {
-                instructions.append(SegmentInstruction(timeRange: plain, main: main, captions: captions))
+                instructions.append(SegmentInstruction(timeRange: plain, main: main, layers: layers, captions: captions))
             }
 
             if let t = outOf[placed.index] {
@@ -134,7 +152,7 @@ nonisolated enum CompositionBuilder {
                     timeRange: window, main: main,
                     blend: .init(picture: picture(incoming, track: blendTrack, start: end), window: window,
                                  incomingIsSecond: true, kind: t.transition.kind),
-                    captions: captions))
+                    layers: layers, captions: captions))
             }
             if frameDuration == nil, file?.video != nil { frameDuration = file?.frameDuration }
             cursor = end
@@ -151,5 +169,62 @@ nonisolated enum CompositionBuilder {
         // HDR frames and tone-maps them itself (spike gotcha 1).
         videoComposition.instructions = instructions
         return (composition, videoComposition)
+    }
+
+    /// Puts the videos and sounds on layers into the composition, each on a track of its own
+    /// for as long as it plays (items that overlap in time get different tracks), and
+    /// returns what the compositor needs to draw the pictures. Sound from layer videos and
+    /// sound/music items plays along with the scenes' sound.
+    private static func buildLayers(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
+                                    composition: AVMutableComposition) throws -> LayerOverlays? {
+        func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600_000) }
+        // Tracks with the time each one is free from.
+        var videoLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
+        var audioLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
+        func lane(_ lanes: inout [(track: AVMutableCompositionTrack, free: CMTime)], type: AVMediaType,
+                  at start: CMTime) -> AVMutableCompositionTrack? {
+            if let i = lanes.firstIndex(where: { $0.free <= start }) { return lanes[i].track }
+            guard let track = composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+            lanes.append((track, .zero))
+            return track
+        }
+        func markUsed(_ lanes: inout [(track: AVMutableCompositionTrack, free: CMTime)], _ track: AVMutableCompositionTrack, until end: CMTime) {
+            if let i = lanes.firstIndex(where: { $0.track === track }) { lanes[i].free = end }
+        }
+
+        var overlays: [LayerOverlays.Overlay] = []
+        for layer in resolved.video.layers where layer.kind != .caption {
+            for item in layer.items {
+                guard case .media(let id, _) = item.content, let file = sources[id],
+                      let span = resolved.itemTimes[item.id], span.duration > 0.01 else { continue }
+                let start = time(span.start)
+                var length = time(span.duration)
+
+                if let still = file.still {
+                    guard !layer.kind.isAudio else { continue }
+                    overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: kCMPersistentTrackID_Invalid,
+                                          still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey))
+                    continue
+                }
+                // A video plays from its start, for as long as the item lasts (or the file does).
+                if file.duration > .zero { length = CMTimeMinimum(length, file.duration) }
+                let range = CMTimeRange(start: .zero, duration: length)
+                var trackID = kCMPersistentTrackID_Invalid
+                if let v = file.video, !layer.kind.isAudio, let track = lane(&videoLanes, type: .video, at: start) {
+                    try track.insertTimeRange(range, of: v, at: start)
+                    markUsed(&videoLanes, track, until: start + length)
+                    trackID = track.trackID
+                }
+                if let a = file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
+                    try track.insertTimeRange(range, of: a, at: start)
+                    markUsed(&audioLanes, track, until: start + length)
+                }
+                if trackID != kCMPersistentTrackID_Invalid {
+                    overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: trackID, still: nil,
+                                          orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey))
+                }
+            }
+        }
+        return overlays.isEmpty ? nil : LayerOverlays(overlays: overlays)
     }
 }

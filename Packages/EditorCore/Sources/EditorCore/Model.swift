@@ -309,6 +309,9 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// Set when the item came from a combo, so siblings can be highlighted together.
     public var groupID: GroupID?
     public var comboName: String?
+    /// Green-screen removal for a video or image on a layer (FX-003), e.g. a like-and-subscribe
+    /// overlay filmed on green. nil = no keying.
+    public var chromaKey: ChromaKey?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {
@@ -335,6 +338,16 @@ public enum ItemContent: Codable, Sendable, Hashable {
     case sound(name: String)
     /// A video source on a layer, e.g. a screen share. `speechLocked` = recorded over playback (REC-010).
     case media(SourceID, speechLocked: Bool)
+}
+
+/// Makes one colour (normally green) transparent (FX-003).
+public struct ChromaKey: Codable, Sendable, Hashable {
+    /// The colour to remove, as a hue in degrees (green ≈ 120).
+    public var hue: Double = 120
+    /// How far from that hue still counts as the background, in degrees either side.
+    public var range: Double = 35
+    public init(hue: Double = 120, range: Double = 35) { self.hue = hue; self.range = range }
+    public static let green = ChromaKey()
 }
 
 /// Normalised: (0,0) is the top-left of the output frame, (1,1) the bottom-right.

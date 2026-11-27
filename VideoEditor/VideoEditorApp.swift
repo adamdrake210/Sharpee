@@ -189,6 +189,33 @@ enum LaunchOptions {
             if defaults.object(forKey: "testInsertScene") != nil {
                 app.session.insertBlankScene(at: defaults.double(forKey: "testInsertScene"))
             }
+            // -testDrop "a.mp4@replace;b.mp4@layer,3;c.jpg@scene,0": drop files as if dragged
+            // from the library (onto the first blank scene, a layer at 3 s, a new scene at 0 s).
+            for spec in (defaults.string(forKey: "testDrop") ?? "").split(separator: ";") {
+                let parts = spec.split(separator: "@")
+                guard parts.count == 2 else { continue }
+                let url = URL(fileURLWithPath: (String(parts[0]) as NSString).expandingTildeInPath)
+                let target = parts[1].split(separator: ",")
+                let t = target.count > 1 ? Double(target[1]) ?? 0 : 0
+                // Wait for the previous drop to land (it reads the file first).
+                try? await Task.sleep(for: .seconds(2))
+                switch target[0] {
+                case "replace":
+                    if let blank = app.session.resolved.segments.first(where: {
+                        app.session.project.source($0.segment.source)?.isBlank == true }) {
+                        app.session.dropMedia([url], .replaceScene(blank.segment.id))
+                    }
+                case "scene": app.session.dropMedia([url], .insertScene(at: t))
+                default: app.session.dropMedia([url], .layer(nil, at: t))
+                }
+            }
+            try? await Task.sleep(for: .seconds(2))
+            // -testSelectMedia YES: select the first video or image on a layer (and show its frame).
+            if defaults.bool(forKey: "testSelectMedia"), let item = app.session.video.layers.flatMap(\.items).first(where: {
+                if case .media = $0.content { true } else { false } }) {
+                app.session.selection = .item(item.id)
+                if let t = app.session.resolved.itemTimes[item.id]?.start { app.session.seek(to: t + 2) }
+            }
             // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
             // the transcript is there; -captionStyle "Bold pop" picks the style.
             // -testSubtitles 5,40: English subtitles on those words too.

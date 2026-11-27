@@ -23,6 +23,9 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
     case insertBlankScene(VideoID, at: Double, duration: Double)    // EDIT-008: "+" on a split
+    case addSource(SourceMedia)                                     // LIB-001: a library file used in the project
+    case insertScene(VideoID, Segment, at: Double)                  // LIB-001: media dropped between scenes
+    case replaceScene(VideoID, SegmentID, Segment)                  // LIB-001: media dropped onto a blank scene
     /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
     /// the end of the scene. Undo takes it out of the scene and the project again.
     case appendMedia(VideoID, SourceMedia)                          // import / drop a file
@@ -45,6 +48,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
     case nothingToCut
     case outsideVideo
     case notASceneStart
+    case unknownSource
     case emptyMedia
 
     public var description: String {
@@ -59,6 +63,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
         case .nothingToCut: "Nothing to cut there."
         case .outsideVideo: "That time is outside the video."
         case .notASceneStart: "There's no scene boundary there."
+        case .unknownSource: "That media isn't in the project."
         case .emptyMedia: "That file has no video or sound to play."
         }
     }
@@ -150,6 +155,27 @@ extension Project {
             let blank = sources.first(where: \.isBlank)!.id
             try editVideo(videoID) { video, project in
                 try Spine.insertBlankScene(in: &video, project: project, blank: blank, at: time, duration: duration)
+            }
+
+        case .addSource(let media):
+            guard media.duration > 0 else { throw EditError.emptyMedia }
+            if source(media.id) == nil { sources.append(media) }
+
+        case .insertScene(let videoID, let segment, let time):
+            guard source(segment.source) != nil else { throw EditError.unknownSource }
+            guard segment.range.duration > 0.05 else { throw EditError.emptyMedia }
+            try editVideo(videoID) { video, project in
+                try Spine.insertScene(in: &video, project: project, segment: segment, at: time)
+            }
+
+        case .replaceScene(let videoID, let segmentID, var segment):
+            guard source(segment.source) != nil else { throw EditError.unknownSource }
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                // The new piece takes the old one's place, scene start and transition.
+                segment.startsScene = video.spine[i].startsScene
+                segment.transition = video.spine[i].transition
+                video.spine[i] = segment
             }
 
         case .appendMedia(let videoID, let media):
@@ -368,6 +394,14 @@ enum Spine {
     /// scenes; elsewhere the scene is split there first. The scene after it keeps its
     /// transition, which now leads out of the blank scene.
     static func insertBlankScene(in video: inout Video, project: Project, blank: SourceID, at time: Double, duration: Double) throws {
+        // A stretch from the middle of the blank hour, so a transition either side has
+        // "picture" (black) beyond the cut to fade with.
+        try insertScene(in: &video, project: project, segment: Segment(source: blank, range: TimeRange(60, 60 + duration)), at: time)
+    }
+
+    /// Puts `segment` in as a scene of its own at `time`: on a scene boundary it goes between
+    /// the two scenes; elsewhere the scene there is split first.
+    static func insertScene(in video: inout Video, project: Project, segment: Segment, at time: Double) throws {
         let resolved = ResolvedVideo(project: project, video: video)
         guard time >= 0, time <= resolved.duration + 0.001 else { throw EditError.outsideVideo }
         // Where it goes: before the piece starting at `time` (splitting one if needed).
@@ -384,10 +418,9 @@ enum Spine {
             }
             index = placed.index
         }
-        // A stretch from the middle of the blank hour, so a transition either side has
-        // "picture" (black) beyond the cut to fade with.
-        var scene = Segment(source: blank, range: TimeRange(60, 60 + duration))
+        var scene = segment
         scene.startsScene = index > 0
+        scene.transition = nil
         video.spine.insert(scene, at: index)
         if index + 1 < video.spine.count { video.spine[index + 1].startsScene = true }
     }

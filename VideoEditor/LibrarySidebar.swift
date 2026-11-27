@@ -157,7 +157,8 @@ struct MediaItemRow: View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 3)
                 .fill(source.kind == .screen ? Color(Theme.controlBackground) : Color(Theme.clipBackground))
-                .overlay(Image(systemName: source.kind == .screen ? "rectangle.on.rectangle" : "person.fill")
+                .overlay(Image(systemName: source.kind == .screen ? "rectangle.on.rectangle"
+                               : source.kind == .image ? "photo" : MediaLibrary.contains(source.location.path) ? "film" : "person.fill")
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)))
                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color(Theme.separator), lineWidth: 0.5))
                 .frame(width: 48, height: 27)
@@ -176,7 +177,10 @@ struct MediaItemRow: View {
     }
 
     private var status: String {
-        let res = source.kind == .screen ? "Screen" : (max(source.pixelWidth, source.pixelHeight) > 1920 ? "4K" : "1080p")
+        if source.kind == .image { return "Image · \(source.pixelWidth)×\(source.pixelHeight)" }
+        if source.kind == .audio { return "Sound" }
+        let res = source.kind == .screen ? "Screen"
+            : max(source.pixelWidth, source.pixelHeight) > 1920 ? "4K" : "\(min(source.pixelWidth, source.pixelHeight))p"
         if source.kind == .screen { return "\(res) · speech-locked" }
         switch source.proxy {
         case .notNeeded: return res
@@ -229,9 +233,8 @@ struct LibraryMediaRow: View {
         }
         .frame(height: 40)
         .help("Drag onto the timeline: onto a scene or between scenes to make it a scene, above the scenes to put it on a layer.")
-        .draggable(entry.url) {
-            Label(entry.name, systemImage: entry.kind.symbol).padding(6)
-        }
+        // Dragged as a file URL, which the timeline (an AppKit view) accepts.
+        .onDrag { NSItemProvider(object: entry.url as NSURL) }
         .contextMenu {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
             Button("Move to Trash") { try? library.moveToTrash(entry) }

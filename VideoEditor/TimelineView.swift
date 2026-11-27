@@ -105,6 +105,8 @@ final class TimelineView: NSView {
     var hoveredInsert: SegmentID? {
         didSet { if hoveredInsert != oldValue { needsDisplay = true } }
     }
+    /// Where files being dragged over the timeline would land.
+    var pendingDrop: EditorSession.MediaDrop?
     /// The open "Edit transition" popover.
     var transitionPopover: NSPopover?
 
@@ -140,6 +142,7 @@ final class TimelineView: NSView {
         playheadClip.addSubview(playheadView)
 
         thumbnails.onChange = { [weak self] in self?.needsDisplay = true }
+        registerForMediaDrops()
         startObserving()
     }
 

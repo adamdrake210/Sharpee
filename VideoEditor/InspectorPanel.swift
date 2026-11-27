@@ -15,6 +15,8 @@ struct InspectorPanel: View {
                     TitleInspector(session: session, item: item, layer: layer)
                 case .captions:
                     CaptionInspector(session: session, item: item, layer: layer)
+                case .media:
+                    MediaInspector(session: session, item: item, layer: layer)
                 default:
                     GenericItemInspector(session: session, item: item, layer: layer)
                 }

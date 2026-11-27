@@ -15,7 +15,7 @@ import Observation
 final class MediaLibrary {
     static let shared = MediaLibrary()
 
-    enum Kind: String, CaseIterable {
+    nonisolated enum Kind: String, CaseIterable, Sendable {
         case video, image, audio
         var title: String {
             switch self {
@@ -54,6 +54,11 @@ final class MediaLibrary {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
         return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Movies/VideoEditor/Library")
+    }
+
+    /// Whether a file is in the library folder.
+    static func contains(_ path: String) -> Bool {
+        path.hasPrefix(folder.standardizedFileURL.path + "/")
     }
 
     static func setFolder(_ url: URL) {
@@ -101,7 +106,7 @@ final class MediaLibrary {
         for e in entries where thumbnails[e.url] == nil { load(e) }
     }
 
-    static func kind(of type: UTType?) -> Kind? {
+    nonisolated static func kind(of type: UTType?) -> Kind? {
         guard let type else { return nil }
         if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
         if type.conforms(to: .image) { return .image }
@@ -109,7 +114,7 @@ final class MediaLibrary {
         return nil
     }
 
-    static func kind(of url: URL) -> Kind? {
+    nonisolated static func kind(of url: URL) -> Kind? {
         kind(of: (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType)
     }
 

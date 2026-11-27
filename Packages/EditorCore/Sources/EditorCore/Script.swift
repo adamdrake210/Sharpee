@@ -33,7 +33,10 @@ public enum Script {
 
     /// Builds the script tokens for a video.
     /// - Parameter transcribing: progress (0…1) for sources whose transcript is still being made.
-    public static func tokens(project: Project, video: Video, transcribing: [SourceID: Double] = [:]) -> [ScriptToken] {
+    /// - Parameter untranscribed: sources that are never transcribed (library intros, music):
+    ///   shown as a named divider only, like a blank scene.
+    public static func tokens(project: Project, video: Video, transcribing: [SourceID: Double] = [:],
+                              untranscribed: Set<SourceID> = []) -> [ScriptToken] {
         let resolved = ResolvedVideo(project: project, video: video)
         var tokens: [ScriptToken] = []
         var previousSegment: Segment?
@@ -47,12 +50,13 @@ public enum Script {
             let seg = placed.segment
             let source = seg.source
             // Blank scenes (EDIT-008) aren't recordings: no number, nothing to transcribe.
-            let isBlank = project.source(source)?.isBlank == true
+            let isBlank = project.source(source)?.isBlank == true || untranscribed.contains(source)
             if recordingNumbers[source] == nil, !isBlank { recordingNumbers[source] = recordingNumbers.count + 1 }
 
-            // A new recording starts: divider (but not before the very first one).
-            if let prev = previousSegment, prev.source != source {
-                let name = isBlank ? "Blank scene" : project.source(source)?.name ?? "Recording"
+            // A new recording starts: divider (but not before the very first one, unless it
+            // has no words, so it still shows up in the transcript).
+            if previousSegment.map({ $0.source != source }) ?? isBlank {
+                let name = project.source(source)?.isBlank == true ? "Blank scene" : project.source(source)?.name ?? "Recording"
                 tokens.append(.recordingDivider(source: source, number: recordingNumbers[source] ?? 0, name: name))
                 previousWord = nil
                 paragraphLanguage = nil

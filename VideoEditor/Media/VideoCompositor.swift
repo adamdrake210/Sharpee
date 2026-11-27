@@ -98,6 +98,11 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         // *something*: failing a request stalls AVPlayer for good (spike gotcha 4), so a
         // missing frame is drawn as black.
         func picture(_ p: SegmentInstruction.Picture?) -> CIImage {
+            if let p, let still = p.still {
+                return Self.fill(still, canvas: canvas, zoom: p.zoomAmount(at: time),
+                                 center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5))
+                    .composited(over: black)
+            }
             guard let p, p.trackID != kCMPersistentTrackID_Invalid,
                   let source = request.sourceFrame(byTrackID: p.trackID) else { return black }
             return Self.fill(Self.sdrImage(source).oriented(p.orientation), canvas: canvas,
@@ -119,6 +124,11 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             case .crossZoom:
                 image = Self.crossZoom(from, to, p, canvas: canvasRect)
             }
+        }
+
+        // Videos and images on layers, back to front.
+        if let layers = instruction?.layers {
+            image = layers.draw(over: image, at: time, canvas: canvas) { request.sourceFrame(byTrackID: $0) }
         }
 
         if let captions = instruction?.captions, let text = captions.image(at: time.seconds, canvas: canvas) {

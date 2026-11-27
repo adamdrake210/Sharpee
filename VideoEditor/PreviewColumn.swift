@@ -169,6 +169,13 @@ struct PreviewCanvas: View {
         }
     }
 
+    /// Height ÷ width of a media item's picture (16:9 if unknown).
+    private func mediaAspect(_ item: Item) -> Double {
+        guard case .media(let id, _) = item.content, let s = session.project.source(id),
+              s.pixelWidth > 0, s.pixelHeight > 0 else { return 9.0 / 16 }
+        return Double(s.pixelHeight) / Double(s.pixelWidth)
+    }
+
     /// The transform with the drag in progress applied.
     private func dragged(_ t: Transform) -> Transform {
         guard let p = dragPosition else { return t }
@@ -180,7 +187,7 @@ struct PreviewCanvas: View {
         let selected = session.selection == .item(item.id)
         let origin = selected ? (dragPosition ?? CGPoint(x: item.transform.x, y: item.transform.y))
                               : CGPoint(x: item.transform.x, y: item.transform.y)
-        OverlayContent(item: item, kind: kind, canvasHeight: canvas.height)
+        OverlayContent(item: item, kind: kind, canvasHeight: canvas.height, aspect: mediaAspect(item))
             .overlay {
                 if selected { OverlaySelectionBox() }
             }
@@ -244,6 +251,8 @@ struct OverlayContent: View {
     let item: Item
     let kind: LayerKind
     let canvasHeight: CGFloat
+    /// Height ÷ width of a media item's picture.
+    var aspect: Double = 9.0 / 16
 
     var body: some View {
         let unit = canvasHeight / 1080          // 1 output pixel, in points
@@ -273,11 +282,12 @@ struct OverlayContent: View {
                 .overlay(Label(name, systemImage: "photo").font(.system(size: 30 * unit)).foregroundStyle(.secondary))
                 .frame(width: 1920 * unit * item.transform.scale, height: 1080 * unit * item.transform.scale)
         case .media:
+            // The picture itself is drawn by the compositor (as in the export); this is just
+            // the area to click and drag. Width = scale × the frame's width.
+            let width = 1920 * unit * item.transform.scale
             Rectangle()
-                .fill(Color(Theme.layer(.screen).fill))
-                .overlay(Label("Screen recording", systemImage: "rectangle.on.rectangle")
-                    .font(.system(size: 36 * unit)).foregroundStyle(Color(Theme.layer(.screen).stroke)))
-                .frame(width: 1920 * unit * item.transform.scale, height: 1080 * unit * item.transform.scale)
+                .fill(Color.white.opacity(0.001))
+                .frame(width: width, height: width * aspect)
         case .sound:
             EmptyView()
         }

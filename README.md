@@ -76,8 +76,28 @@ directly from a terminal may not open a window):
 frame rate, from the original files, through the same compositor as the preview, plus an
 optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
 the jobs indicator; Cancel in the Export popover). Captions are drawn into the video; if any
-captions are English subtitles, a `<name>.en.srt` is written too. Titles, images and other
-layers aren't exported yet.
+captions are English subtitles, a `<name>.en.srt` is written too. Videos and images on
+layers are exported; titles aren't yet.
+
+## Media library (all projects)
+
+- A folder of things you reuse: intros, outros, overlays, photos, sounds and music. Default
+  `~/Movies/VideoEditor/Library`, changeable in **Settings (⌘,)**. Everything in it (subfolders
+  too) shows in the sidebar under **Library · all projects**, sorted into Videos, Images and
+  Sounds & music, with thumbnails. Add files with **+** in the sidebar header, by dropping
+  them on the sidebar (they're copied in), or just by putting them in the folder in Finder.
+- **Drag from the library onto the timeline:**
+  - onto a **blank scene** (from the **+** between scenes): the file replaces it, e.g. your intro;
+  - onto the **scene row** elsewhere: it becomes a new scene there (at a scene boundary if
+    you're near one);
+  - **above the scenes** (or onto a layer row): it goes on a layer from that point, like the
+    like-and-subscribe overlay or a photo. Videos fill the frame; images start small and centred.
+  A marker shows where it will land. Files dragged straight from Finder work the same way.
+- **Green screen:** videos and images on a green background (all four corners green) get the
+  green removed automatically. The inspector has the on/off switch, a strength slider, size,
+  Full screen and Centre.
+- Layer videos and images show in the preview and the export; sound from layer videos plays
+  too. Library clips aren't transcribed (intros and music would only give invented words).
 
 ## Scenes and transitions
 

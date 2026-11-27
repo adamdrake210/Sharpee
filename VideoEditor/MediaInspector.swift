@@ -1,0 +1,102 @@
+import SwiftUI
+import EditorCore
+
+/// Inspector for a video or image on a layer (OVL-001, OVL-005, OVL-006): green-screen
+/// removal (FX-003), size and position. Every change is one undoable edit.
+struct MediaInspector: View {
+    let session: EditorSession
+    let item: Item
+    let layer: Layer
+
+    /// The slider values while dragging (saved on release).
+    @State private var scaleDraft: Double?
+    @State private var rangeDraft: Double?
+
+    private var source: SourceMedia? {
+        if case .media(let id, _) = item.content { return session.project.source(id) }
+        return nil
+    }
+    /// Height ÷ width of the picture, as a fraction of the frame (for centring).
+    private var heightPerWidth: Double {
+        guard let s = source, s.pixelWidth > 0 else { return 9.0 / 16 }
+        let canvas = session.video.canvas
+        return Double(s.pixelHeight) / Double(s.pixelWidth) * Double(canvas.width) / Double(canvas.height)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            InspectorHeader(session: session, item: item, layer: layer, title: source?.name ?? "Media")
+                .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
+            ScrollView {
+                VStack(spacing: 0) {
+                    InspectorSection(title: "Green screen") {
+                        Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
+                            change(on ? "Remove green background" : "Keep green background") { $0.chromaKey = on ? .green : nil }
+                        }))
+                        .font(.system(size: 12))
+                        if let key = item.chromaKey {
+                            let range = rangeDraft ?? key.range
+                            HStack {
+                                Text("Strength").font(.system(size: 11))
+                                Spacer()
+                                Text("\(Int(range))°").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                            }
+                            Slider(value: Binding(get: { range }, set: { rangeDraft = $0.rounded() }), in: 10...70) { editing in
+                                if !editing, let r = rangeDraft {
+                                    rangeDraft = nil
+                                    change("Green screen strength") { $0.chromaKey?.range = r }
+                                }
+                            }
+                            .controlSize(.small)
+                            Text("More removes more shades of green; less keeps green things that aren't the screen.")
+                                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    InspectorSection(title: "Size and position") {
+                        let scale = scaleDraft ?? item.transform.scale
+                        HStack {
+                            Text("Size").font(.system(size: 11))
+                            Spacer()
+                            Text("\(Int((scale * 100).rounded()))% of the width").font(.system(size: 11))
+                                .foregroundStyle(Color(Theme.secondaryLabel))
+                        }
+                        Slider(value: Binding(get: { scale }, set: { scaleDraft = $0 }), in: 0.1...1) { editing in
+                            if !editing, let s = scaleDraft {
+                                scaleDraft = nil
+                                // Resize around the centre.
+                                change("Resize") { item in
+                                    let cx = item.transform.x + item.transform.scale / 2
+                                    let cy = item.transform.y + item.transform.scale * heightPerWidth / 2
+                                    item.transform = Transform(x: cx - s / 2, y: cy - s * heightPerWidth / 2, scale: s)
+                                }
+                            }
+                        }
+                        .controlSize(.small)
+                        HStack(spacing: 6) {
+                            Button("Full screen") { change("Full screen") { $0.transform = Transform(x: 0, y: 0, scale: 1) } }
+                                .frame(maxWidth: .infinity)
+                            Button("Centre") {
+                                change("Centre") { item in
+                                    let s = item.transform.scale
+                                    item.transform.x = (1 - s) / 2
+                                    item.transform.y = (1 - s * heightPerWidth) / 2
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        Text("Or drag it on the video.")
+                            .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                    }
+                }
+            }
+        }
+        .onChange(of: item.id) { scaleDraft = nil; rangeDraft = nil }
+    }
+
+    private func change(_ label: String, _ body: (inout Item) -> Void) {
+        var copy = item
+        body(&copy)
+        session.updateItem(copy, label: label)
+    }
+}

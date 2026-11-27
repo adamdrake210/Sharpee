@@ -24,6 +24,7 @@ extension TimelineView {
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: lanes).addClip()
         drawLanes(rows: rows)
+        drawPendingDrop(rows: rows)
         NSGraphicsContext.restoreGraphicsState()
 
         drawRuler()
