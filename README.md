@@ -75,8 +75,25 @@ directly from a terminal may not open a window):
 **File ▸ Export… (⌘E)** or the Export button: 1080p H.264 (or HEVC) at the first recording's
 frame rate, from the original files, through the same compositor as the preview, plus an
 optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
-the jobs indicator; Cancel in the Export popover). Titles, captions and other layers aren't
-exported yet.
+the jobs indicator; Cancel in the Export popover). Captions are drawn into the video; if any
+captions are English subtitles, a `<name>.en.srt` is written too. Titles, images and other
+layers aren't exported yet.
+
+## Captions and translated subtitles
+
+- **Captions on a selection:** select words in the transcript and press **C** (or right-click
+  ▸ Add Captions, or Edit Video ▸ Add Captions to Selection). **Caption Whole Video** does the
+  lot (for Shorts).
+- **English subtitles:** right-click ▸ Add English Subtitles (⌥⌘C), or Edit Video ▸ English
+  Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
+  add your Anthropic API key in **Settings (⌘,)** first (kept in the Keychain). Only sentences
+  that changed since the last translation are sent again.
+- Caption text always comes from the transcript, so corrections and cuts show up straight away.
+- **Inspector:** as spoken / English / Czech; on the video or subtitle file only; style
+  (Clean white, Boxed, Bold pop, Subtitle, plus saved ones), static or word by word, size,
+  words per caption, weight, colours, outline, shadow, capitals, box, position. **Save Style…**
+  keeps a style for every project; **Make Default** makes new captions (or new translated
+  subtitles) use it. Drag the captions on the preview to move them.
 
 ## What works in the shell
 

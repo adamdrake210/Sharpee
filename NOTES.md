@@ -148,3 +148,21 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - `CompositionBuilder`/`LoadedSource` became `nonisolated` so export runs off the main thread.
 - Not yet: titles/captions/layers in the compositor (the panel warns), export presets, chapter
   timestamps, description pack.
+
+## 2026-11-27: captions and translated subtitles
+
+- A captions item covers a stretch of speech (anchored to its first and last word) and stores
+  only the style, position and translations. The text is rebuilt from the kept words, so cuts
+  and corrections flow through. Cues reuse the subtitle grouping (sentence ends, pauses,
+  length, 6 s).
+- Translations are keyed by the sentence as heard. Editing a sentence (a cut inside it, a
+  correction) makes only that sentence untranslated; it shows as spoken until translated
+  again. A long translation is split over the sentence's spoken cues by character count.
+- One Core Text renderer (`CaptionRenderer`) draws the captions for both the preview (a
+  SwiftUI image at the preview's pixel size) and the export (composited by `VideoCompositor`).
+  Sizes scale with canvas height, so they match.
+- Translation calls the Messages API directly with URLSession (no Swift SDK): structured JSON
+  output, `fallbacks: "default"` for refusals, retries on 429/5xx, cost from `usage`. Not yet
+  run against the real API (no key on the dev machine).
+- Tested on a 60 s clip of Adam's Czech video: clean and Bold pop word-by-word captions in the
+  preview and in the exported file.
