@@ -23,6 +23,14 @@ public struct ResolvedVideo: Sendable {
     public private(set) var itemTimes: [ItemID: TimeRange] = [:]
     /// Spine indices where a scene begins (EDIT-007), in order.
     public private(set) var sceneStarts: [Int] = []
+
+    /// Where the scene containing spine piece `index` sits on the timeline.
+    public func sceneTime(of index: Int) -> TimeRange {
+        let r = video.scene(containing: index)
+        guard let first = r.first, let last = r.last, segments.indices.contains(first), segments.indices.contains(last)
+        else { return TimeRange(0, 0) }
+        return TimeRange(segments[first].timeline.start, segments[last].timeline.end)
+    }
     /// Every crossfade, with the stretch of timeline it covers (OVL-003).
     public private(set) var transitions: [PlacedTransition] = []
 

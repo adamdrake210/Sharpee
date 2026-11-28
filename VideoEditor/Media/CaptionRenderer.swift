@@ -210,6 +210,8 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
         let text: String
         let style: String
         let transform: Transform
+        let animateIn: TextAnimation?
+        let animateOut: TextAnimation?
     }
     /// Back to front.
     let tracks: [Track]
@@ -231,7 +233,8 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
                                         style: c.style, transform: item.transform))
                 case .title(let text, let style):
                     if let time = resolved.itemTimes[item.id], time.end > time.start {
-                        titles.append(Title(time: time, text: text, style: style, transform: item.transform))
+                        titles.append(Title(time: time, text: text, style: style, transform: item.transform,
+                                            animateIn: item.animateIn, animateOut: item.animateOut))
                     }
                 default:
                     break
@@ -251,8 +254,24 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
             guard let r = TitleRenderer.shared.render(title.text, style: title.style,
                                                       scale: title.transform.scale, canvas: canvas) else { continue }
             let f = r.frame(transform: title.transform, canvas: canvas)
-            let placed = CIImage(cgImage: r.image)
+            // In/out animation: fade, grow from its centre, rise into place.
+            let a = TextAnimation.state(at: t - title.time.start, length: title.time.duration,
+                                        in: title.animateIn, out: title.animateOut)
+            guard a.opacity > 0.001 else { continue }
+            let unit = canvas.height / 1080
+            let cx = f.midX, cy = canvas.height - f.midY        // centre, Core Image coordinates
+            var placed = CIImage(cgImage: r.image)
                 .transformed(by: CGAffineTransform(translationX: f.minX, y: canvas.height - f.maxY))
+            if a.scale != 1 {
+                placed = placed.transformed(by: CGAffineTransform(translationX: -cx, y: -cy)
+                    .concatenating(CGAffineTransform(scaleX: a.scale, y: a.scale))
+                    .concatenating(CGAffineTransform(translationX: cx, y: cy)))
+            }
+            if a.rise != 0 { placed = placed.transformed(by: CGAffineTransform(translationX: 0, y: a.rise * unit)) }
+            if a.opacity < 1 {
+                placed = placed.applyingFilter("CIColorMatrix", parameters: [
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: a.opacity)])
+            }
             result = result.map { placed.composited(over: $0) } ?? placed
         }
         for track in tracks {

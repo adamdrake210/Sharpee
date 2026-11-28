@@ -76,9 +76,10 @@ final class PlaybackEngine {
             return
         }
         do {
-            let (composition, videoComposition) = try CompositionBuilder.build(resolved, sources: loaded)
+            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded)
             let item = AVPlayerItem(asset: composition)
             item.videoComposition = videoComposition
+            item.audioMix = audioMix
             problem = nil
             watchEnd(of: item)
             player.replaceCurrentItem(with: item)

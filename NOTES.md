@@ -194,3 +194,9 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Titles used to be SwiftUI views in the preview only, so the export couldn't match them.
   They're now drawn by `TitleRenderer` (Core Text into a cached image), shown as an image in
   the preview and drawn into frames by the compositor via `CaptionOverlays`, like captions.
+- Scene volume uses an `AVMutableAudioMix` on the main audio track (a volume step at each
+  piece's start), set on both the player item and the export's audio reader. AVAudioMix
+  volumes stop at 1.0, so boosting needs an audio tap later.
+- Ken Burns runs over the scene's timeline range, not the piece's, so a cut inside a scene
+  doesn't restart the movement. It positions the picture by "focus" (0 = left/top edge,
+  1 = right/bottom) over all the picture beyond the frame, so a tall photo can pan at 100%.

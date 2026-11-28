@@ -62,10 +62,11 @@ nonisolated enum CompositionBuilder {
     /// that sends every frame through `VideoCompositor`.
     ///
     /// Segments whose file is missing play as black silence, so the timing still matches.
-    /// `captions` are drawn into the picture (for export).
+    /// `captions` are drawn into the picture (for export). The audio mix sets each scene's
+    /// volume (nil when every scene is at 100%).
     static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
                       captions: CaptionOverlays? = nil) throws
-        -> (AVMutableComposition, AVMutableVideoComposition)
+        -> (AVMutableComposition, AVMutableVideoComposition, AVAudioMix?)
     {
         let composition = AVMutableComposition()
         let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
@@ -92,12 +93,19 @@ nonisolated enum CompositionBuilder {
         func picture(_ placed: ResolvedVideo.PlacedSegment, track: AVMutableCompositionTrack?, start: CMTime) -> SegmentInstruction.Picture {
             let file = sources[placed.segment.source]
             let trackID = file?.video == nil ? kCMPersistentTrackID_Invalid : (track?.trackID ?? kCMPersistentTrackID_Invalid)
+            let scene = resolved.sceneTime(of: placed.index)
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
                                               orientation: file?.orientation ?? .up, segmentStart: start,
-                                              still: file?.still)
+                                              still: file?.still, kenBurns: placed.segment.kenBurns,
+                                              scene: CMTimeRange(start: time(scene.start), end: time(scene.end)))
         }
 
         let layers = try buildLayers(resolved, sources: sources, composition: composition)
+
+        // Scene volumes: the main audio track's level changes at the start of each piece.
+        // (AVAudioMix volumes go from 0 to 1, so a scene can be made quieter, not louder.)
+        let volumes = resolved.segments.contains { $0.segment.volume != nil }
+            ? AVMutableAudioMixInputParameters(track: audioTrack) : nil
 
         for placed in resolved.segments {
             let seg = placed.segment
@@ -112,6 +120,7 @@ nonisolated enum CompositionBuilder {
             // insertTimeRange doesn't copy anything; it records "this part of the timeline
             // comes from that part of the file".
             let range = CMTimeRange(start: start, duration: duration)
+            volumes?.setVolume(Float(seg.volume ?? 1), at: cursor)
             if let a = file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
             else { audioTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
 
@@ -168,7 +177,12 @@ nonisolated enum CompositionBuilder {
         // Colour properties stay unset on purpose: the compositor receives the source's own
         // HDR frames and tone-maps them itself (spike gotcha 1).
         videoComposition.instructions = instructions
-        return (composition, videoComposition)
+        var audioMix: AVMutableAudioMix?
+        if let volumes {
+            audioMix = AVMutableAudioMix()
+            audioMix?.inputParameters = [volumes]
+        }
+        return (composition, videoComposition, audioMix)
     }
 
     /// Puts the videos and sounds on layers into the composition, each on a track of its own

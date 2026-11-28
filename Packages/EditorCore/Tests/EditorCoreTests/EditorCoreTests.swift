@@ -716,3 +716,60 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(v.spine.map(\.startsScene) == [false, true])
     }
 }
+
+@Suite struct SceneLookTests {
+    /// Scene 2 (from 6 s) with a cut inside it, so it has two pieces.
+    private func twoPieceScene() throws -> (Project, VideoID) {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        try p.apply(.deleteWords(vid, from: words[6].id, through: words[6].id))
+        return (p, vid)
+    }
+
+    @Test func volumeAppliesToTheWholeScene() throws {
+        var (p, vid) = try twoPieceScene()
+        try p.apply(.setSceneVolume(vid, p.videos[0].spine[2].id, 0.4))
+        #expect(p.videos[0].spine.map(\.volume) == [nil, 0.4, 0.4])
+        // 100% is stored as "no change".
+        try p.apply(.setSceneVolume(vid, p.videos[0].spine[1].id, 1))
+        #expect(p.videos[0].spine.map(\.volume) == [nil, nil, nil])
+    }
+
+    @Test func kenBurnsSpansTheWholeScene() throws {
+        var (p, vid) = try twoPieceScene()
+        try p.apply(.setKenBurns(vid, p.videos[0].spine[1].id, KenBurns(kind: .zoomIn)))
+        let v = p.videos[0]
+        #expect(v.spine[0].kenBurns == nil && v.spine[2].kenBurns?.kind == .zoomIn)
+        let r = ResolvedVideo(project: p, video: v)
+        #expect(r.sceneTime(of: 1) == r.sceneTime(of: 2))
+        #expect(r.sceneTime(of: 1).start == r.segments[1].timeline.start)
+        #expect(r.sceneTime(of: 2).end == r.segments[2].timeline.end)
+    }
+
+    @Test func kenBurnsFrames() {
+        let zoom = KenBurns(kind: .zoomIn, amount: 1.2)
+        #expect(zoom.frame(at: 0).scale == 1)
+        #expect(abs(zoom.frame(at: 1).scale - 1.2) < 1e-9)
+        let pan = KenBurns(kind: .panRight)
+        #expect(pan.frame(at: 0).focusX == 0 && pan.frame(at: 1).focusX == 1)
+        #expect(KenBurns(kind: .panUp).frame(at: 0).focusY == 1)
+    }
+
+    @Test func oldSegmentsDecodeWithoutTheNewKeys() throws {
+        let json = #"{"id":"\#(UUID().uuidString)","source":"\#(UUID().uuidString)","range":{"start":0,"end":1}}"#
+        let s = try JSONDecoder().decode(Segment.self, from: Data(json.utf8))
+        #expect(s.volume == nil && s.kenBurns == nil)
+    }
+
+    @Test func titleAnimations() {
+        // Fully shown in the middle; hidden at the very start (fade) and end.
+        let mid = TextAnimation.state(at: 2, length: 4, in: .pop, out: .fade)
+        #expect(mid.opacity == 1 && mid.scale == 1 && mid.rise == 0)
+        #expect(TextAnimation.state(at: 0, length: 4, in: .fade, out: nil).opacity == 0)
+        #expect(TextAnimation.state(at: 4, length: 4, in: nil, out: .fade).opacity == 0)
+        #expect(TextAnimation.state(at: 0, length: 4, in: .pop, out: nil).scale < 1)
+        #expect(TextAnimation.state(at: 0, length: 4, in: .slide, out: nil).rise < 0)
+        // No animation: always fully shown.
+        #expect(TextAnimation.state(at: 0, length: 4, in: nil, out: nil).opacity == 1)
+    }
+}

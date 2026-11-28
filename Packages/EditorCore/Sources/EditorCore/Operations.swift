@@ -20,6 +20,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case shortenPauses(VideoID, longerThan: Double, to: Double)     // EDIT-003/004: the Pauses tool
     case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
+    case setSceneVolume(VideoID, SegmentID, Double?)                // the whole scene containing that piece
+    case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
     case insertBlankScene(VideoID, at: Double, duration: Double)    // EDIT-008: "+" on a split
@@ -133,6 +135,19 @@ extension Project {
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 video.spine[i].zoom = zoom
+            }
+
+        case .setSceneVolume(let videoID, let segmentID, let volume):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let v = volume.map { min(1, max(0, $0)) }
+                for j in video.scene(containing: i) { video.spine[j].volume = v == 1 ? nil : v }
+            }
+
+        case .setKenBurns(let videoID, let segmentID, let kenBurns):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                for j in video.scene(containing: i) { video.spine[j].kenBurns = kenBurns }
             }
 
         case .setTransition(let videoID, let segmentID, let transition):

@@ -22,6 +22,18 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         let segmentStart: CMTime
         /// A still image (a photo as a scene) instead of a track.
         var still: CIImage? = nil
+        /// The scene's slow zoom or pan (FX-004), running across `scene` (composition time).
+        var kenBurns: KenBurns? = nil
+        var scene: CMTimeRange = .zero
+
+        /// How to frame the picture at a moment: the zoom, and with Ken Burns, which part of
+        /// the picture shows (0…1 from the left/top edge; nil = zoom towards the zoom centre).
+        func framing(at time: CMTime) -> (zoom: Double, focus: CGPoint?) {
+            guard let kenBurns else { return (zoomAmount(at: time), nil) }
+            let d = scene.duration.seconds
+            let f = kenBurns.frame(at: d > 0 ? (time - scene.start).seconds / d : 0)
+            return (f.scale * zoomAmount(at: time), CGPoint(x: f.focusX, y: f.focusY))
+        }
 
         /// Zoom amount at a moment: eases from 100% to the target over `easeSeconds` from the
         /// start of the segment (smoothstep, so it starts and ends gently).

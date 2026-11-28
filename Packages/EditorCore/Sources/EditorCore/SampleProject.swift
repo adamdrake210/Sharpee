@@ -124,10 +124,12 @@ public enum SampleProject {
         // Layers, back to front: image, screen, title, captions; then sound and music.
         let combo = GroupID()
         let rIndex = r1w.firstIndex { $0.text == "ř." }!
-        let title = Item(start: .word(r1w[rIndex].id, edge: .start, offset: 0),
+        var title = Item(start: .word(r1w[rIndex].id, edge: .start, offset: 0),
                          end: .word(word("it.", in: r1w, after: rIndex).id, edge: .end, offset: 0),
                          content: .title(text: "Ř — the hardest sound in Czech", style: "Bold lower · yellow"),
                          transform: Transform(x: 0.07, y: 0.85, scale: 1), groupID: combo, comboName: "Title + quiet boom")
+        title.animateIn = .pop
+        title.animateOut = .fade
         let boom = Item(start: .word(r1w[rIndex].id, edge: .start, offset: 0),
                         end: .word(r1w[rIndex].id, edge: .start, offset: 1.6),
                         content: .sound(name: "quiet boom"), groupID: combo, comboName: "Title + quiet boom")

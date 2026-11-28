@@ -215,6 +215,19 @@ enum LaunchOptions {
                 }
             }
             try? await Task.sleep(for: .seconds(2))
+            // -testScene "30,vol,0.3;10,zoomIn,1.4": the scene at 30 s at 30% volume, the one at
+            // 10 s with a Ken Burns zoom in to 140% (any KenBurns.Kind name).
+            for spec in (defaults.string(forKey: "testScene") ?? "").split(separator: ";") {
+                let parts = spec.split(separator: ",").map(String.init)
+                guard parts.count >= 2, let t = Double(parts[0]),
+                      let placed = app.session.resolved.segment(at: t) else { continue }
+                let value = parts.count > 2 ? Double(parts[2]) : nil
+                if parts[1] == "vol" {
+                    app.session.setSceneVolume(placed.segment.id, value ?? 1)
+                } else if let kind = KenBurns.Kind(rawValue: parts[1]) {
+                    app.session.setKenBurns(placed.segment.id, KenBurns(kind: kind, amount: value ?? 1.2))
+                }
+            }
             // -testTitles "5|Ř — hard sounds;12|Clean one|Clean lower · white": titles at 5 s and
             // 12 s (text, optional style), as if added with T at the playhead.
             for spec in (defaults.string(forKey: "testTitles") ?? "").split(separator: ";") {

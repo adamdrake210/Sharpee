@@ -20,6 +20,9 @@ struct InspectorPanel: View {
                 default:
                     GenericItemInspector(session: session, item: item, layer: layer)
                 }
+            } else if let placed = session.sceneAtPlayhead {
+                // No item selected: the scene under the playhead.
+                SceneInspector(session: session, placed: placed)
             } else {
                 NothingSelected()
             }
@@ -175,8 +178,12 @@ struct TitleInspector: View {
             }
             .font(.system(size: 12))
             HStack {
-                Picker("In", selection: .constant("Pop")) { Text("Pop").tag("Pop"); Text("Fade").tag("Fade") }
-                Picker("Out", selection: .constant("Fade")) { Text("Pop").tag("Pop"); Text("Fade").tag("Fade") }
+                Picker("In", selection: Binding(get: { item.animateIn }, set: { setAnimation(in: $0, out: item.animateOut) })) {
+                    animationChoices
+                }
+                Picker("Out", selection: Binding(get: { item.animateOut }, set: { setAnimation(in: item.animateIn, out: $0) })) {
+                    animationChoices
+                }
             }
             .font(.system(size: 12))
         }
@@ -236,6 +243,20 @@ struct TitleInspector: View {
         var changed = item
         changed.content = .title(text: textDraft, style: style)
         session.updateItem(changed, label: "Edit title text")
+    }
+
+    @ViewBuilder private var animationChoices: some View {
+        Text("None").tag(TextAnimation?.none)
+        ForEach(TextAnimation.allCases, id: \.self) { Text($0.name).tag(Optional($0)) }
+    }
+
+    /// In/out animation, one undoable edit; new titles get the same.
+    private func setAnimation(in a: TextAnimation?, out b: TextAnimation?) {
+        var changed = item
+        changed.animateIn = a
+        changed.animateOut = b
+        EditorSession.lastTitleAnimation = (a, b)
+        session.updateItem(changed, label: "Change title animation")
     }
 
     private func setStyle(_ newStyle: String) {

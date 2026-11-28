@@ -202,16 +202,24 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     /// How the previous scene changes into this one (OVL-003). Only used when this piece
     /// begins a scene; nil = a straight cut.
     public var transition: Transition?
+    /// The recording's sound level, 0…1 (nil = 100%). Set for a whole scene at once from the
+    /// scene inspector, so every piece of the scene carries it.
+    public var volume: Double?
+    /// A slow zoom or pan across the whole scene (FX-004). Every piece of the scene carries
+    /// it; the movement runs from the scene's start to its end.
+    public var kenBurns: KenBurns?
 
     public init(source: SourceID, range: TimeRange, zoom: Zoom? = nil, blur: Blur? = nil) {
         self.source = source; self.range = range; self.zoom = zoom; self.blur = blur
     }
 
     /// Same settings, so the two pieces of a split look identical.
-    func sameLook(as other: Segment) -> Bool { zoom == other.zoom && blur == other.blur }
+    func sameLook(as other: Segment) -> Bool {
+        zoom == other.zoom && blur == other.blur && volume == other.volume && kenBurns == other.kenBurns
+    }
 
-    // Projects saved before scenes existed have no "startsScene" or "transition" keys.
-    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition }
+    // Older projects don't have the newer keys, so those are all optional when reading.
+    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(SegmentID.self, forKey: .id)
@@ -221,6 +229,49 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
         blur = try c.decodeIfPresent(Blur.self, forKey: .blur)
         startsScene = try c.decodeIfPresent(Bool.self, forKey: .startsScene) ?? false
         transition = try c.decodeIfPresent(Transition.self, forKey: .transition)
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume)
+        kenBurns = try c.decodeIfPresent(KenBurns.self, forKey: .kenBurns)
+    }
+}
+
+/// The Ken Burns effect (FX-004): over a whole scene the picture slowly zooms in or out, or
+/// pans across. Mostly for photos, but works on video too.
+public struct KenBurns: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
+        case zoomIn, zoomOut, panLeft, panRight, panUp, panDown
+        public var name: String {
+            switch self {
+            case .zoomIn: "Zoom in"
+            case .zoomOut: "Zoom out"
+            case .panLeft: "Pan left"
+            case .panRight: "Pan right"
+            case .panUp: "Pan up"
+            case .panDown: "Pan down"
+            }
+        }
+    }
+    public var kind: Kind
+    /// How far it zooms in (1.2 = 120%). Pans happen at this zoom, so there's room to move.
+    public var amount: Double = 1.2
+    public static let amounts = 1.05...1.6
+    public init(kind: Kind, amount: Double = 1.2) { self.kind = kind; self.amount = amount }
+
+    /// The framing at a point of the scene (`progress` 0 = its start, 1 = its end): the zoom
+    /// and which part of the picture shows, `focusX`/`focusY` 0 = the left/top edge, 1 = the
+    /// right/bottom edge, 0.5 = the middle. The movement is even, with a gentle start and end.
+    public func frame(at progress: Double) -> (scale: Double, focusX: Double, focusY: Double) {
+        let p = min(1, max(0, progress))
+        // Mostly straight, softened at both ends (a half-strength smoothstep).
+        let e = 0.5 * p + 0.5 * (p * p * (3 - 2 * p))
+        switch kind {
+        case .zoomIn: return (1 + (amount - 1) * e, 0.5, 0.5)
+        case .zoomOut: return (amount - (amount - 1) * e, 0.5, 0.5)
+        // The camera moves right: from the left part of the picture to the right part.
+        case .panRight: return (amount, e, 0.5)
+        case .panLeft: return (amount, 1 - e, 0.5)
+        case .panDown: return (amount, 0.5, e)
+        case .panUp: return (amount, 0.5, 1 - e)
+        }
     }
 }
 
@@ -253,6 +304,15 @@ extension Video {
     public func startsScene(_ index: Int) -> Bool {
         guard index > 0, index < spine.count else { return false }
         return spine[index].startsScene || spine[index].source != spine[index - 1].source
+    }
+
+    /// The pieces of the spine that make up the scene containing piece `index`.
+    public func scene(containing index: Int) -> Range<Int> {
+        guard spine.indices.contains(index) else { return index..<index }
+        var a = index, b = index + 1
+        while a > 0, !startsScene(a) { a -= 1 }
+        while b < spine.count, !startsScene(b) { b += 1 }
+        return a..<b
     }
 }
 
@@ -312,6 +372,9 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// Green-screen removal for a video or image on a layer (FX-003), e.g. a like-and-subscribe
     /// overlay filmed on green. nil = no keying.
     public var chromaKey: ChromaKey?
+    /// How a title appears and disappears (nil = it just appears).
+    public var animateIn: TextAnimation?
+    public var animateOut: TextAnimation?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {
@@ -338,6 +401,50 @@ public enum ItemContent: Codable, Sendable, Hashable {
     case sound(name: String)
     /// A video source on a layer, e.g. a screen share. `speechLocked` = recorded over playback (REC-010).
     case media(SourceID, speechLocked: Bool)
+}
+
+/// How a title comes in or goes out (CAP-008 style text animation, for titles).
+public enum TextAnimation: String, Codable, Sendable, CaseIterable {
+    case fade, pop, slide
+    public var name: String {
+        switch self {
+        case .fade: "Fade"
+        case .pop: "Pop"
+        case .slide: "Slide"
+        }
+    }
+    /// How long it takes.
+    public static let seconds = 0.35
+
+    /// Opacity, size and upward offset (in 1080p pixels) of an item at `t` seconds into its
+    /// `length`-second life. Animations are shortened to fit very short items.
+    public static func state(at t: Double, length: Double, in a: TextAnimation?, out b: TextAnimation?)
+        -> (opacity: Double, scale: Double, rise: Double) {
+        let d = min(seconds, length / 3)
+        var opacity = 1.0, scale = 1.0, rise = 0.0
+        func apply(_ kind: TextAnimation?, _ p: Double) {       // p: 0 = hidden … 1 = fully in
+            guard let kind, p < 1 else { return }
+            let p = max(0, p)
+            let ease = 1 - (1 - p) * (1 - p) * (1 - p)           // ease out (fast, then settles)
+            switch kind {
+            case .fade:
+                opacity *= p
+            case .pop:
+                // Grows from 60% with a little overshoot (back-out easing).
+                let c = 1.7, q = p - 1
+                scale *= 0.6 + 0.4 * (1 + (c + 1) * q * q * q + c * q * q)
+                opacity *= min(1, p * 3)
+            case .slide:
+                rise -= 40 * (1 - ease)                              // comes up from 40 px below
+                opacity *= ease
+            }
+        }
+        if d > 0 {
+            apply(a, t / d)
+            apply(b, (length - t) / d)
+        }
+        return (opacity, scale, rise)
+    }
 }
 
 /// Makes one colour (normally green) transparent (FX-003).

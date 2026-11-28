@@ -181,7 +181,11 @@ struct PreviewCanvas: View {
         if let r = TitleRenderer.shared.render(text, style: style, scale: item.transform.scale, canvas: pixels) {
             let f = r.frame(transform: transform, canvas: pixels)
             let inset = r.margin / scale
+            let a = titleAnimation(item)
             Image(decorative: r.image, scale: scale)
+                .scaleEffect(a.scale)
+                .offset(y: -a.rise * canvas.height / 1080)
+                .opacity(a.opacity)
                 .overlay {
                     if selected { OverlaySelectionBox().padding(inset) }
                 }
@@ -197,6 +201,16 @@ struct PreviewCanvas: View {
                 .onTapGesture { session.selection = .item(item.id) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
         }
+    }
+
+    /// A title's in/out animation at the playhead (none when the playhead is outside it, e.g.
+    /// a selected title shown while the playhead is elsewhere).
+    private func titleAnimation(_ item: Item) -> (opacity: Double, scale: Double, rise: Double) {
+        guard let r = session.resolved.itemTimes[item.id], r.contains(session.playhead) else { return (1, 1, 0) }
+        let a = TextAnimation.state(at: session.playhead - r.start, length: r.duration,
+                                    in: item.animateIn, out: item.animateOut)
+        // Keep a selected title visible enough to grab.
+        return session.selection == .item(item.id) ? (max(a.opacity, 0.35), a.scale, a.rise) : a
     }
 
     /// Height ÷ width of a media item's picture (16:9 if unknown).

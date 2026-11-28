@@ -99,16 +99,18 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         // *something*: failing a request stalls AVPlayer for good (spike gotcha 4), so a
         // missing frame is drawn as black.
         func picture(_ p: SegmentInstruction.Picture?) -> CIImage {
-            if let p, let still = p.still {
-                return Self.fill(still, canvas: canvas, zoom: p.zoomAmount(at: time),
-                                 center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5))
-                    .composited(over: black)
+            guard let p else { return black }
+            let source: CIImage
+            if let still = p.still {
+                source = still
+            } else if p.trackID != kCMPersistentTrackID_Invalid, let frame = request.sourceFrame(byTrackID: p.trackID) {
+                source = Self.sdrImage(frame).oriented(p.orientation)
+            } else {
+                return black
             }
-            guard let p, p.trackID != kCMPersistentTrackID_Invalid,
-                  let source = request.sourceFrame(byTrackID: p.trackID) else { return black }
-            return Self.fill(Self.sdrImage(source).oriented(p.orientation), canvas: canvas,
-                             zoom: p.zoomAmount(at: time),
-                             center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5))
+            let (zoom, focus) = p.framing(at: time)
+            return Self.fill(source, canvas: canvas, zoom: zoom,
+                             center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus)
                 .composited(over: black)
         }
 
@@ -192,7 +194,11 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     ///
     /// `center` is the point of the picture the zoom closes in on, normalised with (0,0) at
     /// the top-left (like everything in the model).
-    static func fill(_ source: CIImage, canvas: CGSize, zoom: Double, center: CGPoint) -> CIImage {
+    ///
+    /// `focus` (Ken Burns) instead says which part of the zoomed picture shows: 0 = its
+    /// left/top edge, 1 = its right/bottom edge. That uses all the picture beyond the frame,
+    /// so a tall photo can pan from top to bottom even at 100%.
+    static func fill(_ source: CIImage, canvas: CGSize, zoom: Double, center: CGPoint, focus: CGPoint? = nil) -> CIImage {
         let extent = source.extent
         let fillScale = max(canvas.width / extent.width, canvas.height / extent.height)
         let scale = fillScale * zoom
@@ -216,6 +222,10 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         let w = w1 * zoom, h = h1 * zoom
         if w >= canvas.width { x = min(0, max(canvas.width - w, x)) }
         if h >= canvas.height { y = min(0, max(canvas.height - h, y)) }
+        if let focus {
+            x = (canvas.width - w) * focus.x
+            y = (canvas.height - h) * (1 - focus.y)          // y points up in Core Image
+        }
         let e = image.extent
         return image.transformed(by: CGAffineTransform(translationX: x - e.minX, y: y - e.minY))
             .cropped(to: CGRect(origin: .zero, size: canvas))

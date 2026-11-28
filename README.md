@@ -128,6 +128,24 @@ on layers are exported too.
 - Drag a title on the preview to move it; size and position are in the inspector.
 - The preview and the export draw titles with the same renderer (`TitleRenderer`), so they
   look the same.
+- **In / Out animations** (inspector ▸ Timing): None, Fade, Pop (grows in with a little
+  bounce) or Slide (rises into place); 0.35 s each. New titles get the ones chosen last
+  (Pop in, Fade out at first).
+
+## Scene properties
+
+With no title, caption or overlay selected, the inspector shows the **scene under the
+playhead** (like Descript's "Current scene"). Changes apply to the whole scene and are
+undoable.
+
+- **Audio:** the recording's volume in this scene, 0–100%, and a mute button. Sounds and music
+  on layers keep their own level. (AVFoundation's audio mix can't go above 100%; boosting a
+  quiet scene needs an audio effect, not built yet.)
+- **Animation ▸ Ken Burns:** a slow zoom in or out, or a pan left, right, up or down, across the
+  whole scene, with how far it zooms (105–160%). Mostly for photos, but works on video too.
+  Cuts inside the scene don't restart it.
+
+Both show in the preview and the export.
 
 ## Captions and translated subtitles
 

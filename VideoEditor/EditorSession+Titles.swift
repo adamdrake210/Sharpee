@@ -9,6 +9,22 @@ extension EditorSession {
         set { UserDefaults.standard.set(newValue, forKey: "TitleLastStyle") }
     }
 
+    /// The in/out animations new titles get: the ones chosen last (Pop in, Fade out at first).
+    static var lastTitleAnimation: (in: TextAnimation?, out: TextAnimation?) {
+        get {
+            let d = UserDefaults.standard
+            func read(_ key: String, _ fallback: TextAnimation) -> TextAnimation? {
+                guard let raw = d.string(forKey: key) else { return fallback }
+                return TextAnimation(rawValue: raw)          // "none" → nil
+            }
+            return (read("TitleLastIn", .pop), read("TitleLastOut", .fade))
+        }
+        set {
+            UserDefaults.standard.set(newValue.in?.rawValue ?? "none", forKey: "TitleLastIn")
+            UserDefaults.standard.set(newValue.out?.rawValue ?? "none", forKey: "TitleLastOut")
+        }
+    }
+
     /// How long a title lasts when added at the playhead (with words selected, it lasts as
     /// long as they do).
     static let titleSeconds = 4.0
@@ -33,8 +49,10 @@ extension EditorSession {
             }
         }
         // Lower third, at the title-safe line.
-        let item = Item(start: start, end: end, content: .title(text: text, style: Self.lastTitleStyle),
+        var item = Item(start: start, end: end, content: .title(text: text, style: Self.lastTitleStyle),
                         transform: Transform(x: 0.07, y: 0.8, scale: 1))
+        item.animateIn = Self.lastTitleAnimation.in
+        item.animateOut = Self.lastTitleAnimation.out
 
         // On a titles layer with room for it, or a new one.
         var ops: [EditOperation] = []

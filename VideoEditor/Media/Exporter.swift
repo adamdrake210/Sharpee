@@ -47,7 +47,7 @@ nonisolated struct Exporter {
         guard resolved.duration > 0 else { throw Failure.nothingToExport }
         var sources: [SourceID: LoadedSource] = [:]
         for (id, url) in files { sources[id] = try await LoadedSource.load(url) }
-        let (composition, videoComposition) = try CompositionBuilder.build(resolved, sources: sources,
+        let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: sources,
                                                                              captions: captions?.isEmpty == false ? captions : nil)
         try? FileManager.default.removeItem(at: destination)
 
@@ -71,6 +71,7 @@ nonisolated struct Exporter {
                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
                 AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
             ])
+            a.audioMix = audioMix                 // scene volumes
             a.alwaysCopiesSampleData = false
             reader.add(a)
             audioOut = a
