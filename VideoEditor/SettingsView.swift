@@ -26,6 +26,14 @@ struct SettingsView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Section {
+                VocabularyEditor()
+            } header: {
+                Text("Vocabulary")
+            } footer: {
+                Text("Names, Czech words and terms to spell right, for every project. Each new transcription gets them as a hint, and the \"misheard as\" spellings are fixed automatically. For transcripts made earlier: Edit Video ▸ Apply Vocabulary Fixes. Tip: correct a word in the transcript, then right-click it ▸ Add to Vocabulary.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Section {
                 Stepper(value: Binding(get: { zoom.amount }, set: { zoom.amount = ($0 * 100).rounded() / 100; EditorSession.defaultZoom = zoom }),
                         in: Zoom.amounts, step: 0.01) {
                     Text("Amount: \(Int((zoom.amount * 100).rounded()))%")
@@ -58,7 +66,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
+        .frame(width: 520)
         .padding()
     }
 

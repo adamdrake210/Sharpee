@@ -239,8 +239,9 @@ final class EditorSession {
         let id = source.id
         transcriptionRunning = true
         transcribing[id] = 0
-        let transcriber = Transcriber(sourceURL: url,
+        var transcriber = Transcriber(sourceURL: url,
                                       workFolder: packageURL.appending(path: "cache/transcribe/\(id)"))
+        transcriber.vocabulary = VocabularyStore.vocabulary
         Task { [weak self] in
             do {
                 let result = try await transcriber.run { p in

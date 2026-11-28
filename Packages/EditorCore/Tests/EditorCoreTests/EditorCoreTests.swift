@@ -841,3 +841,39 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(FindReplace(query: "Czech Republic").replacementTooShort("Czechia"))
     }
 }
+
+@Suite struct VocabularyTests {
+    @Test func promptListsTerms() {
+        var v = Vocabulary()
+        #expect(v.prompt == nil)
+        v.add("Czech", misheardAs: ["check", "Czech"])      // the term itself isn't a mishearing
+        v.add("Brno")
+        #expect(v.prompt == "Czech, Brno.")
+        #expect(v.entries[0].misheardAs == ["check"])
+        v.add("Czech", misheardAs: ["chek"])                 // same term: adds to its list
+        #expect(v.entries.count == 2 && v.entries[0].misheardAs == ["check", "chek"])
+    }
+
+    @Test func correctsNewTranscriptsKeepingWhatWasHeard() {
+        var v = Vocabulary()
+        v.add("Czech", misheardAs: ["check"])
+        v.add("Czech Republic", misheardAs: ["check republic"])
+        var words = ["Check,", "the", "check", "republic."].enumerated().map { i, t in
+            Word(text: t, range: TimeRange(Double(i), Double(i) + 0.5), language: .en)
+        }
+        let n = v.correct(&words)
+        #expect(n == 2)        // "Check," and "check" ("check republic" already fixed by then)
+        #expect(words.map(\.text) == ["Czech,", "the", "Czech", "republic."])
+        #expect(words[0].originalText == "Check,")
+    }
+
+    @Test func correctionsForAnExistingProject() throws {
+        var (p, _, _) = makeSimpleProject()
+        var v = Vocabulary()
+        v.add("Prague", misheardAs: ["w3"])
+        let ops = v.corrections(in: p)
+        #expect(ops.count == 1)
+        for op in ops { try p.apply(op) }
+        #expect(p.transcripts[0].words[3].text == "Prague")
+    }
+}

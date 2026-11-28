@@ -20,6 +20,8 @@ nonisolated struct Transcriber {
     let sourceURL: URL
     /// Scratch folder for the chunk files; deleted afterwards.
     let workFolder: URL
+    /// Names and words to spell right (TXT-010): a hint for whisper, and fixes afterwards.
+    var vocabulary = Vocabulary()
 
     enum Failure: LocalizedError {
         case whisperMissing, modelMissing(URL), whisperFailed(String)
@@ -76,7 +78,7 @@ nonisolated struct Transcriber {
         }
         progress(0.05)
 
-        try await Self.runWhisper(whisper, files: files) { p in progress(0.05 + 0.93 * p) }
+        try await Self.runWhisper(whisper, files: files, prompt: vocabulary.prompt) { p in progress(0.05 + 0.93 * p) }
 
         var recognized: [RecognizedChunk] = []
         for (file, range) in zip(files, chunks) {
@@ -92,6 +94,8 @@ nonisolated struct Transcriber {
         // Word edges are matched to the pauses in the audio (WordTiming).
         var words = TranscriptAssembly.words(from: recognized, levels: levels, levelsStart: audio.startTime)
         TranscriptAssembly.tagLanguages(&words, detect: Self.sentenceLanguage)
+        // "Misheard as" fixes from the vocabulary (the words keep what was heard).
+        vocabulary.correct(&words)
         progress(1)
         return Result(words: words, pauses: pauses)
     }
@@ -181,7 +185,8 @@ nonisolated struct Transcriber {
     // MARK: whisper.cpp
 
     /// Runs whisper-cli over all chunk files in one go (the model loads once).
-    static func runWhisper(_ exe: URL, files: [URL], progress: @escaping @Sendable (Double) -> Void) async throws {
+    static func runWhisper(_ exe: URL, files: [URL], prompt: String? = nil,
+                           progress: @escaping @Sendable (Double) -> Void) async throws {
         let process = Process()
         process.executableURL = exe
         var args = [
@@ -199,6 +204,11 @@ nonisolated struct Transcriber {
             "-dtw", "large.v3.turbo", "-nfa",
             "-t", "8",
         ]
+        if let prompt {
+            // The vocabulary as a hint, kept for the whole of every chunk (not just its first
+            // 30 s), so whisper prefers those spellings (TXT-010).
+            args += ["--prompt", prompt, "--carry-initial-prompt"]
+        }
         for f in files { args += ["-f", f.path] }
         process.arguments = args
         process.standardOutput = FileHandle.nullDevice

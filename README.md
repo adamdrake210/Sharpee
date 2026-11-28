@@ -61,6 +61,12 @@ directly from a terminal may not open a window):
   sentence is tagged CS or EN. A transcript isn't an edit: it isn't undoable and survives undo.
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
+- **Vocabulary (Settings ▸ Vocabulary, all projects):** names, Czech words and terms to spell
+  right, each optionally with what it's often misheard as ("Czech" ← "check"). New
+  transcriptions get the words as a hint to whisper, and the misheard spellings are fixed
+  automatically (text only; the word remembers what was heard). Quickest way to add one:
+  correct a word, then right-click it ▸ **Add to Vocabulary** (the heard spelling becomes a
+  "misheard as"). For older transcripts: **Edit Video ▸ Apply Vocabulary Fixes**.
 - **Find & replace (⇧⌘F, or Find in the transcript header):** type a word or short phrase;
   it shows how many matches there are (and how many are in cut parts) before anything
   changes. Return / the arrows step through them. **Replace All** fixes the text everywhere

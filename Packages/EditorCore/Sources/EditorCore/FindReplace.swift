@@ -24,23 +24,41 @@ public struct FindReplace: Sendable {
 
     /// Every match, in transcript order (recordings in project order).
     public func matches(in project: Project) -> [Match] {
+        project.transcripts.flatMap { t in matchRanges(in: t.words).map { Match(words: t.words[$0].map(\.id)) } }
+    }
+
+    /// Where the matches are in a list of words (positions, not overlapping).
+    func matchRanges(in words: [Word]) -> [Range<Int>] {
         let q = queryWords
-        guard !q.isEmpty else { return [] }
-        var found: [Match] = []
-        for transcript in project.transcripts {
-            let words = transcript.words
-            guard words.count >= q.count else { continue }
-            var i = 0
-            while i <= words.count - q.count {
-                if (0..<q.count).allSatisfy({ k in wordMatches(words[i + k].text, q[k], position: k, of: q.count) }) {
-                    found.append(Match(words: words[i..<(i + q.count)].map(\.id)))
-                    i += q.count
-                } else {
-                    i += 1
-                }
+        guard !q.isEmpty, words.count >= q.count else { return [] }
+        var found: [Range<Int>] = []
+        var i = 0
+        while i <= words.count - q.count {
+            if (0..<q.count).allSatisfy({ k in wordMatches(words[i + k].text, q[k], position: k, of: q.count) }) {
+                found.append(i..<(i + q.count))
+                i += q.count
+            } else {
+                i += 1
             }
         }
         return found
+    }
+
+    /// Replaces every match in a list of words directly (for a transcript that's just been
+    /// made, before it's in the project). Returns how many matches were replaced.
+    @discardableResult
+    public func replace(in words: inout [Word], with replacement: String) -> Int {
+        let r = replacement.split(whereSeparator: \.isWhitespace).map(String.init)
+        let q = queryWords
+        guard !r.isEmpty, r.count >= q.count else { return 0 }
+        let ranges = matchRanges(in: words)
+        for range in ranges {
+            for (k, i) in range.enumerated() {
+                let new = k == range.count - 1 ? r[k...].joined(separator: " ") : r[k]
+                words[i].text = replaced(words[i].text, query: q[k], with: new, position: k, of: q.count)
+            }
+        }
+        return ranges.count
     }
 
     /// The corrections that replace every match with `replacement`: one per word, in place,
@@ -74,7 +92,7 @@ public struct FindReplace: Sendable {
     // MARK: Matching one word
 
     /// "„Check," → ("„", "Check", ",").
-    static func split(_ text: String) -> (lead: Substring, core: Substring, trail: Substring) {
+    public static func split(_ text: String) -> (lead: Substring, core: Substring, trail: Substring) {
         let isPunct: (Character) -> Bool = { $0.isPunctuation || $0.isSymbol }
         let start = text.firstIndex { !isPunct($0) } ?? text.endIndex
         let end = text.lastIndex { !isPunct($0) }.map { text.index(after: $0) } ?? start

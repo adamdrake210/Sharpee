@@ -206,3 +206,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   scenes), and `Spine.mergeContinuations` joins pieces again when they carry straight on
   with the same settings. `VolumeTrack` writes the levels as flat ramps with 15 ms changes;
   its stretches must be added in time order (layer items are sorted per track first).
+- Vocabulary: whisper-cli `--prompt` only conditions the first 30 s window of each input;
+  `--carry-initial-prompt` keeps it for every window. On the test clip the hint caused no
+  inserted prompt words. The prompt is capped at ~600 characters (whisper reads about half
+  its text context, ~220 tokens, of prompt).

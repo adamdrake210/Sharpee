@@ -110,6 +110,7 @@ struct EditorCommands: Commands {
         CommandMenu("Edit Video") {
             Button("Transcribe Again") { session.transcribeAgain() }
                 .disabled(!session.canTranscribeAgain)
+            Button("Apply Vocabulary Fixes") { session.applyVocabularyFixes() }
             Divider()
             Button("Split at Playhead") { session.splitAtPlayhead() }
             Divider()
@@ -178,6 +179,15 @@ enum LaunchOptions {
         mediaApplied = true
         let defaults = UserDefaults.standard
         Task {
+            // -testVocabulary "Kipsta;Česko=Čechách": the vocabulary to use (term=misheard,…).
+            if let spec = defaults.string(forKey: "testVocabulary") {
+                var v = Vocabulary()
+                for entry in spec.split(separator: ";") {
+                    let parts = entry.split(separator: "=").map(String.init)
+                    v.add(parts[0], misheardAs: parts.count > 1 ? parts[1].split(separator: ",").map(String.init) : [])
+                }
+                VocabularyStore.vocabulary = v
+            }
             if let path = defaults.string(forKey: "newProjectFrom") {
                 await app.createProject(from: [URL(fileURLWithPath: (path as NSString).expandingTildeInPath)])
             }
