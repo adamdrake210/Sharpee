@@ -1548,3 +1548,27 @@ extension Fragment.Paste {
         #expect(free.speechSync == nil && free.mediaOffset == nil)
     }
 }
+
+@Suite struct ShortLayoutTests {
+    @Test func titlesAndCaptionsMoveOutOfYouTubesWayOnAShort() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let titles = Layer(name: "Titles", kind: .title)
+        let title = Item(start: .absolute(1), end: .absolute(4), content: .title(text: "Hi", style: "Bold"),
+                         transform: Transform(x: 0.07, y: 0.8, scale: 1))
+        try p.apply(.addLayer(vid, titles)); try p.apply(.insertItem(vid, titles.id, title))
+        try p.apply(.addCaptions(vid, from: words[0].id, through: words[5].id, Captions()))
+        let short = Shorts.make(from: ResolvedVideo(project: p, video: p.videos[0]), ranges: [TimeRange(0, 8)], name: "S",
+                                captionStyle: .bold)
+        let items = short.layers.flatMap(\.items)
+        let t = try #require(items.first { if case .title = $0.content { true } else { false } })
+        #expect(t.transform.y == Shorts.titleTransform.y)
+        let c = try #require(items.first { if case .captions = $0.content { true } else { false } })
+        #expect(c.transform == Captions.shortsCaptionsTransform)
+        if case .captions(let captions) = c.content { #expect(captions.style.name == "Bold pop") }
+        // Captions added to a vertical video go to the Shorts place too.
+        try p.apply(.addVideo(short))
+        try p.apply(.addCaptions(short.id, from: words[2].id, through: words[3].id, Captions(translateTo: .en)))
+        let added = try #require(p.videos[1].layers.flatMap(\.items).last)
+        #expect(added.transform == Captions.shortsSubtitlesTransform)
+    }
+}

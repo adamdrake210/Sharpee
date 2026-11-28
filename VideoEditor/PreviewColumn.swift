@@ -44,6 +44,8 @@ struct PreviewCanvas: View {
     let session: EditorSession
     /// While dragging the selected overlay: the new top-left, in normalised coordinates.
     @State private var dragPosition: CGPoint?
+    /// The Shorts safe-zone guides are on (button below the preview).
+    @AppStorage("ShortsSafeZones") private var showSafeZones = true
     /// While dragging a vertical Short's picture sideways: how far, in points.
     @State private var cropShift: CGFloat?
     /// While resizing an image or video by a handle: its new place and size.
@@ -100,6 +102,8 @@ struct PreviewCanvas: View {
                         .frame(height: size.height)
                         .offset(x: size.width * (centre ? 0.5 : titleSafe))
                 }
+
+                if isVertical && showSafeZones { ShortsSafeZones(size: size) }
 
                 if session.video.spine.contains(where: { $0.blur != nil }) {
                     DraftBlurChip()
@@ -565,6 +569,9 @@ struct TransportBar: View {
                     .foregroundStyle(Color(Theme.secondaryLabel))
                 Spacer()
                 Text(formatLabel).foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 12))
+                if session.video.canvas.height > session.video.canvas.width {
+                    SafeZonesToggle()
+                }
                 Menu("Fit") {
                     Button("Fit") { }
                     Button("50%") { }
@@ -588,5 +595,50 @@ struct TransportBar: View {
             .foregroundStyle(Color(Theme.label))
         }
         .padding(.horizontal, 2)
+    }
+}
+
+
+/// Where YouTube's own buttons and text sit over a Short on a phone (roughly): the top bar, the
+/// title, description and sound at the bottom, and the like / comment / share buttons down the
+/// right. Shaded, so titles and captions can be kept clear of them. Not in the export.
+struct ShortsSafeZones: View {
+    let size: CGSize
+
+    /// Fractions of the frame (from YouTube's Shorts layout on phones).
+    static let top = 0.07, bottom = 0.22, right = 0.13, rightFrom = 0.38
+
+    var body: some View {
+        let w = size.width, h = size.height
+        ZStack(alignment: .topLeading) {
+            zone(CGRect(x: 0, y: 0, width: w, height: h * Self.top), "YouTube top bar")
+            zone(CGRect(x: 0, y: h * (1 - Self.bottom), width: w, height: h * Self.bottom), "Title, description, sound")
+            zone(CGRect(x: w * (1 - Self.right), y: h * Self.rightFrom, width: w * Self.right,
+                        height: h * (1 - Self.bottom - Self.rightFrom)), "Buttons")
+        }
+        .frame(width: w, height: h, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+
+    private func zone(_ r: CGRect, _ label: String) -> some View {
+        ZStack {
+            Rectangle().fill(Color.black.opacity(0.28))
+            Rectangle().stroke(Color.white.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            Text(label).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+                .lineLimit(2).multilineTextAlignment(.center).padding(2)
+        }
+        .frame(width: r.width, height: r.height)
+        .offset(x: r.minX, y: r.minY)
+    }
+}
+
+/// The button below a Short's preview that shows or hides the safe-zone guides.
+struct SafeZonesToggle: View {
+    @AppStorage("ShortsSafeZones") private var on = true
+    var body: some View {
+        Button { on.toggle() } label: { Image(systemName: on ? "rectangle.dashed" : "rectangle") }
+            .buttonStyle(.plain)
+            .foregroundStyle(on ? Color(Theme.accent) : Color(Theme.secondaryLabel))
+            .help(on ? "Hide where YouTube's buttons and text cover a Short" : "Show where YouTube's buttons and text cover a Short")
     }
 }

@@ -273,7 +273,14 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Card** puts it on any video. The font must be installed (Manrope: fonts.google.com, download,
   double-click, Install); until then the system font is used. The card is drawn at the video's
   size and cached in `~/Library/Application Support/VideoEditor/EndCards`.
-- **Switch** between the long-form and the Shorts in the same menu (the open one is ticked);
+- **Laid out for vertical:** in a Short, titles move to the top and captions to about two thirds
+  down (translated subtitles just below), out of the parts YouTube covers on a phone. Shorts have
+  their own default caption styles: **Bold pop** (big, word by word, the spoken word yellow) and
+  **Shorts subtitle** for translations; "Make Default" in a Short sets the Shorts default.
+- **Safe zones:** the preview of a Short shades where YouTube's top bar, title/description and
+  buttons will sit (toggle with the dashed-rectangle button under the preview).
+- **Switch** between the long-form and the Shorts in the sidebar's **Videos** list (This
+  project ▸ Videos, click one) or in the same menu (the project name ▾ at the top left) (the open one is ticked);
   **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).
 - Export works as usual and names the file "<project> - <Short name>.mp4". Titles and
   captions keep the same pixel size as in the long-form (sized from the frame's shorter side).

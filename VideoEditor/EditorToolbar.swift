@@ -96,7 +96,11 @@ struct ProjectSwitcherButton: View {
                 .disabled(session.packageURL == nil)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(session.project.name).font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 3) {
+                    Text(session.project.name).font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color(Theme.secondaryLabel))
+                }
                 Text("\(session.video.name) · \(Timecode.string(session.duration, decimals: 0))")
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
             }

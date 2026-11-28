@@ -72,7 +72,15 @@ public struct CaptionStyle: Codable, Sendable, Hashable {
         return s
     }()
 
-    public static let builtIn: [CaptionStyle] = [.clean, .boxed, .bold, .subtitle]
+    /// Translated subtitles big enough for a phone: for Shorts.
+    public static let shortsSubtitle: CaptionStyle = {
+        var s = CaptionStyle(name: "Shorts subtitle")
+        s.size = 54; s.weight = 0.5; s.shadow = false; s.boxColor = "#000000"; s.boxOpacity = 0.6
+        s.maxCharacters = 34; s.maxWidth = 0.85
+        return s
+    }()
+
+    public static let builtIn: [CaptionStyle] = [.clean, .boxed, .bold, .subtitle, .shortsSubtitle]
 }
 
 /// What a captions item shows (ItemContent.captions).
@@ -99,6 +107,18 @@ public struct Captions: Codable, Sendable, Hashable {
     public static let captionsTransform = Transform(x: 0.5, y: 0.80)
     public static let subtitlesTransform = Transform(x: 0.5, y: 0.955)
     public var defaultTransform: Transform { translateTo == nil ? Self.captionsTransform : Self.subtitlesTransform }
+
+    /// On a vertical Short, YouTube covers the bottom fifth (title, description, buttons) and
+    /// the right edge (like, comment…): captions sit higher, about two thirds of the way down,
+    /// with translated subtitles just below them.
+    public static let shortsCaptionsTransform = Transform(x: 0.5, y: 0.64)
+    public static let shortsSubtitlesTransform = Transform(x: 0.5, y: 0.73)
+
+    /// Where new captions go on a frame of this shape.
+    public func defaultTransform(on canvas: Canvas) -> Transform {
+        guard canvas.height > canvas.width else { return defaultTransform }
+        return translateTo == nil ? Self.shortsCaptionsTransform : Self.shortsSubtitlesTransform
+    }
 }
 
 /// One caption on screen.
@@ -299,7 +319,7 @@ extension Project {
         let first = resolved.keptWords[min(a, b)], last = resolved.keptWords[max(a, b)]
         let range = TimeRange(resolved.wordTimes[first]!.start, resolved.wordTimes[last]!.end)
         let item = Item(start: .word(first, edge: .start, offset: 0), end: .word(last, edge: .end, offset: 0),
-                        content: .captions(captions), transform: captions.defaultTransform)
+                        content: .captions(captions), transform: captions.defaultTransform(on: videos[v].canvas))
 
         let free = videos[v].layers.indices.reversed().first { l in
             let layer = videos[v].layers[l]

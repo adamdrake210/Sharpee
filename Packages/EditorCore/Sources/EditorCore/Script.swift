@@ -50,7 +50,9 @@ public enum Script {
             let seg = placed.segment
             let source = seg.source
             // Blank scenes (EDIT-008) aren't recordings: no number, nothing to transcribe.
-            let isBlank = project.source(source)?.isBlank == true || untranscribed.contains(source)
+            // (A still image, e.g. an end card, has nothing to transcribe either.)
+            let isBlank = project.source(source)?.isBlank == true || project.source(source)?.kind == .image
+                || untranscribed.contains(source)
             if recordingNumbers[source] == nil, !isBlank { recordingNumbers[source] = recordingNumbers.count + 1 }
 
             // A new recording starts: divider (but not before the very first one, unless it

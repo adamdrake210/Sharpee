@@ -43,12 +43,12 @@ struct CaptionInspector: View {
             HStack(spacing: 8) {
                 Button("Save Style…") { newName = style.name; naming = true }.frame(maxWidth: .infinity)
                 Button(isDefault ? "Default Style" : "Make Default") {
-                    CaptionLibrary.setDefault(style.name, translated: captions.translateTo != nil)
+                    CaptionLibrary.setDefault(style.name, translated: captions.translateTo != nil, short: isShort)
                     if CaptionLibrary.style(named: style.name) != style { CaptionLibrary.save(style) }
                     draft = nil
                 }
                 .disabled(isDefault)
-                .help(captions.translateTo == nil ? "New captions get this style." : "New translated subtitles get this style.")
+                .help((captions.translateTo == nil ? "New captions" : "New translated subtitles") + (isShort ? " in Shorts get this style." : " get this style."))
                 .frame(maxWidth: .infinity)
             }
             .padding(14)
@@ -70,8 +70,12 @@ struct CaptionInspector: View {
     }
 
     private var isDefault: Bool {
-        CaptionLibrary.isDefault(style.name, translated: captions.translateTo != nil)
-            && CaptionLibrary.defaultStyle(translated: captions.translateTo != nil) == style
+        CaptionLibrary.isDefault(style.name, translated: captions.translateTo != nil, short: isShort)
+            && CaptionLibrary.defaultStyle(translated: captions.translateTo != nil, short: isShort) == style
+    }
+
+    /// In a Short, "Make Default" sets the Shorts default (they have their own).
+    private var isShort: Bool { session.video.kind == .short
     }
 
     // MARK: Sections

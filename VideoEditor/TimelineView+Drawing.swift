@@ -253,7 +253,7 @@ extension TimelineView {
             }
             Theme.spineTrack.setFill()
             NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.wordsHeight + m.waveformHeight).fill()
-            if !run.isBlank {       // a blank scene is silent
+            if !run.isBlank && session.project.source(run.source)?.kind != .image {   // blank scenes and images are silent
                 let wave = NSRect(x: r.minX, y: film.maxY + m.wordsHeight, width: r.width, height: m.waveformHeight)
                 drawWaveform(run, in: wave)
                 drawVolumes(over: wave, run: run)

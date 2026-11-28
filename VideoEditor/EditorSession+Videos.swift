@@ -32,7 +32,9 @@ extension EditorSession {
     @discardableResult
     func newShort(ranges: [TimeRange], name: String? = nil, from source: VideoID? = nil) -> VideoID? {
         let from = source.flatMap { project.video($0) }.map { ResolvedVideo(project: project, video: $0) } ?? resolved
-        let short = Shorts.make(from: from, ranges: ranges, name: name ?? Shorts.nextName(in: project))
+        let short = Shorts.make(from: from, ranges: ranges, name: name ?? Shorts.nextName(in: project),
+                                captionStyle: CaptionLibrary.defaultStyle(translated: false, short: true),
+                                subtitleStyle: CaptionLibrary.defaultStyle(translated: true, short: true))
         guard !short.spine.isEmpty else { lastError = "Those stretches are empty."; return nil }
         var ops: [EditOperation] = [.addVideo(short)]
         // The end card (Settings ▸ General), in the same undo step.

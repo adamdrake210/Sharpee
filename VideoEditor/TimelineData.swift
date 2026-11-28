@@ -128,7 +128,8 @@ struct TimelineData {
             guard let first = current.first, let last = current.last else { return }
             let source = first.segment.source
             let isBlank = project.source(source)?.isBlank == true
-            if numbers[source] == nil, !isBlank { numbers[source] = numbers.count + 1 }
+            // Only recordings are numbered ("Recording 2"), not still images such as an end card.
+            if numbers[source] == nil, !isBlank, project.source(source)?.kind != .image { numbers[source] = numbers.count + 1 }
             runs.append(SpineRun(source: source, name: isBlank ? "Blank scene" : project.source(source)?.name ?? "Recording",
                                  recordingNumber: numbers[source] ?? 0, isBlank: isBlank,
                                  time: TimeRange(first.timeline.start, last.timeline.end), segments: current))

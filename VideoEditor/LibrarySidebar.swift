@@ -11,6 +11,7 @@ import EditorCore
 struct LibrarySidebar: View {
     let session: EditorSession
     @State private var search = ""
+    @State private var videosExpanded = true
     @State private var mediaExpanded = true
     @State private var takesExpanded = false
     @State private var combosExpanded = true
@@ -32,6 +33,18 @@ struct LibrarySidebar: View {
                 .padding(.bottom, 4)
             List {
                 Section("This project") {
+                    // The project's videos (the long-form and its Shorts): click one to open it.
+                    DisclosureGroup(isExpanded: $videosExpanded) {
+                        ForEach(session.videos) { video in
+                            VideoRow(session: session, video: video)
+                        }
+                        Button { session.shortBriefShown = true } label: {
+                            Label("New Short with AI…", systemImage: "sparkles").font(.system(size: 12))
+                        }
+                        .buttonStyle(.borderless)
+                    } label: {
+                        LibrarySectionRow(name: "Videos", symbol: "film", count: session.videos.count)
+                    }
                     DisclosureGroup(isExpanded: $mediaExpanded) {
                         ForEach(session.project.sources.filter { $0.kind != .audio && !$0.isBlank && matches($0.name) }) { source in
                             MediaItemRow(source: source)
@@ -232,6 +245,37 @@ struct LibraryMediaRow: View {
         .contextMenu {
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
             Button("Move to Trash") { try? library.moveToTrash(entry) }
+        }
+    }
+}
+
+
+/// A video of the project in the sidebar: landscape or portrait icon, name, length. Click to open
+/// it; the open one is highlighted.
+struct VideoRow: View {
+    let session: EditorSession
+    let video: Video
+
+    var body: some View {
+        let open = video.id == session.videoID
+        HStack(spacing: 8) {
+            Image(systemName: video.kind == .short ? "rectangle.portrait" : "rectangle")
+                .foregroundStyle(open ? Color(Theme.accent) : Color(Theme.secondaryLabel))
+                .frame(width: 18)
+            Text(video.name).lineLimit(1).fontWeight(open ? .semibold : .regular)
+            Spacer()
+            Text(Timecode.string(ResolvedVideo(project: session.project, video: video).duration, decimals: 0))
+                .font(.system(size: 11).monospacedDigit()).foregroundStyle(Color(Theme.secondaryLabel))
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { session.switchVideo(video.id) }
+        .help(open ? "Open now" : "Open \(video.name)")
+        .contextMenu {
+            Button("Open") { session.switchVideo(video.id) }
+            Button("Rename…") { session.switchVideo(video.id); session.renamingVideo = true }
+            Button("Delete…") { session.switchVideo(video.id); session.deletingVideo = true }
+                .disabled(session.videos.count < 2)
         }
     }
 }

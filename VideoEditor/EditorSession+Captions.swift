@@ -38,6 +38,39 @@ enum CaptionLibrary {
 
     static func delete(_ name: String) { saved.removeAll { $0.name == name } }
 
+    /// Shorts have their own defaults: big word-by-word captions ("Bold pop") and phone-sized
+    /// subtitles ("Shorts subtitle").
+    private static let shortKey = "CaptionDefaultShortStyle"
+    private static let shortSubtitleKey = "CaptionDefaultShortSubtitleStyle"
+
+    private static func key(translated: Bool, short: Bool) -> String {
+        switch (translated, short) {
+        case (false, false): defaultKey
+        case (true, false): subtitleKey
+        case (false, true): shortKey
+        case (true, true): shortSubtitleKey
+        }
+    }
+
+    /// The style new captions (as spoken) or translated subtitles get, in a long-form video or a Short.
+    static func defaultStyle(translated: Bool, short: Bool) -> CaptionStyle {
+        let fallback: CaptionStyle = switch (translated, short) {
+        case (false, false): .clean
+        case (true, false): .subtitle
+        case (false, true): .bold
+        case (true, true): .shortsSubtitle
+        }
+        return style(named: UserDefaults.standard.string(forKey: key(translated: translated, short: short))) ?? fallback
+    }
+
+    static func setDefault(_ name: String, translated: Bool, short: Bool) {
+        UserDefaults.standard.set(name, forKey: key(translated: translated, short: short))
+    }
+
+    static func isDefault(_ name: String, translated: Bool, short: Bool) -> Bool {
+        defaultStyle(translated: translated, short: short).name == name
+    }
+
     /// The style new captions get (as spoken) and new translated subtitles get.
     static func defaultStyle(translated: Bool) -> CaptionStyle {
         let name = UserDefaults.standard.string(forKey: translated ? subtitleKey : defaultKey)
@@ -81,7 +114,8 @@ extension EditorSession {
 
     private func addCaptions(from: WordID, through: WordID, translateTo: Language?, label: String) {
         let before = Set(video.layers.flatMap(\.items).map(\.id))
-        let captions = Captions(style: CaptionLibrary.defaultStyle(translated: translateTo != nil), translateTo: translateTo)
+        let captions = Captions(style: CaptionLibrary.defaultStyle(translated: translateTo != nil, short: video.kind == .short),
+                                translateTo: translateTo)
         perform(.addCaptions(videoID, from: from, through: through, captions), label: label)
         // Select the new item, so the inspector shows its settings.
         if let item = video.layers.flatMap(\.items).first(where: { !before.contains($0.id) }) {

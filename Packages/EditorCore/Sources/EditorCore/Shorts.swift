@@ -10,7 +10,12 @@ import Foundation
 public enum Shorts {
     /// A Short playing `ranges` (timeline times of `resolved`'s video) one after another, in the
     /// order given (so a strong line from later can open it as a hook).
-    public static func make(from resolved: ResolvedVideo, ranges: [TimeRange], name: String) -> Video {
+    ///
+    /// Titles and captions are moved for the vertical frame (out of the parts YouTube covers):
+    /// titles to the top, captions about two thirds down, in `captionStyle` / `subtitleStyle`
+    /// if given (the Shorts defaults).
+    public static func make(from resolved: ResolvedVideo, ranges: [TimeRange], name: String,
+                            captionStyle: CaptionStyle? = nil, subtitleStyle: CaptionStyle? = nil) -> Video {
         let ranges = ranges.map { TimeRange(max(0, $0.start), min(resolved.duration, $0.end)) }
             .filter { $0.duration > 0.05 }
         var short = Video(name: name, kind: .short, canvas: .portrait)
@@ -56,6 +61,15 @@ public enum Shorts {
                       ranges.contains(where: { min($0.end, t.end) - max($0.start, t.start) > 0.05 }) else { continue }
                 var new = item
                 new.id = ItemID()
+                switch item.content {
+                case .title:
+                    new.transform.x = titleTransform.x; new.transform.y = titleTransform.y
+                case .captions(var c):
+                    new.transform = c.defaultTransform(on: short.canvas)
+                    if let style = c.translateTo == nil ? captionStyle : subtitleStyle { c.style = style }
+                    new.content = .captions(c)
+                default: break
+                }
                 // Fixed times: from where it starts in the first stretch it's in, to where it ends
                 // in the last one (stretches after the first in a row only if they follow on).
                 let inside = ranges.indices.filter { overlaps(ranges[$0], t) }
@@ -71,6 +85,9 @@ public enum Shorts {
         }
         return short
     }
+
+    /// Where a title goes on a Short: near the top, clear of YouTube's top bar.
+    public static let titleTransform = Transform(x: 0.07, y: 0.12)
 
     /// "Short 1", "Short 2"…: the next free name.
     public static func nextName(in project: Project) -> String {
