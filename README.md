@@ -221,6 +221,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - **Adjust by hand:** drag the picture sideways in the preview, or use the scene inspector's
   **Framing** slider; that scene then keeps that crop (**Follow Face** goes back). The Framing
   section also switches following off for the whole Short (centre crop).
+- **Let the AI make one (SHORT-002):** project name ▸ **New Short with AI…**, describe it ("the bit
+  about why we stayed in Czechia, start with the healthcare line") and pick a length. Claude
+  reads the long-form's transcript, picks whole sentences (a strong line from later can open it
+  as a hook) and makes the Short; the command bar shows the steps, and one ⌘Z removes it.
+  Agents can do the same with the `create_short` tool (word numbers or times, in play order),
+  and other tools can ask with `POST /api/shorts {"brief": "…", "max_seconds": 45}` (SHORT-003),
+  which waits and returns the Short's name, length and Claude's reasoning.
 - **Switch** between the long-form and the Shorts in the same menu (the open one is ticked);
   **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).
 - Export works as usual and names the file "<project> - <Short name>.mp4". Titles and

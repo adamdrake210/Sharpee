@@ -97,6 +97,11 @@ final class AgentServer {
             return await mcp(request, session: session)
         case ("GET", "/mcp"), ("DELETE", "/mcp"):
             return LocalServer.Response(status: 405)          // no server-sent event stream
+        case ("POST", "/api/shorts"):
+            // SHORT-003: another tool asks for a Short from a brief; the app's assistant makes it.
+            let body = (try? JSONSerialization.jsonObject(with: request.body.isEmpty ? Data("{}".utf8) : request.body)) as? [String: Any] ?? [:]
+            return await makeShort(brief: body["brief"] as? String ?? "", maxSeconds: (body["max_seconds"] as? NSNumber)?.intValue ?? 60,
+                                   session: session)
         case ("GET", "/api"):
             return .json(200, ["tools": AgentTools.tools.map { ["name": $0.name, "description": $0.description, "arguments": $0.schema] }])
         case ("GET", let path) where path.hasPrefix("/api/"):
@@ -113,6 +118,25 @@ final class AgentServer {
         default:
             return .json(404, ["error": "Unknown path. GET /api lists what there is; MCP is at /mcp."])
         }
+    }
+
+    /// Runs "New Short with AI" and waits for it to finish (up to 5 minutes).
+    private func makeShort(brief: String, maxSeconds: Int, session: EditorSession) async -> LocalServer.Response {
+        guard APIKeyStore.key != nil || AssistantClient.testURL != nil else {
+            return .json(400, ["ok": false, "error": "No Anthropic API key in the video editor's Settings."])
+        }
+        guard !session.assistant.isRunning else { return .json(409, ["ok": false, "error": "The assistant is busy; try again shortly."]) }
+        let before = Set(session.project.videos.map(\.id))
+        session.makeShortWithAI(brief: brief, maxSeconds: max(10, min(180, maxSeconds)))
+        for _ in 0..<600 where session.assistant.isRunning { try? await Task.sleep(for: .milliseconds(500)) }
+        let made = session.project.videos.first { !before.contains($0.id) }
+        var result: [String: Any] = ["ok": made != nil, "reply": session.assistant.reply ?? ""]
+        if let made {
+            result["short"] = made.name
+            result["duration"] = NSDecimalNumber(string: String(format: "%.2f", ResolvedVideo(project: session.project, video: made).duration))
+        }
+        if let error = session.assistant.error { result["error"] = error }
+        return .json(made != nil ? 200 : 500, result)
     }
 
     private func rest(_ name: String, _ args: [String: Any], session: EditorSession, agent: String) async -> LocalServer.Response {

@@ -603,6 +603,8 @@ final class EditorSession {
     /// The Rename Video prompt and the Delete Video question are showing (toolbar ▸ project name).
     var renamingVideo = false
     var deletingVideo = false
+    /// The "New Short with AI…" brief box (toolbar ▸ project name).
+    var shortBriefShown = false
 
     func undo() { editor.undo(); clampAfterEdit() }
     func redo() { editor.redo(); clampAfterEdit() }

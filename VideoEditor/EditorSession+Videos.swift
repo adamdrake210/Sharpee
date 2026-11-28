@@ -27,10 +27,12 @@ extension EditorSession {
         newShort(ranges: [range])
     }
 
-    /// A Short playing these stretches of the current video, added as one undoable edit.
+    /// A Short playing these stretches (in this order) of the current video, or of `source`,
+    /// added as one undoable edit and opened.
     @discardableResult
-    func newShort(ranges: [TimeRange], name: String? = nil) -> VideoID? {
-        let short = Shorts.make(from: resolved, ranges: ranges, name: name ?? Shorts.nextName(in: project))
+    func newShort(ranges: [TimeRange], name: String? = nil, from source: VideoID? = nil) -> VideoID? {
+        let from = source.flatMap { project.video($0) }.map { ResolvedVideo(project: project, video: $0) } ?? resolved
+        let short = Shorts.make(from: from, ranges: ranges, name: name ?? Shorts.nextName(in: project))
         guard !short.spine.isEmpty else { lastError = "Those stretches are empty."; return nil }
         perform(.addVideo(short), label: "New Short \"\(short.name)\"")
         guard project.video(short.id) != nil else { return nil }
@@ -69,11 +71,82 @@ struct VideoPrompts: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             }
             .onChange(of: session.renamingVideo) { if session.renamingVideo { name = session.video.name } }
+            .sheet(isPresented: $session.shortBriefShown) { ShortBriefSheet(session: session) }
             .confirmationDialog("Delete \"\(session.video.name)\"?", isPresented: $session.deletingVideo) {
                 Button("Delete Video", role: .destructive) { session.deleteVideo(session.videoID) }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Its cuts, titles and captions go; the recordings, transcript and the other videos stay. ⌘Z brings it back.")
             }
+    }
+}
+
+// MARK: - A Short made by the AI from a brief (SHORT-002, SHORT-003)
+
+extension EditorSession {
+    /// Asks Claude to make a Short from the long-form, following `brief` ("the bit about why we
+    /// stayed in Czechia, hook first"). It reads the transcript, picks the sentences and calls
+    /// `create_short`; progress shows in the command bar. One undo step.
+    func makeShortWithAI(brief: String, maxSeconds: Int = 60) {
+        let long = videos.first { $0.kind == .longForm } ?? video
+        let instruction = """
+            Make a YouTube Short (vertical, at most \(maxSeconds) seconds) from the video "\(long.name)".
+            The user's brief: \(brief.isEmpty ? "pick the most interesting, self-contained moment" : brief)
+
+            Read its transcript with get_transcript (video: "\(long.name)"). Choose whole sentences that \
+            make sense on their own; open with a strong hook (a stretch from later in the video may go \
+            first). Keep the total under \(maxSeconds) seconds (word start times show the length). Then \
+            call create_short once with the stretches as word numbers, in play order, and a short name \
+            that says what it's about. Finally say in one or two sentences what you chose and why.
+            """
+        commandBarShown = true
+        assistant.start(instruction, session: self)
+    }
+
+}
+
+/// New Short with AI…: what the Short should be about (SHORT-002).
+struct ShortBriefSheet: View {
+    @Bindable var session: EditorSession
+    @State private var brief = ""
+    @State private var seconds = 60
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("New Short with AI").font(.system(size: 15, weight: .semibold))
+            Text("Describe the Short: which part, the hook, anything to leave out. Claude picks the sentences from the long-form and makes a vertical Short that follows your face.")
+                .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
+                .fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $brief)
+                .font(.system(size: 13))
+                .frame(height: 110)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(Theme.controlBorder)))
+                .overlay(alignment: .topLeading) {
+                    if brief.isEmpty {
+                        Text("e.g. the bit about why we stayed in Czechia, start with the healthcare line")
+                            .font(.system(size: 13)).foregroundStyle(.tertiary).padding(6).allowsHitTesting(false)
+                    }
+                }
+            Picker("Length", selection: $seconds) {
+                Text("Up to 30 s").tag(30); Text("Up to 45 s").tag(45); Text("Up to 60 s").tag(60); Text("Up to 90 s").tag(90)
+            }
+            .pickerStyle(.segmented)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Make Short") {
+                    session.makeShortWithAI(brief: brief.trimmingCharacters(in: .whitespacesAndNewlines), maxSeconds: seconds)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(APIKeyStore.key == nil && AssistantClient.testURL == nil)
+            }
+            if APIKeyStore.key == nil && AssistantClient.testURL == nil {
+                Text("Add your Anthropic API key in Settings (⌘,) first.").font(.system(size: 11)).foregroundStyle(.orange)
+            }
+        }
+        .padding(18)
+        .frame(width: 460)
     }
 }

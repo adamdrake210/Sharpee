@@ -8,10 +8,11 @@ import Foundation
 /// music and captions over those stretches come along; after that the two videos are edited
 /// independently (PROJ-003).
 public enum Shorts {
-    /// A Short playing `ranges` (timeline times of `resolved`'s video) one after another.
+    /// A Short playing `ranges` (timeline times of `resolved`'s video) one after another, in the
+    /// order given (so a strong line from later can open it as a hook).
     public static func make(from resolved: ResolvedVideo, ranges: [TimeRange], name: String) -> Video {
         let ranges = ranges.map { TimeRange(max(0, $0.start), min(resolved.duration, $0.end)) }
-            .filter { $0.duration > 0.05 }.sorted { $0.start < $1.start }
+            .filter { $0.duration > 0.05 }
         var short = Video(name: name, kind: .short, canvas: .portrait)
         let long = resolved.video
 
@@ -40,16 +41,11 @@ public enum Shorts {
             }
         }
 
-        // Long-form time → Short time (clamped into the nearest stretch).
-        func shortTime(_ t: Double) -> Double {
-            var before = 0.0
-            for range in ranges {
-                if t < range.start { return before }
-                if t <= range.end { return before + t - range.start }
-                before += range.duration
-            }
-            return before
-        }
+        // Where each stretch starts in the Short.
+        var position: [Double] = []
+        var total = 0.0
+        for range in ranges { position.append(total); total += range.duration }
+        func overlaps(_ r: TimeRange, _ t: TimeRange) -> Bool { min(r.end, t.end) - max(r.start, t.start) > 0.05 }
 
         // 2. Items over those stretches, with new ids. Items attached to words stay attached
         // (the words are shared); fixed-time ones are moved to the Short's times.
@@ -60,8 +56,15 @@ public enum Shorts {
                       ranges.contains(where: { min($0.end, t.end) - max($0.start, t.start) > 0.05 }) else { continue }
                 var new = item
                 new.id = ItemID()
-                if case .absolute(let s) = item.start { new.start = .absolute(shortTime(s)) }
-                if case .absolute(let e) = item.end { new.end = .absolute(shortTime(e)) }
+                // Fixed times: from where it starts in the first stretch it's in, to where it ends
+                // in the last one (stretches after the first in a row only if they follow on).
+                let inside = ranges.indices.filter { overlaps(ranges[$0], t) }
+                if let a = inside.first {
+                    var b = a
+                    while inside.contains(b + 1) { b += 1 }
+                    if case .absolute = item.start { new.start = .absolute(position[a] + max(0, t.start - ranges[a].start)) }
+                    if case .absolute = item.end { new.end = .absolute(position[b] + min(ranges[b].duration, t.end - ranges[b].start)) }
+                }
                 copy.items.append(new)
             }
             if !copy.items.isEmpty { short.layers.append(copy) }

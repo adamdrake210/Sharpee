@@ -35,9 +35,22 @@ enum AgentTools {
                  description: "The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). Call this first.",
                  properties: [:]),
             Tool(name: "get_transcript",
-                 description: "The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time.",
+                 description: "The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time, or another video of the project (by name).",
                  properties: ["from": number("Start of the stretch, seconds (default 0)"),
-                              "to": number("End of the stretch, seconds (default the end)")]),
+                              "to": number("End of the stretch, seconds (default the end)"),
+                              "video": string("A video of the project by name (default: the open one)")]),
+            Tool(name: "create_short",
+                 description: "Makes a vertical Short (1080×1920) in the same project from stretches of the long-form video, played in the order given (e.g. a hook first). Give whole sentences as word numbers from get_transcript of the long-form (from_word…to_word, inclusive), or times in seconds. Cuts, zooms, titles and captions inside the stretches come along; the crop follows the speaker's face. The new Short is opened.",
+                 properties: ["stretches": ["type": "array", "description": "In play order",
+                                            "items": ["type": "object", "properties": [
+                                                "from_word": ["type": "integer"], "to_word": ["type": "integer"],
+                                                "from": ["type": "number"], "to": ["type": "number"]]]],
+                              "name": string("Name of the Short (default \"Short N\")"),
+                              "from_video": string("Make it from this video instead of the long-form")],
+                 required: ["stretches"]),
+            Tool(name: "switch_video",
+                 description: "Opens another video of the project (the long-form or a Short, by name) so the other tools work on it.",
+                 properties: ["name": string("Video name")], required: ["name"]),
             Tool(name: "list_library",
                  description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.",
                  properties: [:]),
@@ -127,7 +140,14 @@ enum AgentTools {
     private static func call(_ name: String, _ args: [String: Any], session s: EditorSession, agent: String) async throws -> Any {
         switch name {
         case "get_overview": return overview(s)
-        case "get_transcript": return transcript(s, from: double(args["from"]), to: double(args["to"]))
+        case "get_transcript":
+            let video = try (args["video"] as? String).map { try findVideo($0, in: s) }
+            return transcript(s, from: double(args["from"]), to: double(args["to"]), video: video)
+        case "create_short": return try createShort(args, session: s)
+        case "switch_video":
+            let video = try findVideo(args["name"] as? String ?? "", in: s)
+            s.switchVideo(video.id)
+            return ["open": video.name, "duration": round(s.resolved.duration)]
         case "list_library": return library()
         case "add_media": return try await addMedia(args, session: s)
         case "add_title": return try addTitle(args, session: s)
@@ -208,13 +228,17 @@ enum AgentTools {
                 return d
              }]
         }
-        return ["project": s.project.name, "video": s.video.name, "duration": round(r.duration),
+        let videos = s.project.videos.map { v -> [String: Any] in
+            ["name": v.name, "kind": v.kind == .short ? "short" : "long-form", "open": v.id == s.videoID,
+             "duration": round(ResolvedVideo(project: s.project, video: v).duration)]
+        }
+        return ["project": s.project.name, "video": s.video.name, "videos": videos, "duration": round(r.duration),
                 "canvas": "\(s.video.canvas.width)x\(s.video.canvas.height)", "playhead": round(s.playhead),
                 "selection": selection, "scenes": scenes, "layers": layers]
     }
 
-    static func transcript(_ s: EditorSession, from: Double?, to: Double?) -> String {
-        let r = s.resolved
+    static func transcript(_ s: EditorSession, from: Double?, to: Double?, video: Video? = nil) -> String {
+        let r = video.map { ResolvedVideo(project: s.project, video: $0) } ?? s.resolved
         var lines = ["# number start text (seconds on the edited timeline)"]
         for (i, id) in r.keptWords.enumerated() {
             guard let t = r.wordTimes[id] else { continue }
@@ -370,6 +394,42 @@ enum AgentTools {
         if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
         s.updateItem(item, label: "Change \(item.label)")
         return ["id": raw, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
+    }
+
+    /// A video of the project by name (any case; a unique part of the name is enough).
+    private static func findVideo(_ name: String, in s: EditorSession) throws -> Video {
+        let wanted = name.lowercased()
+        if let exact = s.project.videos.first(where: { $0.name.lowercased() == wanted }) { return exact }
+        let partial = s.project.videos.filter { $0.name.lowercased().contains(wanted) }
+        guard partial.count == 1 else {
+            throw Failure("No single video called \"\(name)\". The videos are: \(s.project.videos.map(\.name).joined(separator: ", ")).")
+        }
+        return partial[0]
+    }
+
+    private static func createShort(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let source = try (args["from_video"] as? String).map { try findVideo($0, in: s) }
+            ?? s.project.videos.first { $0.kind == .longForm } ?? s.video
+        let r = ResolvedVideo(project: s.project, video: source)
+        let words = r.keptWords
+        var ranges: [TimeRange] = []
+        for stretch in args["stretches"] as? [[String: Any]] ?? [] {
+            if let a = (stretch["from_word"] as? NSNumber)?.intValue, let b = (stretch["to_word"] as? NSNumber)?.intValue {
+                guard words.indices.contains(a), words.indices.contains(b), a <= b,
+                      let start = r.wordTimes[words[a]]?.start, let end = r.wordTimes[words[b]]?.end else {
+                    throw Failure("Word numbers must be between 0 and \(words.count - 1) (from get_transcript of \(source.name)), from ≤ to.")
+                }
+                ranges.append(TimeRange(start, end))
+            } else if let from = double(stretch["from"]), let to = double(stretch["to"]), to > from {
+                ranges.append(TimeRange(from, to))
+            } else {
+                throw Failure("Each stretch needs from_word/to_word or from/to.")
+            }
+        }
+        guard !ranges.isEmpty else { throw Failure("Give at least one stretch.") }
+        guard let id = s.newShort(ranges: ranges, name: args["name"] as? String, from: source.id),
+              let short = s.project.video(id) else { throw Failure("Couldn't make the Short.") }
+        return ["short": short.name, "duration": round(s.resolved.duration), "stretches": ranges.count]
     }
 
     private static func cut(_ args: [String: Any], session s: EditorSession) throws -> Any {

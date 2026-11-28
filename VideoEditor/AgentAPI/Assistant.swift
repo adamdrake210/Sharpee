@@ -159,6 +159,8 @@ final class AssistantRun {
         case "set_scene": "Changing a scene…"
         case "add_captions": "Adding captions…"
         case "seek": "Moving the playhead…"
+        case "create_short": "Making the Short…"
+        case "switch_video": "Opening \(input["name"] as? String ?? "a video")…"
         case "undo": "Undoing…"
         default: "Working…"
         }

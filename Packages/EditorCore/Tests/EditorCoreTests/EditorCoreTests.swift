@@ -1323,14 +1323,15 @@ extension Fragment.Paste {
         try p.apply(.insertItem(vid, titles.id, inside)); try p.apply(.insertItem(vid, titles.id, outside))
 
         let long = ResolvedVideo(project: p, video: p.videos[0])
-        // Two stretches: 0–4 s and 6–7 s of the edited long-form.
+        // Two stretches, in this order: 6–7 s (a hook) then 0–4 s of the edited long-form.
         let short = Shorts.make(from: long, ranges: [TimeRange(6, 7), TimeRange(0, 4)], name: Shorts.nextName(in: p))
+        #expect(short.spine.first.map { $0.range.start } == long.segments.first { $0.timeline.contains(6) }.map { $0.segment.range.start + 6 - $0.timeline.start })
         #expect(short.name == "Short 1" && short.kind == .short && short.canvas == .portrait)
         try p.apply(.addVideo(short))
         let r = ResolvedVideo(project: p, video: p.videos[1])
         #expect(abs(r.duration - 5) < 1e-9)
         #expect(r.wordTimes[words[1].id] == nil)                    // the long-form's cut carries over
-        #expect(p.videos[1].spine.last?.startsScene == true)        // the second stretch is a new scene
+        #expect(p.videos[1].spine[1].startsScene)                  // the second stretch is a new scene
         let titleTexts = p.videos[1].layers.flatMap(\.items).compactMap { if case .title(let t, _) = $0.content { t } else { nil } }
         #expect(titleTexts == ["In"])                               // only items over the stretches
         let bed = try #require(p.videos[1].layers.first { $0.kind == .music }?.items.first)

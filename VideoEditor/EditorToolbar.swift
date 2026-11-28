@@ -80,6 +80,8 @@ struct ProjectSwitcherButton: View {
                     }
                 }
             }
+            Button("New Short with AI…") { session.shortBriefShown = true }
+                .help("Describe the Short; Claude picks the sentences from the long-form")
             Button("New Short from Selection") { session.newShortFromSelection() }
                 .disabled(session.selectedTimeRange == nil)
                 .help("Select words in the transcript (or a stretch of the timeline) first")
