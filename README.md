@@ -154,6 +154,12 @@ on layers are exported too.
   waveform, starting where the clip starts in its file and smaller when its volume is down.
 - **Sounds, music and videos on layers:** select the item; the inspector has a Volume slider
   and mute button. Muting the scene under a music bed leaves the music playing.
+- **Fades:** a sound or music item can fade in at its start and out at its end (inspector ▸
+  Fade, up to 10 s, or drag the round handles at the top corners of the selected clip).
+- **Lower under speech (ducking):** music turns down while you talk in the scenes and back up
+  in pauses longer than a second (inspector ▸ Lower under speech, to 0–80% of its volume).
+  New music has it on at 30%. Speech in a muted scene doesn't count. The clip's waveform shows
+  the fades and ducking as they'll be heard.
 - Levels go from 0 to **200%**, so a quiet take can be made louder (Selection Volume ▸ 150% /
   200%, or the sliders). Above 100% an audio tap multiplies the sound and softly rounds off
   peaks that would clip; louder stretches are tinted blue on the timeline. Levels change

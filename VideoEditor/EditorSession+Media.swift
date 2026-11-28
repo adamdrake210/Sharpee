@@ -146,6 +146,8 @@ extension EditorSession {
         var item = Item(start: start, end: end, content: .media(source.id, speechLocked: false),
                         transform: Self.defaultTransform(source, kind: kind, canvas: video.canvas))
         item.chromaKey = chromaKey
+        // Music turns itself down while you speak (it can be switched off in the inspector).
+        if layerKind == .music { item.duck = AudioEnvelope.defaultDuck }
         ops.append(.insertItem(videoID, layerID, item))
         if let v = project.videos.firstIndex(where: { $0.id == videoID }),
            let l = project.videos[v].layers.firstIndex(where: { $0.id == layerID }) {

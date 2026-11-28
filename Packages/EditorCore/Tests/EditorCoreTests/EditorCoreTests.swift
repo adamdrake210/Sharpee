@@ -907,3 +907,61 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(Chapters.stamp(65, long: false) == "1:05")
     }
 }
+
+@Suite struct AudioEnvelopeTests {
+    private func music(fadeIn: Double? = nil, fadeOut: Double? = nil, duck: Double? = nil) -> Item {
+        var i = Item(start: .absolute(0), end: .absolute(20), content: .sound(name: "m"))
+        i.fadeIn = fadeIn; i.fadeOut = fadeOut; i.duck = duck
+        return i
+    }
+
+    @Test func fadesInAndOut() {
+        let item = music(fadeIn: 2, fadeOut: 4)
+        let span = TimeRange(10, 30)
+        #expect(AudioEnvelope.gain(at: 10, span: span, item: item, speech: []) == 0)
+        #expect(abs(AudioEnvelope.gain(at: 11, span: span, item: item, speech: []) - 0.5) < 1e-9)
+        #expect(AudioEnvelope.gain(at: 20, span: span, item: item, speech: []) == 1)
+        #expect(abs(AudioEnvelope.gain(at: 28, span: span, item: item, speech: []) - 0.5) < 1e-9)
+        #expect(AudioEnvelope.points(span: span, item: item, speech: []).map(\.time) == [10, 12, 26, 30])
+    }
+
+    @Test func fadesNeverOverlap() {
+        // 10 s fades on a 4 s item: each becomes 2 s.
+        let p = AudioEnvelope.points(span: TimeRange(0, 4), item: music(fadeIn: 10, fadeOut: 10), speech: [])
+        #expect(p.map(\.time) == [0, 2, 4])
+        #expect(p.map(\.gain) == [0, 1, 0])
+    }
+
+    @Test func ducksUnderSpeech() {
+        let item = music(duck: 0.3)
+        let span = TimeRange(0, 20), speech = [TimeRange(5, 8)]
+        #expect(AudioEnvelope.gain(at: 2, span: span, item: item, speech: speech) == 1)
+        #expect(abs(AudioEnvelope.gain(at: 6, span: span, item: item, speech: speech) - 0.3) < 1e-9)
+        // Halfway through the release, halfway back up.
+        let mid = AudioEnvelope.gain(at: 8 + AudioEnvelope.duckRelease / 2, span: span, item: item, speech: speech)
+        #expect(abs(mid - 0.65) < 1e-9)
+        #expect(AudioEnvelope.gain(at: 12, span: span, item: item, speech: speech) == 1)
+        let times = AudioEnvelope.points(span: span, item: item, speech: speech).map(\.time)
+        #expect(times == [0, 5 - AudioEnvelope.duckAttack, 5, 8, 8 + AudioEnvelope.duckRelease, 20])
+    }
+
+    @Test func speechJoinsShortPausesAndSkipsMutedScenes() {
+        // Ten words with 0.5 s pauses: one long stretch of speech.
+        var (p, vid, _) = makeSimpleProject()
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(AudioEnvelope.speech(r).count == 1)
+        // Muted, nothing to duck under.
+        let seg = p.videos[0].spine[0].id
+        try? p.apply(.setSceneVolume(vid, seg, 0))
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(AudioEnvelope.speech(r).isEmpty)
+    }
+
+    @Test func oldProjectsLoadWithoutTheNewFields() throws {
+        let item = music()
+        let data = try JSONEncoder().encode(item)
+        let back = try JSONDecoder().decode(Item.self, from: data)
+        #expect(back.fadeIn == nil && back.duck == nil)
+        #expect(!AudioEnvelope.varies(back))
+    }
+}

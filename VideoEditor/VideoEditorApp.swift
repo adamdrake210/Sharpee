@@ -285,6 +285,20 @@ enum LaunchOptions {
                let original = app.session.resolved.itemTimes[item.id] {
                 app.session.moveItem(item, from: original, toStart: original.start + defaults.double(forKey: "testMoveItem"))
             }
+            // -testFade "2,3": fade in 2 s and out 3 s on every item on a sound or music layer.
+            // -testDuck 0.3: those items turn down to 30% under speech (0 = off).
+            for layer in app.session.video.layers where layer.kind.isAudio {
+                for var item in layer.items {
+                    if let f = defaults.string(forKey: "testFade")?.split(separator: ",").compactMap({ Double($0) }), f.count == 2 {
+                        item.fadeIn = f[0]; item.fadeOut = f[1]
+                    }
+                    if defaults.object(forKey: "testDuck") != nil {
+                        let d = defaults.double(forKey: "testDuck")
+                        item.duck = d > 0 ? d : nil
+                    }
+                    app.session.updateItem(item, label: "Test")
+                }
+            }
             // -testItemVolume 0.25: that level on every item on a sound or music layer.
             if defaults.object(forKey: "testItemVolume") != nil {
                 for layer in app.session.video.layers where layer.kind.isAudio {

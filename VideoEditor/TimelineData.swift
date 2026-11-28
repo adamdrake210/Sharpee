@@ -82,6 +82,9 @@ struct TimelineData {
     /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
     var speech: [SourceID: [TimeRange]] = [:]
     var duration: Double = 0
+    /// When someone speaks on the timeline, for music that turns down under speech (only
+    /// worked out when some item does).
+    var talking: [TimeRange] = []
 
     init() {}
 
@@ -91,6 +94,9 @@ struct TimelineData {
         let project = session.project
         let video = session.video
         duration = resolved.duration
+        if video.layers.contains(where: { $0.items.contains { $0.duck != nil } }) {
+            talking = AudioEnvelope.speech(resolved)
+        }
 
         // MARK: Rows. Visual layers front→back, then the scene, then audio.
         let visual = video.layers.filter { !$0.kind.isAudio }

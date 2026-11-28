@@ -389,6 +389,13 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     public var mediaOffset: Double?
     /// A title starts a YouTube chapter (TXT-004) unless this is false.
     public var chapter: Bool?
+    /// For a sound, music or video on a layer: seconds to fade in from silence at its start,
+    /// and out to silence at its end (nil = none).
+    public var fadeIn: Double?
+    public var fadeOut: Double?
+    /// "Lower under speech" (ducking): while someone is speaking in the scenes, this item
+    /// plays at this level (0…1, e.g. 0.3) instead of its normal level. nil = off.
+    public var duck: Double?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {

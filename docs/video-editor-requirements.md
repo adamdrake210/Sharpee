@@ -128,6 +128,7 @@ _Proposed by Claude, confirmed by Adam on 2026-11-24 (were PROP-001 to PROP-004)
 - **AUD-003** — A **compressor** on the voice track, with a sensible default voice preset, so speech sits in an even range.
 - **AUD-005** — **Level the sound across the whole video:** one action evens out loudness between clips and segments (quiet and loud parts of the recording, intro music, sound effects), so nothing jumps out and nothing gets lost. It is easy to adjust afterwards with per-clip gain (AUD-001).
 - **AUD-006** — **Loud enough for YouTube:** a one-click **"Make YouTube-ready"** loudness target, applied on export (and previewable). It brings the whole mix to YouTube's playback loudness, around **-14 LUFS integrated** with a **true-peak limit of about -1 dBTP**, so the video is neither quieter than other videos nor clipped. A **loudness meter** shows the current level against the target. The target is editable in settings.
+- **AUD-007** — **Music fades and ducking:** sounds and music on layers can fade in and out, and music can **turn down automatically while Adam speaks** ("lower under speech"), coming back up in pauses. _(Added 2026-11-28, Claude's proposal.)_
 - **AUD-004** — Audio needs stop there: no full mixing desk or multi-effect chain is required (see Out of scope).
 
 ### Visual effects & colour (`FX`)
@@ -316,6 +317,7 @@ _None open. Resolved 2026-11-14: 1, 2, 4, 5, 6, 7, 9. Resolved 2026-11-19: 3, 8,
 - 2026-11-24 — Adam's answers on recording: **Recording moved to V1**. New **Screen only** mode (REC-001). Layer audio default changed to **keep the scene's audio**, with replace and mix as options (REC-004). New **REC-010**: record a screen share over a scene while it plays back with audio, locked to the playback, mic off by default, optional auto-stop at the end of a selection. REC-006 layout confirmed. **Mic only**, no system audio. "Record screen over this" added to the selection popup (QUICK-009). Recording-over-playback technical note added. Questions 26–28 resolved.
 - 2026-11-27 — Added EDIT-007 (splits show a visible gap between scenes, with a transition button like Descript's; feeds OVL-003). V1.
 - 2026-11-27 — Added EDIT-008 (Insert scene: + at a scene boundary adds a blank scene) and the cross zoom transition (OVL-003). V1.
+- 2026-11-28 — AUD-007 (added, Claude's proposal accepted by Adam): fade in/out and "lower under speech" (ducking) for sounds and music on layers. New music ducks to 30% by default; fades are set in the inspector or with handles on the timeline.
 - 2026-11-28 — AUD-001 complete: levels up to 200% (audio processing tap with a soft limiter), for scenes, parts of clips and layer items.
 - 2026-11-28 — TXT-004 built: Copy ▸ Copy YouTube Chapters, from the titles (each title starts a chapter unless turned off; "0:00 Intro" added; YouTube's rules checked).
 - 2026-11-28 — TXT-010 built: shared vocabulary in Settings, used as a whisper prompt (carried through each chunk) and as automatic "misheard as" fixes; right-click ▸ Add to Vocabulary; Apply Vocabulary Fixes for older transcripts.

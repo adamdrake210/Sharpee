@@ -12,6 +12,9 @@ struct MediaInspector: View {
     @State private var scaleDraft: Double?
     @State private var rangeDraft: Double?
     @State private var volumeDraft: Double?
+    @State private var fadeInDraft: Double?
+    @State private var fadeOutDraft: Double?
+    @State private var duckDraft: Double?
 
     /// Pictures get green screen and size; sounds only a level.
     private var isVisual: Bool { !layer.kind.isAudio && source?.kind != .audio }
@@ -40,7 +43,7 @@ struct MediaInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
-                    if hasSound { volumeSection }
+                    if hasSound { volumeSection; fadeSection; duckSection }
                     if isVisual {
                     InspectorSection(title: "Green screen") {
                         Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
@@ -105,7 +108,10 @@ struct MediaInspector: View {
                 }
             }
         }
-        .onChange(of: item.id) { scaleDraft = nil; rangeDraft = nil; volumeDraft = nil }
+        .onChange(of: item.id) {
+            scaleDraft = nil; rangeDraft = nil; volumeDraft = nil
+            fadeInDraft = nil; fadeOutDraft = nil; duckDraft = nil
+        }
     }
 
     /// The item's own sound level (AUD-001): 0–200% and mute.
@@ -131,6 +137,67 @@ struct MediaInspector: View {
                 }
                 .buttonStyle(.borderless)
                 .help(saved == 0 ? "Unmute" : "Mute")
+            }
+        }
+    }
+
+    /// Fade in from silence at the start, out to silence at the end. Also draggable on the
+    /// timeline (the round handles at the top corners of a selected sound).
+    private var fadeSection: some View {
+        InspectorSection(title: "Fade") {
+            fadeRow("In", value: fadeInDraft ?? item.fadeIn ?? 0, draft: $fadeInDraft) { v in
+                change(v == 0 ? "Remove fade in" : "Fade in") { $0.fadeIn = v == 0 ? nil : v }
+            }
+            fadeRow("Out", value: fadeOutDraft ?? item.fadeOut ?? 0, draft: $fadeOutDraft) { v in
+                change(v == 0 ? "Remove fade out" : "Fade out") { $0.fadeOut = v == 0 ? nil : v }
+            }
+        }
+    }
+
+    private func fadeRow(_ name: String, value: Double, draft: Binding<Double?>, save: @escaping (Double) -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(name).font(.system(size: 11)).frame(width: 26, alignment: .leading)
+            Slider(value: Binding(get: { value }, set: { draft.wrappedValue = ($0 * 10).rounded() / 10 }),
+                   in: 0...AudioEnvelope.maxFade) { editing in
+                if !editing, let v = draft.wrappedValue {
+                    draft.wrappedValue = nil
+                    save(v)
+                }
+            }
+            .controlSize(.small)
+            Text(value == 0 ? "Off" : String(format: "%.1f s", value))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color(Theme.secondaryLabel))
+                .frame(width: 44, alignment: .trailing)
+        }
+    }
+
+    /// Ducking: music turns down while someone speaks in the scenes, and back up in pauses.
+    private var duckSection: some View {
+        InspectorSection(title: "Lower under speech") {
+            Toggle("Turn down while I'm talking", isOn: Binding(get: { item.duck != nil }, set: { on in
+                change(on ? "Lower under speech" : "Don't lower under speech") { $0.duck = on ? AudioEnvelope.defaultDuck : nil }
+            }))
+            .font(.system(size: 12))
+            if let saved = item.duck {
+                let level = duckDraft ?? saved
+                HStack(spacing: 8) {
+                    Text("To").font(.system(size: 11)).frame(width: 26, alignment: .leading)
+                    Slider(value: Binding(get: { level }, set: { duckDraft = ($0 * 20).rounded() / 20 }), in: 0...0.8) { editing in
+                        if !editing, let v = duckDraft {
+                            duckDraft = nil
+                            if v != saved { change("Level under speech") { $0.duck = v } }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text("\(Int((level * 100).rounded()))%")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color(Theme.secondaryLabel))
+                        .frame(width: 44, alignment: .trailing)
+                }
+                Text("Of its volume, while you speak. It comes back up in pauses longer than a second.")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

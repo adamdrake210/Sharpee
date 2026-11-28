@@ -80,7 +80,17 @@ final class TimelineView: NSView {
         case resizeItem(ItemResize)
         /// Dragging a whole layer item (music, a title…) left or right.
         case moveItem(ItemMove)
+        /// Dragging a sound's fade handle: how long it fades in or out.
+        case fade(FadeDrag)
     }
+    struct FadeDrag {
+        let item: Item
+        let atStart: Bool
+        let time: TimeRange
+        var seconds: Double
+    }
+    /// While dragging a fade handle: the item with its new fade, drawn instead of the old one.
+    private(set) var fadePreview: Item?
     struct ItemMove {
         let item: Item
         let original: TimeRange
@@ -421,6 +431,31 @@ final class TimelineView: NSView {
         return (.word(id, edge: resize.atStart ? .start : .end, offset: 0), edge)
     }
 
+    /// Where the round fade handles of a selected sound or music clip are: at its top corners,
+    /// moved inwards by its fade lengths.
+    func fadeHandles(_ clip: TimelineData.Clip, row: NSRect) -> (in: NSPoint, out: NSPoint) {
+        let (fi, fo) = AudioEnvelope.fades(clip.item, length: clip.time.duration)
+        let x0 = x(for: clip.time.start), x1 = x(for: clip.time.end)
+        let y = row.minY + 8
+        return (NSPoint(x: x0 + 5 + CGFloat(fi) * pixelsPerSecond, y: y),
+                NSPoint(x: x1 - 5 - CGFloat(fo) * pixelsPerSecond, y: y))
+    }
+
+    /// The fade handle of the selected sound under the pointer, if any.
+    private func fadeHandle(at p: NSPoint) -> (clip: TimelineData.Clip, atStart: Bool)? {
+        guard case .item(let id) = session.selection, p.x >= lanesX else { return nil }
+        let rects = rowRects()
+        for (row, rect) in zip(data.rows, rects) {
+            guard case .audio = row.kind, rect.minY <= p.y, p.y < rect.maxY,
+                  let clip = row.clips.first(where: { $0.item.id == id }),
+                  x(for: clip.time.end) - x(for: clip.time.start) >= 30 else { continue }
+            let (a, b) = fadeHandles(clip, row: rect)
+            if hypot(p.x - a.x, p.y - a.y) <= 7 { return (clip, true) }
+            if hypot(p.x - b.x, p.y - b.y) <= 7 { return (clip, false) }
+        }
+        return nil
+    }
+
     /// Whether an item can be dragged along the timeline (everything but captions).
     static func isMovable(_ item: Item) -> Bool {
         if case .captions = item.content { return false }
@@ -470,6 +505,12 @@ final class TimelineView: NSView {
         }
         if let b = transitionButton(at: p) {
             showTransitionPopover(b)
+            return
+        }
+        if let (clip, atStart) = fadeHandle(at: p) {
+            let current = AudioEnvelope.fades(clip.item, length: clip.time.duration)
+            dragMode = .fade(FadeDrag(item: clip.item, atStart: atStart, time: clip.time,
+                                      seconds: atStart ? current.in : current.out))
             return
         }
         switch hit(at: p) {
@@ -580,6 +621,17 @@ final class TimelineView: NSView {
                                  move.item.mediaOffset)
             NSCursor.closedHand.set()
             needsDisplay = true
+        case .fade(var drag):
+            // From the corner: 5 pt in is "no fade", then one second per second of timeline.
+            let edge = x(for: drag.atStart ? drag.time.start : drag.time.end)
+            let points = drag.atStart ? p.x - edge - 5 : edge - 5 - p.x
+            let limit = min(AudioEnvelope.maxFade, drag.time.duration / 2)
+            drag.seconds = min(limit, max(0, (Double(points / pixelsPerSecond) * 10).rounded() / 10))
+            dragMode = .fade(drag)
+            var item = drag.item
+            if drag.atStart { item.fadeIn = drag.seconds } else { item.fadeOut = drag.seconds }
+            fadePreview = item
+            needsDisplay = true
         case .none:
             break
         }
@@ -596,7 +648,16 @@ final class TimelineView: NSView {
         if case .moveItem(let move) = dragMode, move.dragged, abs(move.start - move.original.start) > 0.0001 {
             session.moveItem(move.item, from: move.original, toStart: move.start)
         }
+        if case .fade(let drag) = dragMode {
+            var item = drag.item
+            let v: Double? = drag.seconds < 0.05 ? nil : drag.seconds
+            if drag.atStart { item.fadeIn = v } else { item.fadeOut = v }
+            if item != drag.item {
+                session.updateItem(item, label: v == nil ? "Remove fade" : (drag.atStart ? "Fade in" : "Fade out"))
+            }
+        }
         trimPreview = nil
+        fadePreview = nil
         itemResizePreview = nil
         dragMode = .none
         needsDisplay = true
@@ -631,7 +692,10 @@ final class TimelineView: NSView {
         }
         hoveredBoundary = nil
         toolTip = nil
-        if clipEdge(at: p) != nil || itemEdge(at: p) != nil {
+        if fadeHandle(at: p) != nil {
+            NSCursor.resizeLeftRight.set()
+            toolTip = "Drag to fade"
+        } else if clipEdge(at: p) != nil || itemEdge(at: p) != nil {
             NSCursor.resizeLeftRight.set()
         } else if case .clip(let id) = hit(at: p),
                   data.rows.lazy.flatMap(\.clips).first(where: { $0.item.id == id }).map({ Self.isMovable($0.item) }) == true {

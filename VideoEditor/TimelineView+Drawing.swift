@@ -46,6 +46,10 @@ extension TimelineView {
                 let colors = Theme.layer(kind)
                 // An item being resized or moved draws at its new place.
                 let clips = row.clips.map { c -> TimelineData.Clip in
+                    if let f = fadePreview, f.id == c.item.id {
+                        return TimelineData.Clip(item: f, time: c.time, label: c.label,
+                                                 speechLocked: c.speechLocked, anchoredToWord: c.anchoredToWord)
+                    }
                     guard let r = itemResizePreview, r.id == c.item.id else { return c }
                     var item = c.item
                     item.mediaOffset = r.mediaOffset
@@ -119,6 +123,7 @@ extension TimelineView {
         if waveform {
             let wave = NSRect(x: r.minX, y: r.minY + labelBand, width: r.width, height: r.height - labelBand - 2)
             drawItemWaveform(clip, in: wave, color: selected ? colors.onSolid.withAlphaComponent(0.75) : colors.stroke)
+            if selected, r.width >= 30 { drawFades(clip, clip: r, row: row, color: colors.onSolid) }
         }
 
         // Label, kept in view when the clip starts off the left edge.
@@ -142,6 +147,25 @@ extension TimelineView {
         NSGraphicsContext.restoreGraphicsState()
     }
 
+    /// A selected sound's fades: a line from each bottom corner up to its round handle.
+    private func drawFades(_ clip: TimelineData.Clip, clip r: NSRect, row: NSRect, color: NSColor) {
+        let (a, b) = fadeHandles(clip, row: row)
+        let lines = NSBezierPath()
+        lines.lineWidth = 1.5
+        if a.x > r.minX + 5.5 { lines.move(to: NSPoint(x: r.minX + 1, y: r.maxY - 2)); lines.line(to: a) }
+        if b.x < r.maxX - 5.5 { lines.move(to: NSPoint(x: r.maxX - 1, y: r.maxY - 2)); lines.line(to: b) }
+        color.setStroke()
+        lines.stroke()
+        for h in [a, b] {
+            let dot = NSBezierPath(ovalIn: NSRect(x: h.x - 4, y: h.y - 4, width: 8, height: 8))
+            color.setFill()
+            dot.fill()
+            NSColor.black.withAlphaComponent(0.35).setStroke()
+            dot.lineWidth = 1
+            dot.stroke()
+        }
+    }
+
     /// The loudness of a sound or music clip's file, as bars like the scene's waveform. The
     /// clip plays its file from `mediaOffset`, so the bars start there too. Bars are quieter
     /// (shorter) where the clip's volume is turned down, and flat when it's muted.
@@ -151,6 +175,9 @@ extension TimelineView {
         let fileLength = session.project.source(id)?.duration ?? .infinity
         let offset = clip.item.mediaOffset ?? 0
         let volume = min(1, clip.item.volume ?? 1)
+        // Fades and turning down under speech shape the bars too, as they'll be heard.
+        let playing = TimeRange(clip.time.start, min(clip.time.end, clip.time.start + fileLength - offset))
+        let shaped = AudioEnvelope.varies(clip.item)
         let step: CGFloat = 2
         let secondsPerBar = Double(step / pixelsPerSecond)
         let left = max(rect.minX, lanesX), right = min(rect.maxX, bounds.maxX)
@@ -162,7 +189,9 @@ extension TimelineView {
             defer { t += secondsPerBar }
             let fileTime = offset + (t - clip.time.start)
             guard t >= clip.time.start, fileTime < fileLength else { continue }
-            let level = volume == 0 ? 0 : (0.04 + 0.96 * waveform.level(from: fileTime, to: fileTime + secondsPerBar)) * (0.3 + 0.7 * volume)
+            let envelope = shaped ? AudioEnvelope.gain(at: t, span: playing, item: clip.item, speech: data.talking) : 1
+            let level = volume == 0 ? 0 : (0.04 + 0.96 * waveform.level(from: fileTime, to: fileTime + secondsPerBar))
+                * (0.3 + 0.7 * volume) * envelope
             let h = max(1, (rect.height - 2) * CGFloat(min(level, 1)))
             bars.append(NSBezierPath(rect: NSRect(x: x(for: t).rounded(), y: rect.midY - h / 2, width: 1, height: h)))
         }

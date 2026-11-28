@@ -215,7 +215,13 @@ nonisolated enum CompositionBuilder {
         }
 
         var overlays: [LayerOverlays.Overlay] = []
-        var quieter: [CMPersistentTrackID: (track: AVMutableCompositionTrack, stretches: [(CMTimeRange, Double)])] = [:]
+        // Items whose level isn't a plain 100%: their volume, and how it changes over time
+        // (fades, lower under speech), per track.
+        typealias Shaped = (range: CMTimeRange, volume: Double, points: [(time: Double, gain: Double)])
+        var shaped: [CMPersistentTrackID: (track: AVMutableCompositionTrack, items: [Shaped])] = [:]
+        // When someone speaks (only worked out if an item ducks under speech).
+        let ducking = resolved.video.layers.contains { $0.items.contains { $0.duck != nil } }
+        let speech = ducking ? AudioEnvelope.speech(resolved) : []
         for layer in resolved.video.layers where layer.kind != .caption {
             for item in layer.items {
                 guard case .media(let id, _) = item.content, let file = sources[id],
@@ -246,9 +252,12 @@ nonisolated enum CompositionBuilder {
                 if let a = file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
                     try track.insertTimeRange(range, of: a, at: start)
                     markUsed(&audioLanes, track, until: start + length)
-                    // The item's own level (only tracks with a quieter item need one).
-                    if let v = item.volume, v != 1 {
-                        quieter[track.trackID, default: (track, [])].stretches.append((CMTimeRange(start: start, duration: length), v))
+                    // The item's own level, fades and ducking (only tracks that need them).
+                    let volume = item.volume ?? 1
+                    if volume != 1 || AudioEnvelope.varies(item) {
+                        let playing = TimeRange(start.seconds, (start + length).seconds)
+                        let points = AudioEnvelope.varies(item) ? AudioEnvelope.points(span: playing, item: item, speech: speech) : []
+                        shaped[track.trackID, default: (track, [])].items.append((CMTimeRange(start: start, duration: length), volume, points))
                     }
                 }
                 if trackID != kCMPersistentTrackID_Invalid {
@@ -258,9 +267,11 @@ nonisolated enum CompositionBuilder {
             }
         }
         // Levels go onto each track in time order.
-        for (_, entry) in quieter {
+        for (_, entry) in shaped {
             let vt = VolumeTrack(track: entry.track)
-            for (range, v) in entry.stretches.sorted(by: { $0.0.start < $1.0.start }) { vt.set(v, over: range) }
+            for s in entry.items.sorted(by: { $0.range.start < $1.range.start }) {
+                vt.set(s.volume, shape: s.points, over: s.range)
+            }
             volumes.append(vt)
         }
         return overlays.isEmpty ? nil : LayerOverlays(overlays: overlays)
@@ -302,6 +313,23 @@ nonisolated final class VolumeTrack {
             ramp(v, v, range)
         }
         level = v
+        end = range.end
+    }
+
+    /// Like `set`, but the level also slides along `points` (timeline seconds, a factor 0…1 on
+    /// top of `volume`): fades and ducking. Each straight stretch between two points is one ramp.
+    func set(_ volume: Double, shape points: [(time: Double, gain: Double)], over range: CMTimeRange) {
+        guard points.count >= 2 else { set(volume, over: range); return }
+        if volume > 1.001 { boosts.append((range.start.seconds, range.end.seconds, Float(min(volume, 2)))) }
+        let v = min(volume, 1)
+        if range.start > end, level != 1 {
+            ramp(level, 1, CMTimeRange(start: end, end: range.start))
+        }
+        func t(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: 600_000) }
+        for (a, b) in zip(points, points.dropFirst()) {
+            ramp(Float(a.gain * v), Float(b.gain * v), CMTimeRange(start: t(a.time), end: t(b.time)))
+        }
+        level = Float(points[points.count - 1].gain * v)
         end = range.end
     }
 
