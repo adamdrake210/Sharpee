@@ -228,11 +228,18 @@ struct LibraryMediaRow: View {
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color(Theme.separator), lineWidth: 0.5))
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
-                Text(library.details[entry.url] ?? " ").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                if entry.isEmpty {
+                    Label("Empty file (0 bytes)", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11)).foregroundStyle(.orange)
+                } else {
+                    Text(library.details[entry.url] ?? " ").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
             }
         }
         .frame(height: 40)
-        .help("Drag onto the timeline: onto a scene or between scenes to make it a scene, above the scenes to put it on a layer.")
+        .help(entry.isEmpty
+              ? "This file is empty: its copy or download never finished. Move it to the Trash and add the original again."
+              : "Drag onto the timeline: onto a scene or between scenes to make it a scene, above the scenes to put it on a layer.")
         // Dragged as a file URL, which the timeline (an AppKit view) accepts.
         .onDrag { NSItemProvider(object: entry.url as NSURL) }
         .contextMenu {

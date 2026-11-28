@@ -36,6 +36,8 @@ final class MediaLibrary {
     struct Entry: Identifiable, Hashable {
         let url: URL
         let kind: Kind
+        /// 0 bytes: a copy or download that never finished. Shown with a warning, not usable.
+        var isEmpty = false
         var id: URL { url }
         var name: String { url.deletingPathExtension().lastPathComponent }
     }
@@ -93,17 +95,17 @@ final class MediaLibrary {
 
     /// Lists the folder (and its subfolders).
     func rescan() {
-        let keys: [URLResourceKey] = [.contentTypeKey, .isRegularFileKey]
+        let keys: [URLResourceKey] = [.contentTypeKey, .isRegularFileKey, .fileSizeKey]
         guard let walker = FileManager.default.enumerator(at: Self.folder, includingPropertiesForKeys: keys,
                                                           options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
         var found: [Entry] = []
         for case let url as URL in walker {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let kind = Self.kind(of: values.contentType) else { continue }
-            found.append(Entry(url: url, kind: kind))
+            found.append(Entry(url: url, kind: kind, isEmpty: values.fileSize == 0))
         }
         entries = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        for e in entries where thumbnails[e.url] == nil { load(e) }
+        for e in entries where thumbnails[e.url] == nil && details[e.url] == nil && !e.isEmpty { load(e) }
     }
 
     nonisolated static func kind(of type: UTType?) -> Kind? {
@@ -120,11 +122,28 @@ final class MediaLibrary {
 
     // MARK: Adding and removing
 
+    enum AddError: LocalizedError {
+        case empty(String), copyFailed(String)
+        var errorDescription: String? {
+            switch self {
+            case .empty(let name):
+                "\"\(name)\" is empty (0 bytes), so there's nothing to add. If it's still downloading or "
+                    + "syncing from iCloud, wait for it to finish, then add it again."
+            case .copyFailed(let name):
+                "\"\(name)\" didn't copy into the library completely. Try adding it again."
+            }
+        }
+    }
+
     /// Copies files into the library folder (the originals stay where they are). A name
-    /// that's taken gets " 2", " 3"…
+    /// that's taken gets " 2", " 3"… Empty files are refused, and a copy that comes out a
+    /// different size from the original is removed again.
     func add(_ urls: [URL]) throws {
         let fm = FileManager.default
+        defer { rescan() }
         for url in urls where Self.kind(of: url) != nil {
+            let size = Self.fileSize(url)
+            guard size > 0 else { throw AddError.empty(url.lastPathComponent) }
             let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
             var target = Self.folder.appending(path: url.lastPathComponent)
             var n = 2
@@ -133,8 +152,15 @@ final class MediaLibrary {
                 n += 1
             }
             try fm.copyItem(at: url, to: target)
+            guard Self.fileSize(target) == size else {
+                try? fm.removeItem(at: target)
+                throw AddError.copyFailed(url.lastPathComponent)
+            }
         }
-        rescan()
+    }
+
+    nonisolated static func fileSize(_ url: URL) -> Int {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     }
 
     /// Moves a file to the Trash (projects that use it will show it as missing).

@@ -92,6 +92,11 @@ on layers are exported too.
     you're near one);
   - **above the scenes** (or onto a layer row): it goes on a layer from that point, like the
     like-and-subscribe overlay or a photo. Videos fill the frame; images start small and centred.
+    Sounds and music (e.g. a `.wav`) always go on an audio layer ("Sounds" under 15 s,
+    otherwise "Music"), wherever they're dropped. They keep their own level when the scene
+    under them is muted.
+- Empty files (0 bytes: a copy or download that never finished) are refused when adding, and
+  shown in the sidebar with an orange "Empty file" warning.
   A marker shows where it will land. Files dragged straight from Finder work the same way.
 - **Green screen:** videos and images on a green background (all four corners green) get the
   green removed automatically. The inspector has the on/off switch, a strength slider, size,

@@ -8,15 +8,19 @@ enum MediaFiles {
     static let importTypes: [UTType] = [.movie, .audio]
 
     enum ProbeError: LocalizedError {
-        case nothingPlayable(String)
+        case nothingPlayable(String), empty(String)
         var errorDescription: String? {
-            switch self { case .nothingPlayable(let name): "\"\(name)\" has no video or sound that macOS can play." }
+            switch self {
+            case .nothingPlayable(let name): "\"\(name)\" has no video or sound that macOS can play."
+            case .empty(let name): "\"\(name)\" is empty (0 bytes): its copy or download never finished. Add the original again."
+            }
         }
     }
 
     /// Opens a file and reads what the project needs to know about it: length, frame rate,
     /// picture size. Nothing is copied: imports are referenced in place (design doc §3.6).
     static func probe(_ url: URL) async throws -> SourceMedia {
+        if MediaLibrary.fileSize(url) == 0 { throw ProbeError.empty(url.lastPathComponent) }
         // A still image (a photo, a logo): its size from ImageIO, no length of its own.
         if MediaLibrary.kind(of: url) == .image {
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
