@@ -182,6 +182,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   "Ř — the hardest sound" puts "Ř" in the tile), **Clean lower · white** (white text, soft
   shadow, short rule) and **Wide bar**. New titles get the style used last.
 - Drag a title on the preview to move it; size and position are in the inspector.
+- **Images and videos on layers:** drag them on the preview to move them, and drag any of the
+  eight handles around a selected one to resize it. It keeps its shape; the opposite corner
+  (or side) stays where it is. The picture follows the drag and is saved, as one undo step,
+  when you let go.
 - The preview and the export draw titles with the same renderer (`TitleRenderer`), so they
   look the same.
 - **In / Out animations** (inspector ▸ Timing): None, Fade, Pop (grows in with a little

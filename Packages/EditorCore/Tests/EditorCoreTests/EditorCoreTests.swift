@@ -1263,3 +1263,30 @@ extension Fragment.Paste {
         #expect(editor.history.map(\.label) == ["One + 1 more", "Three"])
     }
 }
+
+@Suite struct ResizeTests {
+    // A square logo on a 16:9 frame: height in frame fractions = width × 16/9.
+    let aspect = 16.0 / 9
+    let logo = Transform(x: 0.8, y: 0.6, scale: 0.15)
+
+    func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+
+    @Test func dragTheTopLeftCornerOutKeepsTheBottomRightCorner() {
+        let t = logo.resized(handle: 0, dx: -0.05, dy: 0, aspect: aspect)
+        #expect(close(t.scale, 0.2))
+        #expect(close(t.x + t.scale, logo.x + logo.scale))                          // right edge stays
+        #expect(close(t.y + t.scale * aspect, logo.y + logo.scale * aspect))        // bottom edge stays
+    }
+
+    @Test func sideHandlesKeepTheShapeAndTheOppositeSide() {
+        let right = logo.resized(handle: 4, dx: 0.05, dy: 0.3, aspect: aspect)     // up/down ignored
+        #expect(close(right.scale, 0.2) && close(right.x, logo.x))
+        #expect(close(right.y + right.scale * aspect / 2, logo.y + logo.scale * aspect / 2))  // stays centred vertically
+        let bottom = logo.resized(handle: 6, dx: 0, dy: -aspect * 0.05, aspect: aspect)  // drag up: smaller
+        #expect(close(bottom.scale, 0.1) && close(bottom.y, logo.y))
+    }
+
+    @Test func neverSmallerThanATinyMinimum() {
+        #expect(logo.resized(handle: 7, dx: -1, dy: -1, aspect: aspect).scale == 0.03)
+    }
+}

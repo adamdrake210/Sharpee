@@ -41,6 +41,8 @@ struct PreviewCanvas: View {
     let session: EditorSession
     /// While dragging the selected overlay: the new top-left, in normalised coordinates.
     @State private var dragPosition: CGPoint?
+    /// While resizing an image or video by a handle: its new place and size.
+    @State private var resized: Transform?
     @State private var snappedToGuide = false
     @Environment(\.displayScale) private var displayScale
 
@@ -229,11 +231,21 @@ struct PreviewCanvas: View {
     @ViewBuilder
     private func boxOverlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
         let selected = session.isSelected(item.id)
-        let origin = selected ? (dragPosition ?? CGPoint(x: item.transform.x, y: item.transform.y))
+        // While being moved or resized, it's drawn here at its new place (the video renderer
+        // only redraws the picture once the change is saved).
+        let shown = selected ? withResize(item) : item
+        let origin = selected ? (dragPosition ?? CGPoint(x: shown.transform.x, y: shown.transform.y))
                               : CGPoint(x: item.transform.x, y: item.transform.y)
-        OverlayContent(item: item, kind: kind, canvasHeight: canvas.height, aspect: mediaAspect(item))
+        let changing = selected && (dragPosition != nil || resized != nil)
+        OverlayContent(item: shown, kind: kind, canvasHeight: canvas.height, aspect: mediaAspect(item),
+                       ghost: changing ? stillImage(item) : nil)
             .overlay {
-                if selected { OverlaySelectionBox() }
+                if selected {
+                    OverlaySelectionBox(handles: true)
+                    ResizeHandles { handle, translation, ended in
+                        resize(item, handle: handle, by: translation, ended: ended, canvas: canvas)
+                    }
+                }
             }
             .overlay(alignment: .topLeading) {
                 if selected, let tag = anchorText(item) {
@@ -247,6 +259,44 @@ struct PreviewCanvas: View {
             .onTapGesture { session.tapItem(item.id) }
             .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
     }
+
+    /// Dragging handle `handle` (0–7: top-left, top, top-right, left, right, bottom-left,
+    /// bottom, bottom-right) by `translation` points. The image keeps its shape: corners and
+    /// sides all make it bigger or smaller, with the opposite corner (or side) staying put.
+    /// Saved as one undoable edit when the drag ends.
+    private func resize(_ item: Item, handle: Int, by translation: CGSize, ended: Bool, canvas: CGSize) {
+        if ended {
+            if let t = resized, t != item.transform {
+                var changed = item
+                changed.transform = t
+                session.updateItem(changed, label: "Resize \(item.label)")
+            }
+            resized = nil
+            return
+        }
+        session.selection = .item(item.id)
+        let aspect = mediaAspect(item) * canvas.width / canvas.height    // height ÷ width, in frame fractions
+        resized = item.transform.resized(handle: handle, dx: translation.width / canvas.width,
+                                         dy: translation.height / canvas.height, aspect: aspect)
+    }
+
+    /// The item with the resize in progress applied.
+    private func withResize(_ item: Item) -> Item {
+        var shown = item
+        if let resized { shown.transform = resized }
+        return shown
+    }
+
+    /// The picture of a still image on a layer, to draw while it's being moved or resized.
+    private func stillImage(_ item: Item) -> NSImage? {
+        guard case .media(let id, _) = item.content, let source = session.project.source(id), source.kind == .image,
+              let package = session.packageURL, let url = MediaFiles.url(for: source, package: package) else { return nil }
+        if let cached = Self.stills[url] { return cached }
+        let image = NSImage(contentsOf: url)
+        Self.stills[url] = image
+        return image
+    }
+    @MainActor private static var stills: [URL: NSImage] = [:]
 
     /// Drag the selected overlay. It snaps to the title-safe line, and the new position is
     /// saved as one undoable edit when the drag ends.
@@ -275,6 +325,7 @@ struct PreviewCanvas: View {
             }
     }
 
+
     private var isSelectedOnGuide: Bool {
         // Captions show the centre guide only while dragging.
         guard let item = session.selectedItem?.item else { return false }
@@ -297,6 +348,9 @@ struct OverlayContent: View {
     let canvasHeight: CGFloat
     /// Height ÷ width of a media item's picture.
     var aspect: Double = 9.0 / 16
+    /// The picture, drawn while the item is being moved or resized (the renderer redraws it
+    /// only afterwards).
+    var ghost: NSImage?
 
     var body: some View {
         let unit = canvasHeight / 1080          // 1 output pixel, in points
@@ -312,17 +366,22 @@ struct OverlayContent: View {
             // The picture itself is drawn by the compositor (as in the export); this is just
             // the area to click and drag. Width = scale × the frame's width.
             let width = 1920 * unit * item.transform.scale
-            Rectangle()
-                .fill(Color.white.opacity(0.001))
-                .frame(width: width, height: width * aspect)
+            ZStack {
+                Rectangle().fill(Color.white.opacity(0.001))
+                if let ghost { Image(nsImage: ghost).resizable().opacity(0.9) }
+            }
+            .frame(width: width, height: width * aspect)
         case .sound:
             EmptyView()
         }
     }
 }
 
-/// 1.5 pt accent outline offset 5 pt, with eight 7×7 white handles (resizing comes later).
+/// 1.5 pt accent outline offset 5 pt, with eight 7×7 white handles where the item can be
+/// resized by dragging them (`ResizeHandles`).
 struct OverlaySelectionBox: View {
+    var handles = false
+
     var body: some View {
         GeometryReader { geo in
             let r = CGRect(origin: .zero, size: geo.size).insetBy(dx: -5, dy: -5)
@@ -330,8 +389,8 @@ struct OverlaySelectionBox: View {
                 Rectangle().stroke(Color(Theme.accent), lineWidth: 1.5)
                     .frame(width: r.width, height: r.height)
                     .offset(x: r.minX, y: r.minY)
-                ForEach(0..<8, id: \.self) { i in
-                    let p = handlePoint(i, in: r)
+                ForEach(handles ? 0..<8 : 0..<0, id: \.self) { i in
+                    let p = Self.handlePoint(i, in: r)
                     Rectangle().fill(.white)
                         .overlay(Rectangle().stroke(Color(Theme.accent), lineWidth: 1))
                         .frame(width: 7, height: 7)
@@ -342,10 +401,48 @@ struct OverlaySelectionBox: View {
         .allowsHitTesting(false)
     }
 
-    private func handlePoint(_ i: Int, in r: CGRect) -> CGPoint {
+    static func handlePoint(_ i: Int, in r: CGRect) -> CGPoint {
         let xs = [r.minX, r.midX, r.maxX], ys = [r.minY, r.midY, r.maxY]
         let positions = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)]
         return CGPoint(x: xs[positions[i].0], y: ys[positions[i].1])
+    }
+}
+
+/// Invisible grab areas over the selection box's eight handles (16 pt, bigger than the 7 pt
+/// squares, so they're easy to hit), with a resize cursor. Reports the drag in points
+/// (measured on the screen, so it stays steady while the box changes size).
+struct ResizeHandles: View {
+    let onDrag: (_ handle: Int, _ translation: CGSize, _ ended: Bool) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            let r = CGRect(origin: .zero, size: geo.size).insetBy(dx: -5, dy: -5)
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<8, id: \.self) { i in
+                    let p = OverlaySelectionBox.handlePoint(i, in: r)
+                    Color.white.opacity(0.001)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                        .onHover { inside in
+                            if inside { Self.cursor(i).push() } else { NSCursor.pop() }
+                        }
+                        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { onDrag(i, $0.translation, false) }
+                            .onEnded { onDrag(i, $0.translation, true) })
+                        .offset(x: p.x - 8, y: p.y - 8)
+                }
+            }
+        }
+    }
+
+    /// ↔ for the side handles, ↕ for top and bottom, a diagonal for the corners.
+    private static func cursor(_ i: Int) -> NSCursor {
+        switch i {
+        case 3, 4: .resizeLeftRight
+        case 1, 6: .resizeUpDown
+        case 0, 7: .frameResize(position: .topLeft, directions: .all)
+        default: .frameResize(position: .topRight, directions: .all)
+        }
     }
 }
 
