@@ -57,11 +57,25 @@ struct TranscriptHeader: View {
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
             .help("Find & replace in the transcript (⇧⌘F)")
-            HeaderButton(title: "Copy script", symbol: "doc.on.doc", compact: width < 400) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(session.scriptPlainText, forType: .string)
+            // Copy: the script as plain text (TXT-003), or YouTube chapters from the titles (TXT-004).
+            Menu {
+                Button("Copy Script") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(session.scriptPlainText, forType: .string)
+                }
+                Button("Copy YouTube Chapters (\(session.chapters.count))") { session.copyChapters() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "doc.on.doc").font(.system(size: 11.5))
+                    if width >= 400 { Text("Copy").font(.system(size: 12)) }
+                }
+                .foregroundStyle(Color(Theme.secondaryLabel))
             }
-            .help("Copy the edited script as plain text")
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.visible)
+            .fixedSize()
+            .padding(.horizontal, 4)
+            .help("Copy the edited script, or YouTube chapter timestamps for the description")
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)

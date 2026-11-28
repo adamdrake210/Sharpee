@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import EditorCore
 
 /// Small helpers the transcript pane needs from the session. Kept in an extension (rather than
@@ -11,6 +11,24 @@ extension EditorSession {
 
     /// The kept words as plain text, one paragraph per block (TXT-003 "Copy script").
     /// Cut words are left out, because they're not in the edited video.
+    /// YouTube chapter timestamps from the titles (TXT-004).
+    var chapters: [Chapters.Chapter] { Chapters.list(resolved) }
+
+    /// Copies the chapters for the description. If YouTube won't show them as chapters, says why.
+    func copyChapters() {
+        let list = chapters
+        guard !list.isEmpty else {
+            notice = ("No chapters yet", "Each title on the video starts a chapter, named by its text. Add titles (T) where the chapters begin.")
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Chapters.text(list, duration: duration), forType: .string)
+        let problems = Chapters.problems(list, duration: duration)
+        if !problems.isEmpty {
+            notice = ("Copied \(list.count) chapters, but YouTube won't show them yet", problems.joined(separator: "\n\n"))
+        }
+    }
+
     var scriptPlainText: String {
         var paragraphs: [[String]] = []
         for token in scriptTokens {

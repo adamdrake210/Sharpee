@@ -50,6 +50,9 @@ final class EditorSession {
     var inspectorVisible = true
     /// Shown in an alert when an edit is refused.
     var lastError: String?
+    /// Something worth knowing that isn't an error (e.g. why YouTube won't show the chapters
+    /// just copied), shown as an alert with this title and text.
+    var notice: (title: String, text: String)?
     /// The transcript's Find & replace bar is open (TXT-009).
     var findBarShown = false
     /// What it searches for and replaces with (kept while the bar is closed).

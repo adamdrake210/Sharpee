@@ -877,3 +877,33 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(p.transcripts[0].words[3].text == "Prague")
     }
 }
+
+@Suite struct ChapterTests {
+    /// Titles at 3 s ("Why"), 7.5 s ("How\nit works") and 12 s (not a chapter) on the simple project.
+    private func project() -> (Project, ResolvedVideo) {
+        var (p, vid, words) = makeSimpleProject()
+        func title(_ w: Int, _ text: String, chapter: Bool? = nil) -> Item {
+            var i = Item(start: .word(words[w].id, edge: .start, offset: 0), end: .word(words[w].id, edge: .end, offset: 0),
+                         content: .title(text: text, style: "Wide bar"))
+            i.chapter = chapter
+            return i
+        }
+        let layer = Layer(name: "Titles", kind: .title, items: [title(2, "Why"), title(5, "How\nit works"), title(8, "Hi", chapter: false)])
+        try? p.apply(.addLayer(vid, layer))
+        return (p, ResolvedVideo(project: p, video: p.videos[0]))
+    }
+
+    @Test func titlesBecomeChaptersWithAnIntro() {
+        let (_, r) = project()
+        let c = Chapters.list(r)
+        #expect(c.map(\.name) == ["Intro", "Why", "How it works"])
+        #expect(Chapters.text(c, duration: r.duration) == "0:00 Intro\n0:03 Why\n0:07 How it works")
+        // 3 → 7.5 → end at 15: the middle ones are under 10 s.
+        #expect(Chapters.problems(c, duration: r.duration).count == 1)
+    }
+
+    @Test func longVideosUseHours() {
+        #expect(Chapters.stamp(3725, long: true) == "1:02:05")
+        #expect(Chapters.stamp(65, long: false) == "1:05")
+    }
+}

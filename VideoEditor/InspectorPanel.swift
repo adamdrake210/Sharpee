@@ -186,6 +186,14 @@ struct TitleInspector: View {
                 }
             }
             .font(.system(size: 12))
+            // TXT-004: titles name the YouTube chapters (Copy ▸ Copy YouTube Chapters).
+            Toggle("Use as chapter", isOn: Binding(get: { item.chapter != false }, set: { on in
+                var changed = item
+                changed.chapter = on ? nil : false
+                session.updateItem(changed, label: on ? "Use title as chapter" : "Not a chapter")
+            }))
+            .font(.system(size: 12))
+            .help("Starts a YouTube chapter named by this title (Copy ▸ Copy YouTube Chapters)")
         }
     }
 

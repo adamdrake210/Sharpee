@@ -62,6 +62,12 @@ struct EditorRootView: View {
             } message: {
                 Text(session.exportedFile?.lastPathComponent ?? "")
             }
+            .alert(session.notice?.title ?? "", isPresented: Binding(get: { session.notice != nil },
+                                                                   set: { if !$0 { session.notice = nil } })) {
+                Button("OK") { session.notice = nil }
+            } message: {
+                Text(session.notice?.text ?? "")
+            }
             .alert("Can't do that", isPresented: Binding(get: { session.lastError != nil },
                                                          set: { if !$0 { session.lastError = nil } })) {
                 Button("OK") { session.lastError = nil }
@@ -289,6 +295,14 @@ enum LaunchOptions {
                 app.session.selection = .none
                 app.session.seek(to: t)
                 app.session.addTitle(text: parts[1])
+            }
+            // -testChaptersTo file.txt: writes the chapters (as copied) to a file, so testing
+            // doesn't overwrite the clipboard.
+            if let path = defaults.string(forKey: "testChaptersTo") {
+                let list = app.session.chapters
+                let text = Chapters.text(list, duration: app.session.duration) + "\n---\n"
+                    + Chapters.problems(list, duration: app.session.duration).joined(separator: "\n")
+                try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
             }
             // -testSelectMedia YES: select the first video or image on a layer (and show its frame).
             if defaults.bool(forKey: "testSelectMedia"), let item = app.session.video.layers.flatMap(\.items).first(where: {

@@ -61,6 +61,11 @@ directly from a terminal may not open a window):
   sentence is tagged CS or EN. A transcript isn't an edit: it isn't undoable and survives undo.
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
+- **Copy (transcript header):** *Copy Script* copies the edited script as plain text; *Copy
+  YouTube Chapters* copies `0:00 Intro / 1:42 …` for the description. Each title on the video
+  starts a chapter named by its text ("Use as chapter" in the title inspector turns that off);
+  "0:00 Intro" is added when the first title comes later. If YouTube won't show them (fewer
+  than 3, or one shorter than 10 s), it says why.
 - **Vocabulary (Settings ▸ Vocabulary, all projects):** names, Czech words and terms to spell
   right, each optionally with what it's often misheard as ("Czech" ← "check"). New
   transcriptions get the words as a hint to whisper, and the misheard spellings are fixed
