@@ -427,6 +427,8 @@ enum LaunchOptions {
                 UserDefaults.standard.set(mode, forKey: "HomeViewMode")
                 app.goHome()
             }
+            // -testCommandBar YES: opens the command bar (⌘K).
+            if defaults.bool(forKey: "testCommandBar") { app.session.commandBarShown = true }
             // -testAsk "put logo512 in the bottom right…": types that into the command bar (⌘K).
             // With -AssistantURL, a stand-in server answers instead of Claude.
             if let ask = defaults.string(forKey: "testAsk") {

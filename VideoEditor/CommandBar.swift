@@ -18,13 +18,19 @@ struct CommandBar: View {
                 TextField("Ask Claude to edit… e.g. \"put logo512 in the bottom right of the whole video\"", text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
-                    .lineLimit(1...4)
+                    // Starts three lines tall and grows with the text up to 15 lines (then scrolls),
+                    // so a long instruction can be read in full. Return sends; ⌥Return adds a line.
+                    .lineLimit(3...15)
                     .focused($focused)
                     .onSubmit(send)
                     .disabled(run.isRunning)
                 if run.isRunning {
                     Button("Stop") { run.cancel() }.controlSize(.small)
                 }
+            }
+            if !run.isRunning && text.contains(where: { !$0.isWhitespace }) {
+                Text("Return sends · ⌥Return for a new line")
+                    .font(.system(size: 10)).foregroundStyle(Color(Theme.secondaryLabel))
             }
 
             if run.isRunning || run.reply != nil || run.error != nil || !run.steps.isEmpty {
@@ -65,7 +71,7 @@ struct CommandBar: View {
             }
         }
         .padding(12)
-        .frame(width: 460)
+        .frame(width: 580)
         .onAppear { focused = true }
     }
 

@@ -120,7 +120,7 @@ struct ShortBriefSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $brief)
                 .font(.system(size: 13))
-                .frame(height: 110)
+                .frame(minHeight: 160, maxHeight: 320)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(Theme.controlBorder)))
                 .overlay(alignment: .topLeading) {
                     if brief.isEmpty {
@@ -147,6 +147,6 @@ struct ShortBriefSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 460)
+        .frame(width: 560)
     }
 }
