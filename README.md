@@ -146,8 +146,10 @@ on layers are exported too.
 - **A whole scene:** the scene inspector's Audio slider (see Scene properties).
 - **Sounds, music and videos on layers:** select the item; the inspector has a Volume slider
   and mute button. Muting the scene under a music bed leaves the music playing.
-- Levels change over 15 ms, so there's no click. They go from 0 to 100%: making something
-  louder isn't built yet.
+- Levels go from 0 to **200%**, so a quiet take can be made louder (Selection Volume ▸ 150% /
+  200%, or the sliders). Above 100% an audio tap multiplies the sound and softly rounds off
+  peaks that would clip; louder stretches are tinted blue on the timeline. Levels change
+  smoothly, so there's no click.
 
 ## Titles
 
@@ -176,9 +178,8 @@ undoable.
   timeline** for 105% / 111% / 115% / 120%, Custom…, Punch In (no ease) and Remove Zoom. The
   inspector has the exact amount (101–200%) and ease length. The zoom eases in from the start
   of the scene, so cuts inside the scene don't make it zoom in again.
-- **Audio:** the recording's volume in this scene, 0–100%, and a mute button. Sounds and music
-  on layers keep their own level. (AVFoundation's audio mix can't go above 100%; boosting a
-  quiet scene needs an audio effect, not built yet.)
+- **Audio:** the recording's volume in this scene, 0–200%, and a mute button. Sounds and music
+  on layers keep their own level.
 - **Animation ▸ Ken Burns:** a slow zoom in or out, or a pan left, right, up or down, across the
   whole scene, with how far it zooms (105–160%). Mostly for photos, but works on video too.
   Cuts inside the scene don't restart it.

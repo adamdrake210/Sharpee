@@ -202,7 +202,9 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     /// How the previous scene changes into this one (OVL-003). Only used when this piece
     /// begins a scene; nil = a straight cut.
     public var transition: Transition?
-    /// The recording's sound level, 0…1 (nil = 100%). Set for a whole scene at once from the
+    /// Sound levels go up to 200% (louder than recorded, e.g. a quiet take).
+    public static let maxVolume = 2.0
+    /// The recording's sound level, 0…2 (nil = 100%). Set for a whole scene at once from the
     /// scene inspector, so every piece of the scene carries it.
     public var volume: Double?
     /// A slow zoom or pan across the whole scene (FX-004). Every piece of the scene carries

@@ -28,6 +28,12 @@ struct MediaInspector: View {
         return Double(s.pixelHeight) / Double(s.pixelWidth) * Double(canvas.width) / Double(canvas.height)
     }
 
+    /// Slider values in whole percent, sticking at 100% when close to it.
+    static func snap(_ v: Double) -> Double {
+        let r = (v * 100).rounded() / 100
+        return abs(r - 1) < 0.04 ? 1 : r
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             InspectorHeader(session: session, item: item, layer: layer, title: source?.name ?? "Media")
@@ -102,7 +108,7 @@ struct MediaInspector: View {
         .onChange(of: item.id) { scaleDraft = nil; rangeDraft = nil; volumeDraft = nil }
     }
 
-    /// The item's own sound level (AUD-001): 0–100% and mute.
+    /// The item's own sound level (AUD-001): 0–200% and mute.
     private var volumeSection: some View {
         let saved = item.volume ?? 1
         let volume = volumeDraft ?? saved
@@ -111,7 +117,7 @@ struct MediaInspector: View {
                 Text("\(Int((volume * 100).rounded()))%")
                     .font(.system(size: 12, design: .monospaced))
                     .frame(width: 44, alignment: .leading)
-                Slider(value: Binding(get: { volume }, set: { volumeDraft = ($0 * 100).rounded() / 100 }), in: 0...1) { editing in
+                Slider(value: Binding(get: { volume }, set: { volumeDraft = Self.snap($0) }), in: 0...Segment.maxVolume) { editing in
                     if !editing, let v = volumeDraft {
                         volumeDraft = nil
                         if v != saved { session.setItemVolume(item.id, v) }

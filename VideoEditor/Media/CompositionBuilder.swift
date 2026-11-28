@@ -108,7 +108,7 @@ nonisolated enum CompositionBuilder {
         // Volumes (AUD-001): the main audio track gets a level per piece (scene volume, or a
         // muted stretch of a clip). Not `setVolume(_:at:)`: AVFoundation slides the volume
         // gradually from one of those points to the next, so a muted scene faded back up.
-        // AVAudioMix volumes go from 0 to 1, so sound can be made quieter, not louder.
+        // AVAudioMix volumes go from 0 to 1; louder than 100% is done by a tap (`GainSchedule`).
         let volumes = resolved.segments.contains { $0.segment.volume != nil }
             ? VolumeTrack(track: audioTrack) : nil
 
@@ -183,7 +183,9 @@ nonisolated enum CompositionBuilder {
         // HDR frames and tone-maps them itself (spike gotcha 1).
         videoComposition.instructions = instructions
         var audioMix: AVMutableAudioMix?
-        let params = ([volumes].compactMap { $0 } + layerVolumes).map(\.parameters)
+        let tracks = [volumes].compactMap { $0 } + layerVolumes
+        for t in tracks { t.finish() }
+        let params = tracks.map(\.parameters)
         if !params.isEmpty {
             audioMix = AVMutableAudioMix()
             audioMix?.inputParameters = params
@@ -263,6 +265,8 @@ nonisolated enum CompositionBuilder {
 /// The sound level of one composition audio track over time (AUD-001). Each stretch gets a
 /// flat level; where the level changes, it moves over 15 ms instead of jumping, so there's
 /// no click. Stretches must be set in time order; anything not set plays at 100%.
+/// Levels above 100% (up to 200%) are done by a `GainSchedule` tap; call `finish()` once all
+/// stretches are set.
 nonisolated final class VolumeTrack {
     let parameters: AVMutableAudioMixInputParameters
     let trackID: CMPersistentTrackID
@@ -274,8 +278,12 @@ nonisolated final class VolumeTrack {
         trackID = track.trackID
     }
 
+    private var boosts: [(start: Double, end: Double, gain: Float)] = []
+
     func set(_ volume: Double, over range: CMTimeRange) {
-        let v = Float(volume)
+        // The mix does 0…100%; anything above is a boost by the tap.
+        if volume > 1.001 { boosts.append((range.start.seconds, range.end.seconds, Float(min(volume, 2)))) }
+        let v = Float(min(volume, 1))
         // Back to 100% in the gap since the last stretch.
         if range.start > end, level != 1 {
             ramp(level, 1, CMTimeRange(start: end, end: range.start))
@@ -290,6 +298,12 @@ nonisolated final class VolumeTrack {
         }
         level = v
         end = range.end
+    }
+
+    /// Attaches the boost tap, if any stretch is louder than 100%.
+    func finish() {
+        guard !boosts.isEmpty else { return }
+        parameters.audioTapProcessor = GainSchedule(boosts).makeTap()
     }
 
     private func ramp(_ from: Float, _ to: Float, _ range: CMTimeRange) {

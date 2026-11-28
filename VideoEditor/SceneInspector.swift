@@ -20,6 +20,12 @@ struct SceneInspector: View {
     private var sceneNumber: Int { session.resolved.sceneStarts.filter { $0 <= placed.index }.count + 1 }
     private var sceneTime: TimeRange { session.resolved.sceneTime(of: placed.index) }
 
+    /// Slider values in whole percent, sticking at 100% when close to it.
+    static func snap(_ v: Double) -> Double {
+        let r = (v * 100).rounded() / 100
+        return abs(r - 1) < 0.04 ? 1 : r
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -120,7 +126,7 @@ struct SceneInspector: View {
                 Text("\(Int((volume * 100).rounded()))%")
                     .font(.system(size: 12, design: .monospaced))
                     .frame(width: 44, alignment: .leading)
-                Slider(value: Binding(get: { volume }, set: { volumeDraft = ($0 * 100).rounded() / 100 }), in: 0...1) { editing in
+                Slider(value: Binding(get: { volume }, set: { volumeDraft = Self.snap($0) }), in: 0...Segment.maxVolume) { editing in
                     if !editing, let v = volumeDraft {
                         volumeDraft = nil
                         if v != saved { session.setSceneVolume(segment.id, v) }

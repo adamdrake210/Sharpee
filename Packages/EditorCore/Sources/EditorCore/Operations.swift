@@ -148,7 +148,7 @@ extension Project {
         case .setSceneVolume(let videoID, let segmentID, let volume):
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
-                let v = volume.map { min(1, max(0, $0)) }
+                let v = volume.map { min(Segment.maxVolume, max(0, $0)) }
                 for j in video.scene(containing: i) { video.spine[j].volume = v == 1 ? nil : v }
             }
 
@@ -156,7 +156,7 @@ extension Project {
             try editVideo(videoID) { video, project in
                 let resolved = ResolvedVideo(project: project, video: video)
                 guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
-                Spine.setVolume(volume.map { min(1, max(0, $0)) }, over: range, in: &video, resolved: resolved)
+                Spine.setVolume(volume.map { min(Segment.maxVolume, max(0, $0)) }, over: range, in: &video, resolved: resolved)
             }
 
         case .setKenBurns(let videoID, let segmentID, let kenBurns):

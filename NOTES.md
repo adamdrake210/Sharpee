@@ -210,3 +210,8 @@ Running log of surprises and decisions made while building. Newest at the bottom
   `--carry-initial-prompt` keeps it for every window. On the test clip the hint caused no
   inserted prompt words. The prompt is capped at ~600 characters (whisper reads about half
   its text context, ~220 tokens, of prompt).
+- Louder than 100%: `GainSchedule` attaches an `MTAudioProcessingTap` to the track's audio
+  mix parameters (works for AVPlayerItem and AVAssetReaderAudioMixOutput alike). The tap's
+  `timeRange` is composition time, so the boost schedule uses timeline seconds directly.
+  Gain glides across each ~20 ms block; a tanh soft limit above 0.8 keeps peaks under 0 dBFS
+  (a 200% test stretch peaked at −0.3 dB).

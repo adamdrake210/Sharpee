@@ -253,9 +253,11 @@ extension TimelineView {
             let x0 = max(wave.minX, x(for: v.time.start)), x1 = min(wave.maxX, x(for: v.time.end))
             guard x1 > x0 else { continue }
             let band = NSRect(x: x0, y: wave.minY, width: x1 - x0, height: wave.height)
-            NSColor.black.withAlphaComponent(v.level == 0 ? 0.55 : 0.35 * (1 - v.level) + 0.1).setFill()
+            // Quieter: dimmed (muted the most). Louder: tinted with the accent colour.
+            (v.level > 1 ? Theme.accent.withAlphaComponent(0.25)
+                         : NSColor.black.withAlphaComponent(v.level == 0 ? 0.55 : 0.35 * (1 - v.level) + 0.1)).setFill()
             band.fill(using: .sourceOver)
-            Theme.cutMarker.setFill()
+            (v.level > 1 ? Theme.accent : Theme.cutMarker).setFill()
             NSRect(x: x0, y: band.minY, width: x1 - x0, height: 1.5).fill()
             if x1 - x0 > 46 {
                 let text = v.level == 0 ? "Muted" : "\(Int((v.level * 100).rounded()))%"
