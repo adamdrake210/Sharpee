@@ -11,6 +11,11 @@ struct MediaInspector: View {
     /// The slider values while dragging (saved on release).
     @State private var scaleDraft: Double?
     @State private var rangeDraft: Double?
+    @State private var volumeDraft: Double?
+
+    /// Pictures get green screen and size; sounds only a level.
+    private var isVisual: Bool { !layer.kind.isAudio && source?.kind != .audio }
+    private var hasSound: Bool { source?.kind != .image }
 
     private var source: SourceMedia? {
         if case .media(let id, _) = item.content { return session.project.source(id) }
@@ -29,6 +34,8 @@ struct MediaInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
+                    if hasSound { volumeSection }
+                    if isVisual {
                     InspectorSection(title: "Green screen") {
                         Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
                             change(on ? "Remove green background" : "Keep green background") { $0.chromaKey = on ? .green : nil }
@@ -88,10 +95,38 @@ struct MediaInspector: View {
                         Text("Or drag it on the video.")
                             .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     }
+                    }
                 }
             }
         }
-        .onChange(of: item.id) { scaleDraft = nil; rangeDraft = nil }
+        .onChange(of: item.id) { scaleDraft = nil; rangeDraft = nil; volumeDraft = nil }
+    }
+
+    /// The item's own sound level (AUD-001): 0–100% and mute.
+    private var volumeSection: some View {
+        let saved = item.volume ?? 1
+        let volume = volumeDraft ?? saved
+        return InspectorSection(title: "Volume") {
+            HStack(spacing: 8) {
+                Text("\(Int((volume * 100).rounded()))%")
+                    .font(.system(size: 12, design: .monospaced))
+                    .frame(width: 44, alignment: .leading)
+                Slider(value: Binding(get: { volume }, set: { volumeDraft = ($0 * 100).rounded() / 100 }), in: 0...1) { editing in
+                    if !editing, let v = volumeDraft {
+                        volumeDraft = nil
+                        if v != saved { session.setItemVolume(item.id, v) }
+                    }
+                }
+                .controlSize(.small)
+                Button {
+                    session.setItemVolume(item.id, saved == 0 ? 1 : 0)
+                } label: {
+                    Image(systemName: volume == 0 ? "speaker.slash" : "speaker.wave.2").frame(width: 18)
+                }
+                .buttonStyle(.borderless)
+                .help(saved == 0 ? "Unmute" : "Mute")
+            }
+        }
     }
 
     private func change(_ label: String, _ body: (inout Item) -> Void) {

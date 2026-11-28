@@ -75,6 +75,8 @@ struct TimelineData {
     var gapWords: [WordID] = []
     /// Spine stretches with a zoom.
     var zooms: [(time: TimeRange, amount: Double)] = []
+    /// Stretches of the recording's sound at another level (muted, 50%…), merged.
+    var volumes: [(time: TimeRange, level: Double)] = []
     /// Kept words on the timeline, in play order, for the words strip under the filmstrip.
     var words: [(time: TimeRange, text: String)] = []
     /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
@@ -135,6 +137,13 @@ struct TimelineData {
                     canJoin: placed.segment.startsScene && placed.segment.source == video.spine[placed.index - 1].source))
             }
             current.append(placed)
+            if let v = placed.segment.volume {
+                if let last = volumes.last, last.level == v, abs(last.time.end - placed.timeline.start) < 0.001 {
+                    volumes[volumes.count - 1].time = TimeRange(last.time.start, placed.timeline.end)
+                } else {
+                    volumes.append((placed.timeline, v))
+                }
+            }
             if let z = placed.segment.zoom {
                 // One marker per zoomed scene: a piece that carries on the same scene extends it.
                 if !video.startsScene(placed.index), placed.index > 0, let last = zooms.last,

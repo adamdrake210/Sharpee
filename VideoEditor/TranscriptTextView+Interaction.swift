@@ -349,12 +349,18 @@ extension TranscriptTextView {
         menu.addItem(withTitle: "Add Captions", action: #selector(addCaptionsFromMenu(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Add English Subtitles", action: #selector(addEnglishFromMenu(_:)), keyEquivalent: "")
         menu.addItem(.separator())
+        // The sound of the selected words (AUD-001): muted or quieter, nothing cut.
+        addVolumeItems(to: menu, target: self, action: #selector(volumeFromMenu(_:)))
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
         for item in menu.items { item.target = self }
         return menu
     }
 
     @objc func addCaptionsFromMenu(_ sender: Any?) { session.addCaptionsToSelection() }
+    @objc func volumeFromMenu(_ sender: NSMenuItem) {
+        if let v = sender.representedObject as? Double { session.setSelectionVolume(v) }
+    }
     @objc func addEnglishFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .en) }
 }
 

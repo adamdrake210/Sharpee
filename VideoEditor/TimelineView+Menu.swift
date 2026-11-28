@@ -12,6 +12,11 @@ extension TimelineView {
         let ease = current?.easeSeconds ?? EditorSession.defaultZoom.easeSeconds
 
         let menu = NSMenu()
+        // Right-clicking inside a dragged-out stretch: its sound level first (AUD-001).
+        if case .range(let r) = session.selection, r.contains(time(for: p.x)) {
+            addVolumeItems(to: menu, target: self, action: #selector(volumeFromMenu(_:)))
+            menu.addItem(.separator())
+        }
         let header = NSMenuItem(title: "Zoom Scene", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
@@ -47,6 +52,11 @@ extension TimelineView {
         return menu
     }
 
+    @objc func volumeFromMenu(_ sender: NSMenuItem) {
+        guard let v = sender.representedObject as? Double else { return }
+        session.setSelectionVolume(v)
+    }
+
     @objc func zoomFromMenu(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? ZoomChoice else { return }
         session.setSceneZoom(choice.segment, choice.zoom)
@@ -60,6 +70,24 @@ extension TimelineView {
         if let t = choice.time, !(session.sceneAtPlayhead?.segment.id == choice.segment) { session.seek(to: t + 0.01) }
         session.setSceneZoom(choice.segment, choice.zoom)
     }
+}
+
+/// "Mute Selection" and a Volume submenu, shared by the timeline and transcript menus.
+@MainActor func addVolumeItems(to menu: NSMenu, target: AnyObject, action: Selector) {
+    let mute = NSMenuItem(title: "Mute Selection", action: action, keyEquivalent: "")
+    mute.representedObject = 0.0
+    mute.target = target
+    menu.addItem(mute)
+    let sub = NSMenu()
+    for v in EditorSession.volumeChoices where v > 0 {
+        let item = NSMenuItem(title: EditorSession.volumeTitle(v), action: action, keyEquivalent: "")
+        item.representedObject = v
+        item.target = target
+        sub.addItem(item)
+    }
+    let volume = NSMenuItem(title: "Selection Volume", action: nil, keyEquivalent: "")
+    volume.submenu = sub
+    menu.addItem(volume)
 }
 
 /// What a Zoom menu item does.

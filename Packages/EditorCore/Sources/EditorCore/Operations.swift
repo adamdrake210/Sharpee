@@ -21,7 +21,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
-    case setSceneVolume(VideoID, SegmentID, Double?)                // the whole scene containing that piece
+    case setSceneVolume(VideoID, SegmentID, Double?)
+    case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%                // the whole scene containing that piece
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
@@ -149,6 +150,13 @@ extension Project {
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 let v = volume.map { min(1, max(0, $0)) }
                 for j in video.scene(containing: i) { video.spine[j].volume = v == 1 ? nil : v }
+            }
+
+        case .setRangeVolume(let videoID, let range, let volume):
+            try editVideo(videoID) { video, project in
+                let resolved = ResolvedVideo(project: project, video: video)
+                guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
+                Spine.setVolume(volume.map { min(1, max(0, $0)) }, over: range, in: &video, resolved: resolved)
             }
 
         case .setKenBurns(let videoID, let segmentID, let kenBurns):
@@ -449,6 +457,56 @@ enum Spine {
 
     /// Removes the scene boundary at piece `index` (the opposite of S). If the two pieces
     /// play straight on from one another, they become one piece again.
+    /// Sets the sound level of a stretch of the timeline (AUD-001), e.g. muting a few seconds
+    /// of a clip. Pieces are split at the stretch's edges (not new scenes: nothing changes on
+    /// screen), and afterwards pieces that carry straight on with the same settings are joined
+    /// again, so putting the level back to 100% leaves the spine as it was.
+    static func setVolume(_ volume: Double?, over range: TimeRange, in video: inout Video, resolved: ResolvedVideo) {
+        let level = volume == 1 ? nil : volume
+        var spine: [Segment] = []
+        for placed in resolved.segments {
+            var seg = placed.segment
+            let t = placed.timeline
+            // Snap to the piece's own edges when within a couple of frames of them.
+            let a = range.start - t.start < 0.04 ? t.start : range.start
+            let b = t.end - range.end < 0.04 ? t.end : range.end
+            guard a < t.end, b > t.start, b > a else { spine.append(seg); continue }
+            if a > t.start {                                 // before the stretch: unchanged
+                var before = seg
+                before.range.end = seg.range.start + (a - t.start)
+                spine.append(before)
+                seg.id = SegmentID(); seg.startsScene = false; seg.transition = nil
+                seg.range.start = before.range.end
+            }
+            var inside = seg
+            inside.range.end = seg.range.start + (b - max(a, t.start))
+            inside.volume = level
+            spine.append(inside)
+            if b < t.end {                                   // after the stretch: unchanged
+                var after = seg
+                after.id = SegmentID(); after.startsScene = false; after.transition = nil
+                after.range.start = inside.range.end
+                spine.append(after)
+            }
+        }
+        video.spine = mergeContinuations(spine)
+    }
+
+    /// Joins pieces that carry straight on from one another (same recording, contiguous, same
+    /// look, not a new scene): there's no reason for them to be separate.
+    static func mergeContinuations(_ spine: [Segment]) -> [Segment] {
+        var out: [Segment] = []
+        for seg in spine {
+            if let last = out.last, !seg.startsScene, last.source == seg.source,
+               abs(last.range.end - seg.range.start) < 0.0005, last.sameLook(as: seg) {
+                out[out.count - 1].range.end = seg.range.end
+            } else {
+                out.append(seg)
+            }
+        }
+        return out
+    }
+
     static func join(in video: inout Video, at index: Int) {
         video.spine[index].startsScene = false
         video.spine[index].transition = nil

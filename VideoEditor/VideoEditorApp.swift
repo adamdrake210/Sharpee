@@ -129,6 +129,16 @@ struct EditorCommands: Commands {
             // timeline views, like C.
             Button("Add Title (T)") { session.addTitle() }
                 .disabled(!session.canAddTitle)
+            // The sound of the selected words or stretch (AUD-001).
+            Button("Mute Selection") { session.setSelectionVolume(0) }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!session.canSetSelectionVolume)
+            Menu("Selection Volume") {
+                ForEach(EditorSession.volumeChoices.filter { $0 > 0 }, id: \.self) { v in
+                    Button(EditorSession.volumeTitle(v)) { session.setSelectionVolume(v) }
+                }
+            }
+            .disabled(!session.canSetSelectionVolume)
             // Z is handled by the transcript and timeline views, like T and C.
             Button("Zoom Scene at Playhead (Z)") { session.toggleZoomAtPlayhead() }
                 .disabled(session.sceneAtPlayhead == nil)
@@ -234,6 +244,19 @@ enum LaunchOptions {
                     app.session.setSceneVolume(placed.segment.id, value ?? 1)
                 } else if let kind = KenBurns.Kind(rawValue: parts[1]) {
                     app.session.setKenBurns(placed.segment.id, KenBurns(kind: kind, amount: value ?? 1.2))
+                }
+            }
+            // -testRangeVolume "5,8,0;10,12,0.5": the stretch 5–8 s muted, 10–12 s at 50%.
+            for spec in (defaults.string(forKey: "testRangeVolume") ?? "").split(separator: ";") {
+                let v = spec.split(separator: ",").compactMap { Double($0) }
+                guard v.count == 3 else { continue }
+                app.session.selection = .range(TimeRange(v[0], v[1]))
+                app.session.setSelectionVolume(v[2])
+            }
+            // -testItemVolume 0.25: that level on every item on a sound or music layer.
+            if defaults.object(forKey: "testItemVolume") != nil {
+                for layer in app.session.video.layers where layer.kind.isAudio {
+                    for item in layer.items { app.session.setItemVolume(item.id, defaults.double(forKey: "testItemVolume")) }
                 }
             }
             // -testTitles "5|Ř — hard sounds;12|Clean one|Clean lower · white": titles at 5 s and

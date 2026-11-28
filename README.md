@@ -121,6 +121,18 @@ on layers are exported too.
   and the popover says so.
 - Crossfades show in the preview and the export (same compositor).
 
+## Volume
+
+- **Part of a clip:** select words in the transcript, or drag out a stretch on the scene row,
+  then right-click ▸ **Mute Selection** or **Selection Volume** ▸ 25 / 50 / 75 / 100%
+  (also Edit Video ▸ Mute Selection, ⇧⌘M). Nothing is cut and no new scene starts; the
+  timeline dims the waveform there and shows "Muted" or the level. 100% puts it back.
+- **A whole scene:** the scene inspector's Audio slider (see Scene properties).
+- **Sounds, music and videos on layers:** select the item; the inspector has a Volume slider
+  and mute button. Muting the scene under a music bed leaves the music playing.
+- Levels change over 15 ms, so there's no click. They go from 0 to 100%: making something
+  louder isn't built yet.
+
 ## Titles
 
 - **T** (in the transcript or timeline) or **Edit Video ▸ Add Title**: a title over the

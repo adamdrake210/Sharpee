@@ -735,6 +735,23 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(p.videos[0].spine.map(\.volume) == [nil, nil, nil])
     }
 
+    @Test func muteAndRestorePartOfAClip() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let before = p.videos[0].spine
+        let duration = ResolvedVideo(project: p, video: p.videos[0]).duration
+        try p.apply(.setRangeVolume(vid, TimeRange(3, 5), 0))
+        var v = p.videos[0]
+        #expect(v.spine.map(\.volume) == [nil, 0, nil])
+        #expect(!v.spine.contains { $0.startsScene })               // not new scenes
+        let r = ResolvedVideo(project: p, video: v)
+        #expect(r.duration == duration)                               // nothing cut
+        #expect(abs(r.segments[1].timeline.start - 3) < 1e-9 && abs(r.segments[1].timeline.end - 5) < 1e-9)
+        // Back to 100%: the pieces join up again.
+        try p.apply(.setRangeVolume(vid, TimeRange(3, 5), 1))
+        v = p.videos[0]
+        #expect(v.spine.count == before.count && v.spine[0].range == before[0].range)
+    }
+
     @Test func zoomAppliesToTheWholeScene() throws {
         var (p, vid) = try twoPieceScene()
         try p.apply(.setSceneZoom(vid, p.videos[0].spine[2].id, Zoom(amount: 1.2)))

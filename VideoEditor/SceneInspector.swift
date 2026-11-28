@@ -137,6 +137,12 @@ struct SceneInspector: View {
                 .buttonStyle(.borderless)
                 .help(saved == 0 ? "Unmute this scene" : "Mute this scene")
             }
+            let pieces = session.video.scene(containing: placed.index).map { session.video.spine[$0].volume }
+            if Set(pieces.map { $0 ?? 1 }).count > 1 {
+                Text("Parts of this scene have their own level (shown on the timeline). Moving this slider sets the whole scene.")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("The recording's sound in this scene. Sounds and music on layers keep their own level.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)

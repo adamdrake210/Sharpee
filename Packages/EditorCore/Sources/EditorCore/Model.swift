@@ -380,6 +380,8 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// How a title appears and disappears (nil = it just appears).
     public var animateIn: TextAnimation?
     public var animateOut: TextAnimation?
+    /// Sound level of a sound, music or video item on a layer, 0…1 (nil = 100%).
+    public var volume: Double?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {

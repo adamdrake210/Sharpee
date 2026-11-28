@@ -202,3 +202,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Ken Burns runs over the scene's timeline range, not the piece's, so a cut inside a scene
   doesn't restart the movement. It positions the picture by "focus" (0 = left/top edge,
   1 = right/bottom) over all the picture beyond the frame, so a tall photo can pan at 100%.
+- Volumes for part of a clip split the spine into pieces with their own `volume` (not new
+  scenes), and `Spine.mergeContinuations` joins pieces again when they carry straight on
+  with the same settings. `VolumeTrack` writes the levels as flat ramps with 15 ms changes;
+  its stretches must be added in time order (layer items are sorted per track first).

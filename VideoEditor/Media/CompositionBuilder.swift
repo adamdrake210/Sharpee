@@ -102,14 +102,15 @@ nonisolated enum CompositionBuilder {
                                               scene: CMTimeRange(start: time(scene.start), end: time(scene.end)))
         }
 
-        let layers = try buildLayers(resolved, sources: sources, composition: composition)
+        var layerVolumes: [VolumeTrack] = []
+        let layers = try buildLayers(resolved, sources: sources, composition: composition, volumes: &layerVolumes)
 
-        // Scene volumes: the main audio track gets a flat level across each piece. (Not
-        // `setVolume(_:at:)`: AVFoundation slides the volume gradually from one of those points
-        // to the next, so a muted scene faded back up. AVAudioMix volumes go from 0 to 1, so a
-        // scene can be made quieter, not louder.)
+        // Volumes (AUD-001): the main audio track gets a level per piece (scene volume, or a
+        // muted stretch of a clip). Not `setVolume(_:at:)`: AVFoundation slides the volume
+        // gradually from one of those points to the next, so a muted scene faded back up.
+        // AVAudioMix volumes go from 0 to 1, so sound can be made quieter, not louder.
         let volumes = resolved.segments.contains { $0.segment.volume != nil }
-            ? AVMutableAudioMixInputParameters(track: audioTrack) : nil
+            ? VolumeTrack(track: audioTrack) : nil
 
         for placed in resolved.segments {
             let seg = placed.segment
@@ -124,9 +125,7 @@ nonisolated enum CompositionBuilder {
             // insertTimeRange doesn't copy anything; it records "this part of the timeline
             // comes from that part of the file".
             let range = CMTimeRange(start: start, duration: duration)
-            let level = Float(seg.volume ?? 1)
-            volumes?.setVolumeRamp(fromStartVolume: level, toEndVolume: level,
-                                   timeRange: CMTimeRange(start: cursor, duration: duration))
+            volumes?.set(seg.volume ?? 1, over: CMTimeRange(start: cursor, duration: duration))
             if let a = file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
             else { audioTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
 
@@ -184,9 +183,10 @@ nonisolated enum CompositionBuilder {
         // HDR frames and tone-maps them itself (spike gotcha 1).
         videoComposition.instructions = instructions
         var audioMix: AVMutableAudioMix?
-        if let volumes {
+        let params = ([volumes].compactMap { $0 } + layerVolumes).map(\.parameters)
+        if !params.isEmpty {
             audioMix = AVMutableAudioMix()
-            audioMix?.inputParameters = [volumes]
+            audioMix?.inputParameters = params
         }
         return (composition, videoComposition, audioMix)
     }
@@ -196,7 +196,7 @@ nonisolated enum CompositionBuilder {
     /// returns what the compositor needs to draw the pictures. Sound from layer videos and
     /// sound/music items plays along with the scenes' sound.
     private static func buildLayers(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
-                                    composition: AVMutableComposition) throws -> LayerOverlays? {
+                                    composition: AVMutableComposition, volumes: inout [VolumeTrack]) throws -> LayerOverlays? {
         func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600_000) }
         // Tracks with the time each one is free from.
         var videoLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
@@ -213,6 +213,7 @@ nonisolated enum CompositionBuilder {
         }
 
         var overlays: [LayerOverlays.Overlay] = []
+        var quieter: [CMPersistentTrackID: (track: AVMutableCompositionTrack, stretches: [(CMTimeRange, Double)])] = [:]
         for layer in resolved.video.layers where layer.kind != .caption {
             for item in layer.items {
                 guard case .media(let id, _) = item.content, let file = sources[id],
@@ -238,6 +239,10 @@ nonisolated enum CompositionBuilder {
                 if let a = file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
                     try track.insertTimeRange(range, of: a, at: start)
                     markUsed(&audioLanes, track, until: start + length)
+                    // The item's own level (only tracks with a quieter item need one).
+                    if let v = item.volume, v != 1 {
+                        quieter[track.trackID, default: (track, [])].stretches.append((CMTimeRange(start: start, duration: length), v))
+                    }
                 }
                 if trackID != kCMPersistentTrackID_Invalid {
                     overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: trackID, still: nil,
@@ -245,6 +250,50 @@ nonisolated enum CompositionBuilder {
                 }
             }
         }
+        // Levels go onto each track in time order.
+        for (_, entry) in quieter {
+            let vt = VolumeTrack(track: entry.track)
+            for (range, v) in entry.stretches.sorted(by: { $0.0.start < $1.0.start }) { vt.set(v, over: range) }
+            volumes.append(vt)
+        }
         return overlays.isEmpty ? nil : LayerOverlays(overlays: overlays)
+    }
+}
+
+/// The sound level of one composition audio track over time (AUD-001). Each stretch gets a
+/// flat level; where the level changes, it moves over 15 ms instead of jumping, so there's
+/// no click. Stretches must be set in time order; anything not set plays at 100%.
+nonisolated final class VolumeTrack {
+    let parameters: AVMutableAudioMixInputParameters
+    let trackID: CMPersistentTrackID
+    private var level: Float = 1
+    private var end: CMTime = .zero
+
+    init(track: AVMutableCompositionTrack) {
+        parameters = AVMutableAudioMixInputParameters(track: track)
+        trackID = track.trackID
+    }
+
+    func set(_ volume: Double, over range: CMTimeRange) {
+        let v = Float(volume)
+        // Back to 100% in the gap since the last stretch.
+        if range.start > end, level != 1 {
+            ramp(level, 1, CMTimeRange(start: end, end: range.start))
+            level = 1
+        }
+        let fade = CMTimeMinimum(CMTime(seconds: 0.015, preferredTimescale: 600_000), range.duration)
+        if v != level, fade > .zero {
+            ramp(level, v, CMTimeRange(start: range.start, duration: fade))
+            ramp(v, v, CMTimeRange(start: range.start + fade, end: range.end))
+        } else {
+            ramp(v, v, range)
+        }
+        level = v
+        end = range.end
+    }
+
+    private func ramp(_ from: Float, _ to: Float, _ range: CMTimeRange) {
+        guard range.duration > .zero else { return }
+        parameters.setVolumeRamp(fromStartVolume: from, toEndVolume: to, timeRange: range)
     }
 }

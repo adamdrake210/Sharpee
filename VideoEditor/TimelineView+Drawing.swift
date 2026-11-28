@@ -167,7 +167,9 @@ extension TimelineView {
             Theme.spineTrack.setFill()
             NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.wordsHeight + m.waveformHeight).fill()
             if !run.isBlank {       // a blank scene is silent
-                drawWaveform(run, in: NSRect(x: r.minX, y: film.maxY + m.wordsHeight, width: r.width, height: m.waveformHeight))
+                let wave = NSRect(x: r.minX, y: film.maxY + m.wordsHeight, width: r.width, height: m.waveformHeight)
+                drawWaveform(run, in: wave)
+                drawVolumes(over: wave, run: run)
             }
             // Label strip: file name (semibold) + "Recording N".
             let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
@@ -243,6 +245,23 @@ extension TimelineView {
             drawCutMarker(at: x(for: cut).rounded(), row: row)
         }
         drawTransitionButtons(in: row)
+    }
+
+    /// Quieter or muted stretches (AUD-001): the waveform is dimmed there, with the level.
+    private func drawVolumes(over wave: NSRect, run: TimelineData.SpineRun) {
+        for v in data.volumes where v.time.overlaps(run.time) {
+            let x0 = max(wave.minX, x(for: v.time.start)), x1 = min(wave.maxX, x(for: v.time.end))
+            guard x1 > x0 else { continue }
+            let band = NSRect(x: x0, y: wave.minY, width: x1 - x0, height: wave.height)
+            NSColor.black.withAlphaComponent(v.level == 0 ? 0.55 : 0.35 * (1 - v.level) + 0.1).setFill()
+            band.fill(using: .sourceOver)
+            Theme.cutMarker.setFill()
+            NSRect(x: x0, y: band.minY, width: x1 - x0, height: 1.5).fill()
+            if x1 - x0 > 46 {
+                let text = v.level == 0 ? "Muted" : "\(Int((v.level * 100).rounded()))%"
+                drawText(text, x: x0 + 4, midY: band.midY, font: .systemFont(ofSize: 10, weight: .semibold), color: .white)
+            }
+        }
     }
 
     /// Source time at a timeline time inside a run (nil in no segment).
