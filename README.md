@@ -295,6 +295,12 @@ Both show in the preview and the export.
 
 ## Captions and translated subtitles
 
+- **Fix one subtitle by hand:** select the subtitles item, put the playhead on the sentence
+  (◀ ▶ step through sentences) and type the text under **Subtitle at the playhead** in the
+  inspector; Return or Save. It replaces that sentence's translation on the video and in the
+  .srt file (one undo step). **Translate Again** asks Claude for just that sentence. A sentence
+  the transcriber heard as English isn't translated automatically; the inspector says so,
+  and typing (or Translate Again) fixes it. Clear the text and Save to go back to automatic.
 - **Captions on a selection:** select words in the transcript and press **C** (or right-click
   ▸ Add Captions, or Edit Video ▸ Add Captions to Selection). **Caption Whole Video** does the
   lot (for Shorts).

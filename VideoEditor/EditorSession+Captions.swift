@@ -142,3 +142,43 @@ extension EditorSession {
         return CaptionCues.untranslated(item: item, captions: c, resolved: resolved, project: project).count
     }
 }
+
+// MARK: - Editing one subtitle by hand
+
+extension EditorSession {
+    /// Sets the translation of one sentence of a subtitles item to text typed by the user
+    /// (empty: back to automatic, so Translate fills it in again). One undoable edit.
+    func setTranslation(_ id: ItemID, spoken: String, to text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        updateCaptions(id, label: clean.isEmpty ? "Clear subtitle text" : "Edit subtitle text") { c, _ in
+            c.translations[spoken] = clean.isEmpty ? nil : clean
+        }
+    }
+
+    /// Asks Claude to translate one sentence again (e.g. it came back untranslated). A
+    /// sentence heard as already in the target language is sent as the other language: that's
+    /// a transcriber mistake if the user wants it translated.
+    func translateAgain(_ id: ItemID, sentence: CaptionSentence) {
+        guard translationTasks[id] == nil, let item = video.item(id)?.item,
+              case .captions(let c) = item.content, let language = c.translateTo else { return }
+        guard let key = APIKeyStore.key else { lastError = Translator.Failure.noKey.localizedDescription; return }
+        var s = sentence
+        if s.language == language { s.language = language == .en ? .cs : .en }
+        translating[id] = 0
+        let translator = Translator(apiKey: key)
+        translationTasks[id] = Task { @MainActor [weak self] in
+            do {
+                let result = try await translator.translate([s], into: language) { _ in }
+                if let text = result.translations[sentence.text] ?? result.translations.values.first {
+                    self?.setTranslation(id, spoken: sentence.text, to: text)
+                }
+                self?.lastTranslationCost = result.cost
+            } catch is CancellationError {
+            } catch {
+                self?.lastError = error.localizedDescription
+            }
+            self?.translating[id] = nil
+            self?.translationTasks[id] = nil
+        }
+    }
+}

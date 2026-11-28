@@ -31,6 +31,9 @@ struct CaptionInspector: View {
             ScrollView {
                 VStack(spacing: 0) {
                     textSection
+                    if captions.translateTo != nil {
+                        SubtitleTextEditor(session: session, item: item, captions: captions)
+                    }
                     styleSection
                     lookSection
                     positionSection
@@ -249,5 +252,86 @@ extension CaptionStyle {
     var maxCharactersDouble: Double {
         get { Double(maxCharacters) }
         set { maxCharacters = Int(newValue.rounded()) }
+    }
+}
+
+
+/// "Subtitle at the playhead": the sentence being spoken there and its translation, which
+/// can be typed over (e.g. a sentence that came back untranslated, or wasn't translated
+/// because the transcriber took Czech for English). ◀ ▶ step through the sentences.
+struct SubtitleTextEditor: View {
+    let session: EditorSession
+    let item: Item
+    let captions: Captions
+    @State private var text = ""
+    @State private var editingFor = ""        // the spoken sentence `text` belongs to
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let found = CaptionCues.sentence(at: session.playhead, item: item, captions: captions,
+                                         resolved: session.resolved, project: session.project)
+        InspectorSection(title: "Subtitle at the playhead") {
+            if let found {
+                let spoken = found.sentence.text
+                HStack(alignment: .top) {
+                    Text(spoken)
+                        .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 4)
+                    Button { step(-1) } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(.borderless).help("Previous sentence")
+                    Button { step(1) } label: { Image(systemName: "chevron.right") }
+                        .buttonStyle(.borderless).help("Next sentence")
+                }
+                TextField("Type the \(captions.translateTo?.name ?? "translation")…", text: $text, axis: .vertical)
+                    .lineLimit(2...5)
+                    .focused($focused)
+                    .onSubmit { save(spoken) }
+                HStack {
+                    if found.translation == nil {
+                        Text(found.sentence.language == captions.translateTo
+                             ? "Shown as spoken: it was heard as \(found.sentence.language.name)."
+                             : "Not translated yet.")
+                            .font(.system(size: 11)).foregroundStyle(.orange)
+                    }
+                    Spacer()
+                    Button("Translate Again") { session.translateAgain(item.id, sentence: found.sentence) }
+                        .controlSize(.small)
+                        .disabled(session.translating[item.id] != nil)
+                        .help("Ask Claude to translate just this sentence")
+                    Button("Save") { save(spoken) }
+                        .controlSize(.small)
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines) == (found.translation ?? ""))
+                }
+                Text("Your text replaces the translation of this sentence, on the video and in the subtitle file. Clear it and Save to translate automatically again.")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onAppear { load(found.sentence.text, found.translation) }
+                    .onChange(of: found.sentence.text) { load(found.sentence.text, found.translation) }
+                    .onChange(of: found.translation) { if !focused { load(found.sentence.text, found.translation) } }
+            } else {
+                Text("Move the playhead into these subtitles to edit one.")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+            }
+        }
+    }
+
+    private func load(_ spoken: String, _ translation: String?) {
+        editingFor = spoken
+        text = translation ?? ""
+    }
+
+    private func save(_ spoken: String) {
+        guard spoken == editingFor else { return }
+        session.setTranslation(item.id, spoken: spoken, to: text)
+    }
+
+    /// Moves the playhead to the start of the previous or next sentence.
+    private func step(_ direction: Int) {
+        let starts = CaptionCues.sentenceStarts(item: item, resolved: session.resolved, project: session.project)
+        let t = session.playhead
+        let target = direction > 0 ? starts.first { $0 > t + 0.01 } : starts.last { $0 < t - 0.3 }
+        if let target { session.seek(to: target + 0.01) }
     }
 }

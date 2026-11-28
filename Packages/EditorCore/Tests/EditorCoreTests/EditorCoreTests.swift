@@ -561,6 +561,24 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(CaptionCues.split("Short", into: 3, maxCharacters: 84) == ["Short", "", ""])
     }
 
+    @Test func aTypedTranslationIsShownEvenForASentenceHeardInTheTargetLanguage() throws {
+        // The test words are tagged English; a sentence mistaken for English (really Czech)
+        // gets the English typed in the inspector.
+        var (p, vid, _, item) = try captioned()
+        var changed = item
+        guard case .captions(var c) = item.content else { Issue.record("not captions"); return }
+        c.translateTo = .en
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        let found = try #require(CaptionCues.sentence(at: 3.5, item: item, captions: c, resolved: r, project: p))
+        #expect(found.sentence.text == "w2 w3 w4" && found.translation == nil)
+        #expect(found.time == TimeRange(3, 7))
+        c.translations[found.sentence.text] = "Hello there friend"
+        changed.content = .captions(c)
+        try p.apply(.updateItem(vid, changed))
+        #expect(cues(p, item).map(\.text).joined(separator: " ").hasPrefix("Hello there friend"))
+        #expect(CaptionCues.sentenceStarts(item: changed, resolved: r, project: p) == [3, 7.5])
+    }
+
     @Test func captionsSurviveSaving() throws {
         let (p, _, _, item) = try captioned()
         let data = try JSONEncoder().encode(p)

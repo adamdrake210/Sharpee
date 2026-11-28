@@ -433,6 +433,22 @@ enum LaunchOptions {
                 app.session.addCaptionsToSelection(translateTo: translate ? .en : nil)
                 if let t = app.session.resolved.wordTimes[words[a]]?.start { app.session.seek(to: t + 1.5) }
             }
+            // -testSubtitleText "3|Hello, I wanted to talk today": makes the first captions item
+            // English subtitles (without running the translator) and types that English for the
+            // sentence at 3 s, as in the inspector; selects the item there.
+            if let spec = defaults.string(forKey: "testSubtitleText")?.split(separator: "|", maxSplits: 1).map(String.init),
+               spec.count == 2, let t = Double(spec[0]) {
+                for _ in 0..<60 where app.session.video.layers.allSatisfy({ $0.kind != .caption }) { try? await Task.sleep(for: .seconds(1)) }
+                if let item = app.session.video.layers.first(where: { $0.kind == .caption })?.items.first,
+                   case .captions(var c) = item.content {
+                    c.translateTo = .en
+                    let found = CaptionCues.sentence(at: t, item: item, captions: c, resolved: app.session.resolved, project: app.session.project)
+                    app.session.updateCaptions(item.id, label: "Test") { cc, _ in cc.translateTo = .en }
+                    if let found { app.session.setTranslation(item.id, spoken: found.sentence.text, to: spec[1]) }
+                    app.session.selection = .item(item.id)
+                    app.session.seek(to: t)
+                }
+            }
             // -testVoice "0.9,1": Studio Sound at 90% and the compressor on for the first recording.
             if let v = defaults.string(forKey: "testVoice")?.split(separator: ",").compactMap({ Double($0) }), v.count == 2,
                let source = app.session.project.sources.first(where: { !$0.isBlank }) {

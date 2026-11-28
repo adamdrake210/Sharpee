@@ -164,6 +164,22 @@ public enum CaptionCues {
         }
     }
 
+    /// The sentence of a captions item playing at timeline time `t` (or the last one before
+    /// it), with its time and current translation, for editing a subtitle by hand.
+    public static func sentence(at t: Double, item: Item, captions: Captions, resolved: ResolvedVideo,
+                                project: Project) -> (sentence: CaptionSentence, time: TimeRange, translation: String?)? {
+        let all = sentences(words(item, resolved: resolved, project: project))
+        guard let s = all.last(where: { $0.first!.time.start <= t + 0.001 }) ?? all.first else { return nil }
+        let cs = s.filter { $0.word.language == .cs }.count
+        let sentence = CaptionSentence(text: text(s), language: cs * 2 > s.count ? .cs : .en)
+        return (sentence, TimeRange(s.first!.time.start, s.last!.time.end), captions.translations[sentence.text])
+    }
+
+    /// Start times of every sentence of a captions item (to step from one to the next).
+    public static func sentenceStarts(item: Item, resolved: ResolvedVideo, project: Project) -> [Double] {
+        sentences(words(item, resolved: resolved, project: project)).map { $0.first!.time.start }
+    }
+
     /// Sentences that still need translating (none if the item isn't translated).
     public static func untranslated(item: Item, captions: Captions, resolved: ResolvedVideo, project: Project) -> [CaptionSentence] {
         guard let target = captions.translateTo else { return [] }
@@ -180,10 +196,12 @@ public enum CaptionCues {
             let spoken = text(sentence)
             let language = sentence.filter { $0.word.language == .cs }.count * 2 > sentence.count ? Language.cs : .en
             let groups = Subtitles.groups(sentence.map { ($0.time, $0.word.text) }, maxCharacters: style.maxCharacters)
-            if let target = captions.translateTo, language != target {
+            if captions.translateTo != nil {
                 // Translated: the translation is split into as many pieces as the spoken
                 // sentence has cues, and each piece is shown while its spoken part plays.
                 // Untranslated sentences show the spoken words until they're translated.
+                // (A sentence heard as already in the target language has a translation only
+                // if the user typed one, e.g. Czech the transcriber mistook for English.)
                 if let translated = captions.translations[spoken] {
                     let pieces = split(translated, into: groups.count, maxCharacters: style.maxCharacters)
                     for (group, piece) in zip(groups, pieces) {
