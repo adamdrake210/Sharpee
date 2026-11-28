@@ -67,6 +67,19 @@ extension EditorSession {
         perform(ops, label: label)
     }
 
+    /// Saves a dragged item edge. A video or sound whose start moved starts that much further
+    /// into (or back towards the start of) its file, so the rest of it stays where it was:
+    /// dragging the start of a music bed trims its beginning. (Images have no file time.)
+    func moveItemEdge(_ item: Item, atStart: Bool, to anchor: Anchor, from original: TimeRange, newTime: TimeRange) {
+        var item = item
+        if atStart { item.start = anchor } else { item.end = anchor }
+        if atStart, case .media(let id, _) = item.content, project.source(id)?.kind != .image {
+            let offset = max(0, (item.mediaOffset ?? 0) + newTime.start - original.start)
+            item.mediaOffset = offset < 0.001 ? nil : offset
+        }
+        updateItem(item, label: atStart ? "Change start of \(item.label)" : "Change end of \(item.label)")
+    }
+
     /// An item for a dropped file on a suitable layer with room for it, or on a new layer.
     private func layerItemOps(source: SourceMedia, kind: MediaLibrary.Kind, at time: Double, length: Double,
                               chromaKey: ChromaKey?, preferred: LayerID?, project: inout Project) -> [EditOperation] {

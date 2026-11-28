@@ -144,6 +144,9 @@ on layers are exported too.
   (also Edit Video ▸ Mute Selection, ⇧⌘M). Nothing is cut and no new scene starts; the
   timeline dims the waveform there and shows "Muted" or the level. 100% puts it back.
 - **A whole scene:** the scene inspector's Audio slider (see Scene properties).
+- **Trimming sounds, music and videos on layers:** drag either end of the item. Dragging the
+  **start** to the right cuts off the beginning of the file (the rest stays where it was);
+  dragging it back brings it back, up to the file's start. The end can't go past the file's end.
 - **Sounds, music and videos on layers:** select the item; the inspector has a Volume slider
   and mute button. Muting the scene under a music bed leaves the music playing.
 - Levels go from 0 to **200%**, so a quiet take can be made louder (Selection Volume ▸ 150% /

@@ -269,6 +269,15 @@ enum LaunchOptions {
                 app.session.selection = .range(TimeRange(v[0], v[1]))
                 app.session.setSelectionVolume(v[2])
             }
+            // -testTrimStart 4: drags the start of the first item on a sound or music layer 4 s
+            // later, as the timeline does.
+            if defaults.object(forKey: "testTrimStart") != nil,
+               let item = app.session.video.layers.first(where: { $0.kind.isAudio })?.items.first,
+               let original = app.session.resolved.itemTimes[item.id] {
+                let start = original.start + defaults.double(forKey: "testTrimStart")
+                app.session.moveItemEdge(item, atStart: true, to: app.session.resolved.anchor(at: start), from: original,
+                                         newTime: TimeRange(start, original.end))
+            }
             // -testItemVolume 0.25: that level on every item on a sound or music layer.
             if defaults.object(forKey: "testItemVolume") != nil {
                 for layer in app.session.video.layers where layer.kind.isAudio {

@@ -370,6 +370,20 @@ final class TimelineView: NSView {
     /// aren't attached to words (e.g. music from 0:00) move freely, with the usual snapping.
     private func itemEdgeTarget(_ resize: ItemResize, pointer t: Double) -> (Anchor, Double) {
         let resolved = session.resolved
+        // Videos and sounds on layers: the edge moves freely (with the usual snapping), but
+        // stays attached to the speech there. The start can't go before the file's start,
+        // nor the end past the file's end.
+        if case .media(let id, _) = resize.item.content {
+            let offset = resize.item.mediaOffset ?? 0
+            let fileLength = session.project.source(id).map { $0.kind == .image ? Double.infinity : $0.duration } ?? .infinity
+            var v = snapped(t)
+            if resize.atStart {
+                v = min(max(v, resize.original.start - offset, 0), resize.original.end - 0.1)
+            } else {
+                v = max(min(v, resize.original.start + fileLength - offset), resize.original.start + 0.1)
+            }
+            return (resolved.anchor(at: v), v)
+        }
         let wordAnchored: Bool = {
             if case .captions = resize.item.content { return true }
             if case .word = (resize.atStart ? resize.item.start : resize.item.end) { return true }
@@ -520,9 +534,8 @@ final class TimelineView: NSView {
             session.trimSegment(trim.segment.segment.id, to: trim.newRange)
         }
         if case .resizeItem(let resize) = dragMode, resize.time != resize.original {
-            var item = resize.item
-            if resize.atStart { item.start = resize.anchor } else { item.end = resize.anchor }
-            session.updateItem(item, label: resize.atStart ? "Change start of \(item.label)" : "Change end of \(item.label)")
+            session.moveItemEdge(resize.item, atStart: resize.atStart, to: resize.anchor,
+                                 from: resize.original, newTime: resize.time)
         }
         trimPreview = nil
         itemResizePreview = nil

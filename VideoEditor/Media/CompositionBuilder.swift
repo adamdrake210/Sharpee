@@ -229,9 +229,14 @@ nonisolated enum CompositionBuilder {
                                           still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey))
                     continue
                 }
-                // A video plays from its start, for as long as the item lasts (or the file does).
-                if file.duration > .zero { length = CMTimeMinimum(length, file.duration) }
-                let range = CMTimeRange(start: .zero, duration: length)
+                // A video or sound plays from its in-point (the start of the file unless its
+                // start was trimmed), for as long as the item lasts or the file has left.
+                let offset = time(max(0, item.mediaOffset ?? 0))
+                if file.duration > .zero {
+                    guard file.duration > offset else { continue }
+                    length = CMTimeMinimum(length, file.duration - offset)
+                }
+                let range = CMTimeRange(start: offset, duration: length)
                 var trackID = kCMPersistentTrackID_Invalid
                 if let v = file.video, !layer.kind.isAudio, let track = lane(&videoLanes, type: .video, at: start) {
                     try track.insertTimeRange(range, of: v, at: start)
