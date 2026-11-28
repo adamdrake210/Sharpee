@@ -102,8 +102,10 @@ nonisolated enum CompositionBuilder {
 
         let layers = try buildLayers(resolved, sources: sources, composition: composition)
 
-        // Scene volumes: the main audio track's level changes at the start of each piece.
-        // (AVAudioMix volumes go from 0 to 1, so a scene can be made quieter, not louder.)
+        // Scene volumes: the main audio track gets a flat level across each piece. (Not
+        // `setVolume(_:at:)`: AVFoundation slides the volume gradually from one of those points
+        // to the next, so a muted scene faded back up. AVAudioMix volumes go from 0 to 1, so a
+        // scene can be made quieter, not louder.)
         let volumes = resolved.segments.contains { $0.segment.volume != nil }
             ? AVMutableAudioMixInputParameters(track: audioTrack) : nil
 
@@ -120,7 +122,9 @@ nonisolated enum CompositionBuilder {
             // insertTimeRange doesn't copy anything; it records "this part of the timeline
             // comes from that part of the file".
             let range = CMTimeRange(start: start, duration: duration)
-            volumes?.setVolume(Float(seg.volume ?? 1), at: cursor)
+            let level = Float(seg.volume ?? 1)
+            volumes?.setVolumeRamp(fromStartVolume: level, toEndVolume: level,
+                                   timeRange: CMTimeRange(start: cursor, duration: duration))
             if let a = file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
             else { audioTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
 

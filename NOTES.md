@@ -194,8 +194,10 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Titles used to be SwiftUI views in the preview only, so the export couldn't match them.
   They're now drawn by `TitleRenderer` (Core Text into a cached image), shown as an image in
   the preview and drawn into frames by the compositor via `CaptionOverlays`, like captions.
-- Scene volume uses an `AVMutableAudioMix` on the main audio track (a volume step at each
-  piece's start), set on both the player item and the export's audio reader. AVAudioMix
+- Scene volume uses an `AVMutableAudioMix` on the main audio track, set on both the player
+  item and the export's audio reader. Gotcha: `setVolume(_:at:)` is *not* a step: AVFoundation
+  ramps linearly from one point to the next, so a muted scene faded back up to the next
+  scene's level. Each piece gets `setVolumeRamp(from: v, to: v, timeRange: piece)` instead. AVAudioMix
   volumes stop at 1.0, so boosting needs an audio tap later.
 - Ken Burns runs over the scene's timeline range, not the piece's, so a cut inside a scene
   doesn't restart the movement. It positions the picture by "focus" (0 = left/top edge,
