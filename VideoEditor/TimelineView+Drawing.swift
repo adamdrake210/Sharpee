@@ -43,6 +43,7 @@ extension TimelineView {
                 Theme.spineTrack.setFill()
                 rect.fill()
                 drawSpine(in: rect)
+                drawSelectedScenes(in: rect)
             } else if let kind = row.layerKind {
                 let colors = Theme.layer(kind)
                 // An item being resized or moved draws at its new place.
@@ -209,6 +210,22 @@ extension TimelineView {
     }
 
     // MARK: - Spine
+
+    /// A ring around each scene picked with ⇧-click (to copy or save as a combo with items).
+    private func drawSelectedScenes(in row: NSRect) {
+        for id in session.selectedSceneIDs {
+            guard let i = session.video.spine.firstIndex(where: { $0.id == id }) else { continue }
+            let time = session.resolved.sceneTime(of: i)
+            guard isVisible(time) else { continue }
+            let x0 = x(for: time.start) + 3, x1 = x(for: time.end) - 3
+            guard x1 - x0 > 1 else { continue }
+            let r = NSRect(x: x0, y: row.minY + 3, width: x1 - x0, height: row.height - 6)
+            let ring = NSBezierPath(roundedRect: r.insetBy(dx: -1, dy: -1), xRadius: 6, yRadius: 6)
+            ring.lineWidth = 2
+            Theme.accentSelectionRing.setStroke()
+            ring.stroke()
+        }
+    }
 
     private func drawSpine(in row: NSRect) {
         let m = metrics

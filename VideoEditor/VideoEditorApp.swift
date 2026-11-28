@@ -383,6 +383,18 @@ enum LaunchOptions {
                 }
             }
             if defaults.bool(forKey: "testComboPalette") { app.session.comboPaletteShown = true }
+            // -testSceneCombo "15|Intro|45": ⇧-clicks the scene at 15 s and every layer item,
+            // saves them as the combo "Intro", and inserts it with the playhead at 45 s.
+            if let spec = defaults.string(forKey: "testSceneCombo")?.split(separator: "|").map(String.init), spec.count == 3,
+               let at = Double(spec[0]), let to = Double(spec[2]) {
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                app.session.select(items: Set(app.session.video.layers.flatMap(\.items).map(\.id)))
+                app.session.toggleSceneSelected(at: at)
+                app.session.saveSelectionAsCombo(named: spec[1])
+                app.session.selection = .none
+                app.session.seek(to: to)
+                if let combo = ComboStore.shared.combos.last { app.session.insertCombo(combo.id) }
+            }
             // -testChaptersTo file.txt: writes the chapters (as copied) to a file, so testing
             // doesn't overwrite the clipboard.
             if let path = defaults.string(forKey: "testChaptersTo") {

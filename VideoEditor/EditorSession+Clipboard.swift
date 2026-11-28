@@ -12,21 +12,24 @@ enum ItemClipboard {
 /// Copy, cut and paste of several layer items at once (QUICK-001), pasted again and again at
 /// new playhead positions without copying again (QUICK-007).
 extension EditorSession {
-    var canCopyItems: Bool { !selectedItemIDs.isEmpty }
+    var canCopyItems: Bool { !selectedItemIDs.isEmpty || !selectedSceneIDs.isEmpty }
     var canPasteItems: Bool { ItemClipboard.fragment != nil }
 
     /// The selected items as a fragment. Files that live inside this project (collected or
     /// recorded) are given their full path, so the fragment also works in other projects.
     func selectedFragment() -> Fragment? {
-        guard var fragment = Fragment(items: selectedItemIDs, resolved: resolved, project: project) else { return nil }
+        guard var fragment = Fragment(items: selectedItemIDs, scenes: selectedSceneIDs,
+                                      resolved: resolved, project: project) else { return nil }
         if let packageURL {
-            for i in fragment.parts.indices {
-                guard let source = fragment.parts[i].source else { continue }
-                if case .referenced = source.location { continue }
+            func fullPath(_ source: inout SourceMedia) {
+                if case .referenced = source.location { return }
+                if source.isBlank { return }
                 if let url = MediaFiles.url(for: source, package: packageURL) {
-                    fragment.parts[i].source?.location = .referenced(path: url.path, bookmark: nil)
+                    source.location = .referenced(path: url.path, bookmark: nil)
                 }
             }
+            for i in fragment.parts.indices { if fragment.parts[i].source != nil { fullPath(&fragment.parts[i].source!) } }
+            for i in fragment.scenes.indices { for j in fragment.scenes[i].sources.indices { fullPath(&fragment.scenes[i].sources[j]) } }
         }
         return fragment
     }
@@ -44,19 +47,21 @@ extension EditorSession {
 
     /// ⌘X on items: copies them, then deletes them.
     func cutItems() {
-        let ids = selectedItemIDs
         guard copyItems() else { return }
-        perform(.deleteItems(videoID, Array(ids)), label: ids.count == 1 ? "Cut item" : "Cut \(ids.count) items")
-        selection = .none
+        deleteSelection()
     }
 
     /// ⌘V: the copied items at the playhead, with the same timing between them. The pasted
     /// items are selected, so they can be moved or deleted straight away.
     func pasteItems() {
         guard let fragment = ItemClipboard.fragment else { return }
-        let first = fragment.parts[0]
-        let name = first.source?.name ?? first.item.label        // a file's name, not its id
-        let label = fragment.parts.count == 1 ? "Paste \(name)" : "Paste \(fragment.parts.count) items"
+        let count = fragment.parts.count + fragment.scenes.count
+        var label = "Paste \(count) items"
+        if count == 1, let first = fragment.parts.first {
+            label = "Paste \(first.source?.name ?? first.item.label)"      // a file's name, not its id
+        } else if count == 1 {
+            label = "Paste scene"
+        }
         insertFragment(fragment, at: playhead, label: label)
     }
 
@@ -65,13 +70,16 @@ extension EditorSession {
     @discardableResult
     func insertFragment(_ fragment: Fragment, at time: Double, fitting range: TimeRange? = nil,
                         comboName: String? = nil, label: String) -> [ItemID] {
-        let (ops, ids) = fragment.pasteOperations(into: project, video: videoID, at: time, fitting: range,
-                                                  group: comboName == nil ? nil : GroupID(), comboName: comboName)
-        guard !ops.isEmpty else { return [] }
-        perform(ops, label: label)
-        let added = Set(ids.filter { video.item($0) != nil })
-        if !added.isEmpty { select(items: added) }
-        return ids
+        let paste = fragment.pasteOperations(into: project, video: videoID, at: time, fitting: range,
+                                             group: comboName == nil ? nil : GroupID(), comboName: comboName)
+        guard !paste.ops.isEmpty else { return [] }
+        perform(paste.ops, label: label)
+        // Select what was added (if the edit went through).
+        let items = Set(paste.items.filter { video.item($0) != nil })
+        let scenes = Set(paste.scenes.filter { id in video.spine.contains { $0.id == id } })
+        select(items: items, scenes: scenes)
+        if !scenes.isEmpty { seek(to: paste.start) }
+        return paste.items
     }
 }
 

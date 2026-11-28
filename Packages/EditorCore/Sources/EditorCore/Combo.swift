@@ -31,7 +31,8 @@ public struct Combo: Codable, Sendable, Identifiable, Hashable {
                 }
             }
         }
-        return names.joined(separator: " + ").capitalizedFirst
+        let scenes = Array(repeating: "scene", count: fragment.scenes.count)
+        return (scenes + names).joined(separator: " + ").capitalizedFirst
     }
 
     /// The combos matching a search (every word of it in the name, any case), most recently

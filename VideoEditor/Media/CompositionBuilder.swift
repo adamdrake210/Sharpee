@@ -226,7 +226,12 @@ nonisolated enum CompositionBuilder {
         for layer in resolved.video.layers where layer.kind != .caption {
             for item in layer.items {
                 guard case .media(let id, _) = item.content, let file = sources[id],
-                      let span = resolved.itemTimes[item.id], span.duration > 0.01 else { continue }
+                      var span = resolved.itemTimes[item.id] else { continue }
+                // Nothing plays past the end of the video: a track running on past the last
+                // scene would make the composition longer than its picture, and AVFoundation
+                // then refuses to play or export it (error -11841), e.g. pasted music near the end.
+                span = TimeRange(span.start, min(span.end, resolved.duration))
+                guard span.duration > 0.01 else { continue }
                 let start = time(span.start)
                 var length = time(span.duration)
 

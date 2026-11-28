@@ -201,6 +201,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - The copied items are kept inside the app (not on the system clipboard), so they can be
   pasted into another open project too; files they use are added to that project.
 - Captions aren't copied: they belong to the words they caption.
+- **Scenes too:** ⇧- or ⌘-click a scene on the scene row to add the whole scene (all its
+  pieces, zoom, volume, Ken Burns, and its transitions in and out) to the selection, e.g. an
+  intro clip and the music over it. Pasted (or inserted from a combo), scenes go in as new
+  scenes at the scene boundary nearest the playhead (within 1 s), otherwise splitting the
+  scene there; the items keep their timing relative to them. Delete deletes them too.
+- Sounds and videos on layers stop at the end of the video (music running past the end used
+  to stop playback and export with an AVFoundation error).
 
 ## Combos (saved groups of items)
 

@@ -10,8 +10,9 @@ enum Selection: Equatable {
     case words(from: WordID, through: WordID)
     /// A layer item (title, caption, image…).
     case item(ItemID)
-    /// Two or more layer items (⇧- or ⌘-click), to copy, move or delete together (QUICK-001).
-    case items(Set<ItemID>)
+    /// Two or more things picked with ⇧- or ⌘-click, to copy, delete or save as a combo
+    /// together (QUICK-001, FLOW-001): layer items, and whole scenes (by their first piece).
+    case items(Set<ItemID>, scenes: Set<SegmentID> = [])
     /// The pause after a word.
     case gap(afterWord: WordID)
     /// A stretch of the timeline (seconds), dragged out on the scene row. Delete cuts it,
@@ -360,27 +361,48 @@ final class EditorSession {
     var selectedItemIDs: Set<ItemID> {
         switch selection {
         case .item(let id): [id]
-        case .items(let ids): ids
+        case .items(let ids, _): ids
         default: []
         }
     }
 
+    /// Selected scenes (⇧-click on the scene row), by the id of their first piece.
+    var selectedSceneIDs: Set<SegmentID> {
+        if case .items(_, let scenes) = selection { return scenes }
+        return []
+    }
+
     func isSelected(_ id: ItemID) -> Bool { selectedItemIDs.contains(id) }
 
-    /// Selects these items: none, one (its inspector shows) or several.
-    func select(items ids: Set<ItemID>) {
-        selection = switch ids.count {
-        case 0: .none
-        case 1: .item(ids.first!)
-        default: .items(ids)
+    /// Selects these items and scenes: none, one item (its inspector shows) or several things.
+    func select(items ids: Set<ItemID>, scenes: Set<SegmentID> = []) {
+        if scenes.isEmpty, ids.count <= 1 {
+            selection = ids.first.map { .item($0) } ?? .none
+        } else {
+            selection = .items(ids, scenes: scenes)
         }
     }
 
-    /// ⇧- or ⌘-click: adds an item to the selected items, or takes it out again.
+    /// ⇧- or ⌘-click: adds an item to the selection, or takes it out again.
     func toggleSelected(_ id: ItemID) {
         var ids = selectedItemIDs
         if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
-        select(items: ids)
+        select(items: ids, scenes: selectedSceneIDs)
+    }
+
+    /// The first piece of the scene containing spine piece `id`.
+    func sceneStart(of id: SegmentID) -> SegmentID? {
+        guard let i = video.spine.firstIndex(where: { $0.id == id }) else { return nil }
+        return video.scene(containing: i).first.map { video.spine[$0].id }
+    }
+
+    /// ⇧- or ⌘-click on the scene row: adds the whole scene there to the selection (with its
+    /// transitions), or takes it out again, e.g. to save an intro and its music as a combo.
+    func toggleSceneSelected(at time: Double) {
+        guard let placed = resolved.segment(at: time), let id = sceneStart(of: placed.segment.id) else { return }
+        var scenes = selectedSceneIDs
+        if scenes.contains(id) { scenes.remove(id) } else { scenes.insert(id) }
+        select(items: selectedItemIDs, scenes: scenes)
     }
 
     // MARK: Actions
@@ -429,8 +451,14 @@ final class EditorSession {
         case .item(let id):
             perform(.deleteItems(videoID, [id]), label: "Delete item")
             selection = .none
-        case .items(let ids):
-            perform(.deleteItems(videoID, Array(ids)), label: "Delete \(ids.count) items")
+        case .items(let ids, let scenes):
+            // Items first, then the scenes from last to first (so earlier times stay put).
+            var ops: [EditOperation] = ids.isEmpty ? [] : [.deleteItems(videoID, Array(ids))]
+            let ranges = scenes.compactMap { id in
+                video.spine.firstIndex { $0.id == id }.map { resolved.sceneTime(of: $0) }
+            }
+            ops += ranges.sorted { $0.start > $1.start }.map { .deleteRange(videoID, $0) }
+            perform(ops, label: "Delete \(ids.count + scenes.count) items")
             selection = .none
         case .gap:
             // Delete on a selected pause removes all of it, from the end of one word to the
@@ -516,7 +544,10 @@ final class EditorSession {
 
     private func clampAfterEdit() {
         if playhead > duration { playhead = duration }
-        let ids = selectedItemIDs
-        if !ids.isEmpty { select(items: ids.filter { video.item($0) != nil }) }
+        let ids = selectedItemIDs, scenes = selectedSceneIDs
+        if !ids.isEmpty || !scenes.isEmpty {
+            select(items: ids.filter { video.item($0) != nil },
+                   scenes: scenes.filter { id in video.spine.contains { $0.id == id } })
+        }
     }
 }

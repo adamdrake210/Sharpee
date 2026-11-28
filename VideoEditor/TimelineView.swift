@@ -562,6 +562,13 @@ final class TimelineView: NSView {
                 }
             }
         case .spine:
+            // ⇧- or ⌘-click picks the whole scene, to copy it or save it as a combo together
+            // with items over it (e.g. an intro clip and its music).
+            if !event.modifierFlags.intersection([.shift, .command]).isEmpty {
+                session.toggleSceneSelected(at: pointerTime(p))
+                return
+            }
+            if case .items = session.selection { session.selection = .none }
             if let (segment, atStart) = clipEdge(at: p) {
                 // Grab a clip edge to trim it.
                 let duration = session.project.source(segment.segment.source)?.duration ?? segment.segment.range.end

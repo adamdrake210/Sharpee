@@ -1048,6 +1048,10 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+extension Fragment.Paste {
+    var tuple: ([EditOperation], [ItemID]) { (ops, items) }
+}
+
 @Suite struct FragmentTests {
     /// A title at 3–6 s and a sound at 3–4 s on their own layers (words start every 1.5 s).
     func titleAndBoom() throws -> (Project, VideoID, Item, Item, SourceMedia) {
@@ -1078,7 +1082,7 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
 
         // Pasted twice (QUICK-007): both land on the layers they came from, which have room.
         for at in [8.0, 12.0] {
-            let (ops, ids) = fragment.pasteOperations(into: p, video: vid, at: at)
+            let (ops, ids) = fragment.pasteOperations(into: p, video: vid, at: at).tuple
             for op in ops { try p.apply(op) }
             #expect(times(p, ids).map { ($0.start * 1000).rounded() / 1000 } == [at, at])
             #expect(times(p, ids).map(\.duration).map { ($0 * 1000).rounded() / 1000 } == [3, 1])
@@ -1096,7 +1100,7 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         var (p, vid, title, sound, _) = try titleAndBoom()
         let fragment = try #require(Fragment(items: [title.id, sound.id],
                                              resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
-        let (ops, _) = fragment.pasteOperations(into: p, video: vid, at: 3.5)   // overlaps both
+        let (ops, _) = fragment.pasteOperations(into: p, video: vid, at: 3.5).tuple   // overlaps both
         for op in ops { try p.apply(op) }
         #expect(p.videos[0].layers.map(\.kind) == [.title, .sound, .title, .sound])
     }
@@ -1105,7 +1109,7 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         var (p, vid, title, sound, _) = try titleAndBoom()
         let fragment = try #require(Fragment(items: [title.id, sound.id],
                                              resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
-        let (ops, ids) = fragment.pasteOperations(into: p, video: vid, at: 0, fitting: TimeRange(7.5, 13.5))
+        let (ops, ids) = fragment.pasteOperations(into: p, video: vid, at: 0, fitting: TimeRange(7.5, 13.5)).tuple
         for op in ops { try p.apply(op) }
         let t = times(p, ids)
         #expect(t[0] == TimeRange(7.5, 13.5))          // the title covers the selection
@@ -1117,7 +1121,7 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         let fragment = try #require(Fragment(items: [title.id, sound.id],
                                              resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
         var (other, vid, _) = makeSimpleProject()
-        let (ops, ids) = fragment.pasteOperations(into: other, video: vid, at: 1.5, group: GroupID(), comboName: "Boom")
+        let (ops, ids) = fragment.pasteOperations(into: other, video: vid, at: 1.5, group: GroupID(), comboName: "Boom").tuple
         for op in ops { try other.apply(op) }
         #expect(other.source(boom.id)?.name == "boom.wav")
         #expect(times(other, ids).count == 2)
@@ -1157,5 +1161,57 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(combo.summary == "Sound + title")       // front layer first (sounds were added last)
         let back = try JSONDecoder().decode(Combo.self, from: JSONEncoder().encode(combo))
         #expect(back == combo)
+    }
+}
+
+@Suite struct SceneFragmentTests {
+    /// Scenes 0–6 s and 6–15 s (with a crossfade into the second), and music over the first.
+    func introWithMusic() throws -> (Project, VideoID, Item) {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        try p.apply(.setTransition(vid, p.videos[0].spine[1].id, Transition(kind: .crossfade, duration: 0.8)))
+        try p.apply(.setSceneVolume(vid, p.videos[0].spine[0].id, 0.5))
+        let song = SourceMedia(name: "song.m4a", location: .referenced(path: "/lib/song.m4a", bookmark: nil),
+                               kind: .audio, duration: 60, fps: 0, pixelWidth: 0, pixelHeight: 0)
+        let music = Layer(name: "Music", kind: .music)
+        let item = Item(start: .absolute(0), end: .absolute(6), content: .media(song.id, speechLocked: false))
+        try p.apply(.addSource(song)); try p.apply(.addLayer(vid, music)); try p.apply(.insertItem(vid, music.id, item))
+        return (p, vid, item)
+    }
+
+    @Test func aSceneIsPastedAtANearbyBoundaryWithItsTransitionsAndMusic() throws {
+        var (p, vid, music) = try introWithMusic()
+        let fragment = try #require(Fragment(items: [music.id], scenes: [p.videos[0].spine[0].id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        #expect(fragment.scenes.count == 1 && fragment.scenes[0].length == 6)
+        #expect(fragment.scenes[0].transitionOut?.kind == .crossfade)
+
+        let paste = fragment.pasteOperations(into: p, video: vid, at: 6.6)    // 0.6 s from the boundary
+        for op in paste.ops { try p.apply(op) }
+        #expect(paste.start == 6)
+        let spine = p.videos[0].spine
+        #expect(spine.count == 3)
+        #expect(spine[1].id == paste.scenes[0] && spine[1].volume == 0.5 && spine[1].startsScene)
+        #expect(spine[2].transition?.kind == .crossfade)                       // the transition out
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 21)
+        #expect(r.itemTimes[paste.items[0]].map { abs($0.start - 6) < 1e-9 && abs($0.duration - 6) < 1e-9 } == true)
+    }
+
+    @Test func farFromABoundaryTheSceneIsSplit() throws {
+        var (p, vid, music) = try introWithMusic()
+        let fragment = try #require(Fragment(items: [music.id], scenes: [p.videos[0].spine[0].id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        let paste = fragment.pasteOperations(into: p, video: vid, at: 10)
+        for op in paste.ops { try p.apply(op) }
+        #expect(paste.start == 10)
+        #expect(p.videos[0].spine.count == 4)                                  // 0–6, 6–10, new, 10–15
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).duration == 21)
+    }
+
+    @Test func oldCombosWithoutScenesStillLoad() throws {
+        let json = #"{"parts":[]}"#
+        let f = try JSONDecoder().decode(Fragment.self, from: Data(json.utf8))
+        #expect(f.scenes.isEmpty)
     }
 }

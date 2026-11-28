@@ -31,6 +31,10 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setVoiceCleanup(SourceID, VoiceCleanup?)                   // AUD-002/003: Studio Sound, compressor; nil = off
     case insertScene(VideoID, Segment, at: Double)                  // LIB-001: media dropped between scenes
     case replaceScene(VideoID, SegmentID, Segment)                  // LIB-001: media dropped onto a blank scene
+    /// Pasted or combo scenes (QUICK-001, FLOW-001): the pieces of a scene, with their look and
+    /// the transition into it, put in as a new scene at `at` (splitting the scene there if it
+    /// isn't a boundary), and the transition out of it set on the scene after.
+    case insertScenes(VideoID, [Segment], at: Double, transitionOut: Transition?)
     /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
     /// the end of the scene. Undo takes it out of the scene and the project again.
     case appendMedia(VideoID, SourceMedia)                          // import / drop a file
@@ -201,6 +205,13 @@ extension Project {
             guard segment.range.duration > 0.05 else { throw EditError.emptyMedia }
             try editVideo(videoID) { video, project in
                 try Spine.insertScene(in: &video, project: project, segment: segment, at: time)
+            }
+
+        case .insertScenes(let videoID, let pieces, let time, let transitionOut):
+            guard !pieces.isEmpty else { throw EditError.emptyMedia }
+            for piece in pieces { guard source(piece.source) != nil else { throw EditError.unknownSource } }
+            try editVideo(videoID) { video, project in
+                try Spine.insertScenes(in: &video, project: project, pieces: pieces, at: time, transitionOut: transitionOut)
             }
 
         case .replaceScene(let videoID, let segmentID, var segment):
@@ -458,6 +469,23 @@ enum Spine {
         scene.transition = nil
         video.spine.insert(scene, at: index)
         if index + 1 < video.spine.count { video.spine[index + 1].startsScene = true }
+    }
+
+    /// Several pieces as one new scene (see `EditOperation.insertScenes`). The first piece goes
+    /// in like a dropped clip; the others follow it as they were (a piece that began a scene
+    /// inside the copied scene still does).
+    static func insertScenes(in video: inout Video, project: Project, pieces: [Segment], at time: Double,
+                             transitionOut: Transition?) throws {
+        let first = pieces[0]
+        try insertScene(in: &video, project: project, segment: first, at: time)
+        guard let i = video.spine.firstIndex(where: { $0.id == first.id }) else { throw EditError.unknownSegment }
+        video.spine[i].transition = i > 0 ? first.transition : nil
+        video.spine.insert(contentsOf: pieces.dropFirst(), at: i + 1)
+        let after = i + pieces.count
+        if after < video.spine.count {
+            video.spine[after].startsScene = true
+            if let transitionOut { video.spine[after].transition = transitionOut }
+        }
     }
 
     /// Removes the scene boundary at piece `index` (the opposite of S). If the two pieces
