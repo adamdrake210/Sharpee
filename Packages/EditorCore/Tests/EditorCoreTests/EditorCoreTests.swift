@@ -1134,3 +1134,28 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(Fragment(items: [caption.id], resolved: ResolvedVideo(project: q, video: q.videos[0]), project: q) == nil)
     }
 }
+
+@Suite struct ComboTests {
+    @Test func searchFindsWordsAndPutsRecentFirst() throws {
+        let empty = Fragment(parts: [])
+        var a = Combo(name: "Title + quiet boom", fragment: empty)
+        var b = Combo(name: "Lower third + whoosh", fragment: empty)
+        let c = Combo(name: "Chapter card", fragment: empty)
+        a.created = Date(timeIntervalSince1970: 100); b.created = Date(timeIntervalSince1970: 200)
+        #expect(Combo.search([a, b], for: "").map(\.name) == ["Lower third + whoosh", "Title + quiet boom"])
+        a.lastUsed = Date(timeIntervalSince1970: 300)                 // used since: first now
+        #expect(Combo.search([a, b], for: "").map(\.name) == ["Title + quiet boom", "Lower third + whoosh"])
+        #expect(Combo.search([a, b, c], for: "BOOM title").map(\.name) == ["Title + quiet boom"])
+        #expect(Combo.search([a, b, c], for: "zzz").isEmpty)
+    }
+
+    @Test func comboSummaryAndSaving() throws {
+        let (p, _, title, sound, _) = try FragmentTests().titleAndBoom()
+        let fragment = try #require(Fragment(items: [title.id, sound.id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        let combo = Combo(name: "Title + boom", fragment: fragment)
+        #expect(combo.summary == "Sound + title")       // front layer first (sounds were added last)
+        let back = try JSONDecoder().decode(Combo.self, from: JSONEncoder().encode(combo))
+        #expect(back == combo)
+    }
+}

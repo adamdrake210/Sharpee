@@ -5,21 +5,20 @@ import EditorCore
 ///
 /// "This project" shows the project's media and takes; "Library · all projects" shows the
 /// shared media library (videos, images, sounds: `MediaLibrary`, a folder on disk) and the
-/// other shared things (combos, styles, templates, layouts), which are still sample data.
+/// other shared things: combos (`ComboStore`), and styles, templates and layouts, which are
+/// still sample data.
 /// Library media can be dragged onto the timeline.
 struct LibrarySidebar: View {
     let session: EditorSession
     @State private var search = ""
     @State private var mediaExpanded = true
     @State private var takesExpanded = false
-    @State private var combosExpanded = false
+    @State private var combosExpanded = true
     @State private var expandedKinds: Set<MediaLibrary.Kind> = [.video, .image]
     @State private var dropTargeted = false
     private let library = MediaLibrary.shared
 
-    /// Sample library contents until the real library lands (LIB-001…009).
-    private let combos = [("Title + quiet boom", "⌃1"), ("Lower third + whoosh", "⌃2"),
-                          ("Zoom 111 + pop", "⌃3"), ("Chapter card", "⌃4")]
+    private let comboStore = ComboStore.shared
     private let otherSections: [(name: String, symbol: String, count: Int)] = [
         ("Caption & title styles", "textformat", 8), ("Text animations", "character", 15),
         ("Layouts", "rectangle.split.2x1", 4),
@@ -63,13 +62,17 @@ struct LibrarySidebar: View {
                                               count: library.entries.filter { $0.kind == kind }.count)
                         }
                     }
+                    // Combos (FLOW-001): saved groups of items, for every project.
                     DisclosureGroup(isExpanded: $combosExpanded) {
-                        ForEach(combos.filter { matches($0.0) }, id: \.0) { combo in
-                            ComboRow(name: combo.0, hotkey: combo.1,
-                                     highlighted: session.selectedItem?.item.comboName == combo.0)
+                        if comboStore.combos.isEmpty {
+                            Text("Select items, then Save as Combo (⌘⇧S)")
+                                .foregroundStyle(.secondary).font(.system(size: 12))
+                        }
+                        ForEach(comboStore.combos.filter { matches($0.name) }) { combo in
+                            ComboRow(session: session, combo: combo)
                         }
                     } label: {
-                        LibrarySectionRow(name: "Combos", symbol: "square.3.layers.3d", count: 12)
+                        LibrarySectionRow(name: "Combos", symbol: "square.3.layers.3d", count: comboStore.combos.count)
                     }
                     ForEach(otherSections, id: \.name) { section in
                         DisclosureGroup {
@@ -190,22 +193,6 @@ struct MediaItemRow: View {
     }
 }
 
-/// A combo: name with its hotkey on the right. Highlighted when it made the current selection.
-struct ComboRow: View {
-    let name: String
-    let hotkey: String
-    let highlighted: Bool
-    var body: some View {
-        HStack {
-            Text(name)
-            Spacer()
-            Text(hotkey).foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 11))
-        }
-        .frame(height: 26)
-        .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 5).fill(highlighted ? Color(Theme.fieldFill) : .clear))
-    }
-}
 
 /// A file in the shared library: thumbnail, name, length or size. Drag it onto the timeline.
 struct LibraryMediaRow: View {

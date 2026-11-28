@@ -61,6 +61,8 @@ struct MultiItemInspector: View {
                             .help("Copy these items (⌘C). Move the playhead and press ⌘V to paste them there, as often as you like.")
                         Button("Delete") { session.deleteSelection() }
                     }
+                    Button("Save as Combo…") { session.askToSaveCombo() }
+                        .help("Save these items in the library, to insert in any project with ; or ⌃1…⌃9 (⌘⇧S)")
                     Text("⌘V pastes the copied items at the playhead, keeping the timing between them. Drag one of them on the timeline to move them all.")
                         .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                         .fixedSize(horizontal: false, vertical: true)

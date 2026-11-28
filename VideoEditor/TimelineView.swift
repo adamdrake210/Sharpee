@@ -807,6 +807,7 @@ final class TimelineView: NSView {
             case "s": session.splitAtPlayhead(); return
             case "t": session.addTitle(); return
             case "z": session.toggleZoomAtPlayhead(); return
+            case ";": session.comboPaletteShown = true; return
             default: break
             }
         }

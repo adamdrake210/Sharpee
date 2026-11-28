@@ -233,6 +233,8 @@ extension TranscriptTextView {
                 session.toggleZoomAtPlayhead()
             case "t":                           // a title over the selection, or at the playhead
                 if session.canAddTitle { session.addTitle() } else { NSSound.beep() }
+            case ";":                           // the combo palette (FLOW-001)
+                session.comboPaletteShown = true
             default: super.keyDown(with: event)
             }
         }

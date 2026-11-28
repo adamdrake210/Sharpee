@@ -202,6 +202,24 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   pasted into another open project too; files they use are added to that project.
 - Captions aren't copied: they belong to the words they caption.
 
+## Combos (saved groups of items)
+
+- Select items (e.g. a styled title and the sound under it) and choose **Save as Combo…**
+  (**⌘⇧S**, Edit Video menu, right-click on an item, or the inspector). Give it a name. It's
+  saved for **every project** and listed under Library ▸ Combos (FLOW-001).
+- Insert it with **;** (a searchable palette, recently used first; ↑/↓ and Return), with
+  **⌃1…⌃9** (the first nine in the library list), from Edit Video ▸ Insert Combo, or by
+  double-clicking it in the library. It goes at the playhead; with words (or a stretch of the
+  timeline) selected, it's **fitted** to them: titles and images stretch to cover the
+  selection, sounds keep their length. The title is then selected, so just type its text.
+- Right-click a combo in the library: Rename, Duplicate (for variants), Replace with Selected
+  Items, Move to Top (gets ⌃1), Delete.
+- To change a combo, change one inserted copy (its style, its sound…), then in the title's
+  inspector choose **Edit combo ▸ Update Combo from These Parts**. Future inserts use it;
+  copies already in videos stay as they are.
+- Combos are kept in the app's preferences. Files they use (sounds, images) are referenced
+  where they are, so keep them in the library folder.
+
 ## Scene properties
 
 With no title, caption or overlay selected, the inspector shows the **scene under the

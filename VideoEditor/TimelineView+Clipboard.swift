@@ -9,6 +9,7 @@ extension TimelineView: NSMenuItemValidation {
     @objc func cut(_ sender: Any?) { session.cutItems() }
     @objc func paste(_ sender: Any?) { session.pasteItems() }
     @objc func deleteFromMenu(_ sender: Any?) { session.deleteSelection() }
+    @objc func saveComboFromMenu(_ sender: Any?) { session.askToSaveCombo() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
@@ -28,6 +29,7 @@ extension TimelineView: NSMenuItemValidation {
         menu.addItem(withTitle: "Copy" + what, action: #selector(copy(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Cut" + what, action: #selector(cut(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Paste at Playhead", action: #selector(paste(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Save as Combo…", action: #selector(saveComboFromMenu(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Delete" + what, action: #selector(deleteFromMenu(_:)), keyEquivalent: "")
         for item in menu.items { item.target = self }

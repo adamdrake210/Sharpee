@@ -55,6 +55,10 @@ final class EditorSession {
     /// Something worth knowing that isn't an error (e.g. why YouTube won't show the chapters
     /// just copied), shown as an alert with this title and text.
     var notice: (title: String, text: String)?
+    /// The combo name prompt (Save as Combo, Rename) is showing (FLOW-001).
+    var comboPrompt: ComboPrompt?
+    /// The combo palette (;) is showing.
+    var comboPaletteShown = false
     /// The transcript's Find & replace bar is open (TXT-009).
     var findBarShown = false
     /// What it searches for and replaces with (kept while the bar is closed).

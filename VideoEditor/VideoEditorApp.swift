@@ -45,6 +45,7 @@ struct EditorRootView: View {
         EditorSplitView(session: session)
             .ignoresSafeArea(.container, edges: .bottom)
             .toolbar { EditorToolbar(session: session) }
+            .comboPrompt(session)
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -151,6 +152,23 @@ struct EditorCommands: Commands {
             // Z is handled by the transcript and timeline views, like T and C.
             Button("Zoom Scene at Playhead (Z)") { session.toggleZoomAtPlayhead() }
                 .disabled(session.sceneAtPlayhead == nil)
+            Divider()
+            Button("Save Selection as Combo…") { session.askToSaveCombo() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(!session.canCopyItems)
+            Button("Insert Combo… (;)") { session.comboPaletteShown = true }
+            Menu("Insert Combo") {
+                let combos = ComboStore.shared.combos
+                if combos.isEmpty { Text("No combos yet") }
+                ForEach(Array(combos.enumerated()), id: \.element.id) { i, combo in
+                    if i < 9 {
+                        Button(combo.name) { session.insertCombo(combo.id) }
+                            .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .control)
+                    } else {
+                        Button(combo.name) { session.insertCombo(combo.id) }
+                    }
+                }
+            }
             Divider()
             Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
                 .keyboardShortcut("]", modifiers: .shift)
@@ -344,6 +362,27 @@ enum LaunchOptions {
                 }
                 app.session.moveItems(moves, by: defaults.double(forKey: "testMoveSelected"))
             }
+            // -testCombo "Title + boom|20;30-36": saves every item on a layer as a combo, then
+            // inserts it at 20 s (playhead) and fitted to the stretch 30–36 s (as if selected).
+            // -testComboPalette YES then opens the palette (;).
+            if let spec = defaults.string(forKey: "testCombo")?.split(separator: "|").map(String.init), spec.count == 2 {
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                app.session.select(items: Set(app.session.video.layers.flatMap(\.items).map(\.id)))
+                app.session.saveSelectionAsCombo(named: spec[0])
+                if let combo = ComboStore.shared.combos.last {
+                    for place in spec[1].split(separator: ";") {
+                        let t = place.split(separator: "-").compactMap { Double($0) }
+                        if t.count == 2 {
+                            app.session.selection = .range(TimeRange(t[0], t[1]))
+                        } else if let at = t.first {
+                            app.session.selection = .none
+                            app.session.seek(to: at)
+                        }
+                        app.session.insertCombo(combo.id)
+                    }
+                }
+            }
+            if defaults.bool(forKey: "testComboPalette") { app.session.comboPaletteShown = true }
             // -testChaptersTo file.txt: writes the chapters (as copied) to a file, so testing
             // doesn't overwrite the clipboard.
             if let path = defaults.string(forKey: "testChaptersTo") {

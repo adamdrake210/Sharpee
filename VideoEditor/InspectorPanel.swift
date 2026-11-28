@@ -59,6 +59,9 @@ struct InspectorHeader: View {
             }
             Spacer()
             Menu {
+                Button("Copy") { session.selection = .item(item.id); session.copyItems() }
+                Button("Save as Combo…") { session.selection = .item(item.id); session.askToSaveCombo() }
+                Divider()
                 Button("Delete") { session.selection = .item(item.id); session.deleteSelection() }
             } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -137,7 +140,9 @@ struct TitleInspector: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Button("Save style…") { }.frame(maxWidth: .infinity)
-                Button("Save as combo") { }.frame(maxWidth: .infinity)
+                    .disabled(true).help("Saving your own styles comes later")
+                Button("Save as combo…") { session.askToSaveCombo() }.frame(maxWidth: .infinity)
+                    .help("Save this title (⇧-click to add the sound under it first) as a combo (⌘⇧S)")
             }
             .controlSize(.regular)
             .padding(14)
@@ -216,7 +221,13 @@ struct TitleInspector: View {
                 HStack {
                     Label("From “\(combo)”", systemImage: "square.3.layers.3d")
                     Spacer()
-                    Button("Edit combo") { }.buttonStyle(.link)
+                    Menu("Edit combo") {
+                        Button("Select All Parts") { session.selectComboParts(of: item) }
+                        Button("Update Combo from These Parts") { session.updateCombo(from: item) }
+                            .disabled(ComboStore.shared.combos.first { $0.name == combo } == nil)
+                    }
+                    .menuStyle(.button).buttonStyle(.link).fixedSize()
+                    .help("Change the parts here (style, sound…), then Update Combo: future inserts use them")
                 }
                 .font(.system(size: 12))
             }
