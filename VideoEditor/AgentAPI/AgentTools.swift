@@ -121,9 +121,10 @@ enum AgentTools {
                               "volume": number("Sound level 0–2 (1 = 100%)")],
                  required: ["at"]),
             Tool(name: "add_captions",
-                 description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video.",
+                 description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).",
                  properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
-                              "whole_video": ["type": "boolean", "description": "Caption the whole video"]]),
+                              "whole_video": ["type": "boolean", "description": "Caption the whole video"],
+                              "translate_to": ["type": "string", "enum": ["en", "cs"], "description": "Subtitles translated into English (en) or Czech (cs); omit for the words as spoken"]]),
             Tool(name: "seek",
                  description: "Moves the playhead (shows the user that moment).",
                  properties: ["time": number("Seconds")], required: ["time"]),
@@ -531,14 +532,15 @@ enum AgentTools {
     }
 
     private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let language = (args["translate_to"] as? String).flatMap { Language(rawValue: $0) }
         if (args["whole_video"] as? Bool) == true {
-            s.addCaptionsToWholeVideo()
+            s.addCaptionsToWholeVideo(translateTo: language)
         } else if let from = double(args["from"]), let to = double(args["to"]) {
             let r = s.resolved
             let words = r.keptWords.filter { id in r.wordTimes[id].map { $0.end > from && $0.start < to } ?? false }
             guard let a = words.first, let b = words.last else { throw Failure("No words between those times.") }
             s.selection = .words(from: a, through: b)
-            s.addCaptionsToSelection()
+            s.addCaptionsToSelection(translateTo: language)
         } else {
             throw Failure("Give from/to (seconds) or whole_video.")
         }

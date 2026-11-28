@@ -313,7 +313,8 @@ While the app is open, AI agents can read and edit the open project (AI-002, AI-
 - **Tools:** get_overview, get_transcript, list_library, **insert_clips** (copy moments of the
   video's footage to a point, e.g. a "coming up" teaser at the start), **copy_items**, add_media (library name or path, a
   named position like bottom_right, size, whole video), add_title, update_item, delete_items,
-  cut (time or word numbers), insert_combo, set_scene (zoom, volume), add_captions, seek, undo.
+  cut (time or word numbers), insert_combo, set_scene (zoom, volume), add_captions (as spoken, or
+  translated with translate_to: en/cs), seek, undo.
 - **REST:** the same tools at `http://127.0.0.1:47800/api` (`GET /api` lists them;
   `GET /api/overview|transcript|library`; `POST /api/tools/<name>` with a JSON body), with the
   same `Authorization: Bearer <token>` header. `X-Agent-Name` names the agent in History.
