@@ -22,9 +22,12 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     private var expectsAudio: Bool
     private(set) var failure: Error?
 
-    init(url: URL, expectsAudio: Bool) {
+    /// `sharedStart` (host-clock seconds): the file's time 0 for a take recorded as several
+    /// files at once (screen + camera, REC-006), so they all line up; nil: the first picture.
+    init(url: URL, expectsAudio: Bool, sharedStart: Double? = nil) {
         self.url = url
         self.expectsAudio = expectsAudio
+        if let sharedStart { clock.begin(at: sharedStart) }
     }
 
     /// Seconds recorded so far, at host time `now` (for the timer).

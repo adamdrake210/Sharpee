@@ -5,6 +5,11 @@ import CoreVideo
 /// picture that changes colour every second and a 440 Hz tone, 30 pictures and 48,000 sound
 /// samples a second, timed on the host clock like real capture, fed to the same writer.
 nonisolated final class TestPatternSource: @unchecked Sendable {
+    /// Picture size, and whether it makes sound (a pretend screen has none).
+    let width: Int, height: Int, withSound: Bool
+    init(width: Int = 1920, height: Int = 1080, withSound: Bool = true) {
+        self.width = width; self.height = height; self.withSound = withSound
+    }
     private let queue = DispatchQueue(label: "VideoEditor.TestPattern")
     private var timer: DispatchSourceTimer?
     private var frame = 0
@@ -38,6 +43,7 @@ nonisolated final class TestPatternSource: @unchecked Sendable {
         if startTime == nil { startTime = now.seconds }
         if let video = makeFrame(at: now) { writer?.appendVideo(video) }
         // Exactly as much sound as time has passed, continuing from the last sample.
+        guard withSound else { return }
         let from = audioUntil ?? now
         let count = Int(((now - from).seconds * 48_000).rounded())
         if count > 0, let audio = makeAudio(at: from, count: count) {
@@ -51,7 +57,7 @@ nonisolated final class TestPatternSource: @unchecked Sendable {
 
     private func makeFrame(at time: CMTime) -> CMSampleBuffer? {
         var pixels: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 1920, 1080, kCVPixelFormatType_32BGRA, nil, &pixels)
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &pixels)
         guard let pixels else { return nil }
         CVPixelBufferLockBaseAddress(pixels, [])
         let colours: [(UInt8, UInt8, UInt8)] = [(200, 40, 40), (40, 160, 60), (40, 70, 200), (220, 200, 40)]
@@ -59,9 +65,9 @@ nonisolated final class TestPatternSource: @unchecked Sendable {
         let base = CVPixelBufferGetBaseAddress(pixels)!.assumingMemoryBound(to: UInt8.self)
         let rowBytes = CVPixelBufferGetBytesPerRow(pixels)
         // One row, copied to every row (fast enough for 30 frames a second).
-        var row = [UInt8](repeating: 255, count: 1920 * 4)
-        for x in 0..<1920 { row[x * 4] = b; row[x * 4 + 1] = g; row[x * 4 + 2] = r }
-        for y in 0..<1080 { row.withUnsafeBytes { _ = memcpy(base + y * rowBytes, $0.baseAddress!, 1920 * 4) } }
+        var row = [UInt8](repeating: 255, count: width * 4)
+        for x in 0..<width { row[x * 4] = b; row[x * 4 + 1] = g; row[x * 4 + 2] = r }
+        for y in 0..<height { row.withUnsafeBytes { _ = memcpy(base + y * rowBytes, $0.baseAddress!, width * 4) } }
         CVPixelBufferUnlockBaseAddress(pixels, [])
         var format: CMVideoFormatDescription?
         CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixels, formatDescriptionOut: &format)

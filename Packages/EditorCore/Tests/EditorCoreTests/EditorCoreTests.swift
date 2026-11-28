@@ -1485,3 +1485,38 @@ extension Fragment.Paste {
         #expect(r.segments.contains { $0.segment.volume == 0 && $0.timeline == TimeRange(2, 5) })
     }
 }
+
+@Suite struct ScreenRecordingTests {
+    func media(_ name: String, _ kind: SourceKind, _ seconds: Double) -> SourceMedia {
+        SourceMedia(name: name, location: .recorded(relativePath: "recordings/\(name).mov"), kind: kind,
+                    duration: seconds, fps: 30, pixelWidth: kind == .screen ? 3456 : 1920, pixelHeight: kind == .screen ? 2234 : 1080)
+    }
+
+    @Test func screenIntoTheSceneWithTheCameraAsABubble() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let screen = media("Take 1 screen", .screen, 5), camera = media("Take 1 camera", .camera, 5)
+        for op in Recordings.placeScreenAndCamera(screen: screen, camera: camera, placement: .scene, sound: .keepScene,
+                                                  at: 6, video: vid, project: p) { try p.apply(op) }
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 20)
+        #expect(r.segments.first { $0.segment.source == screen.id }?.timeline == TimeRange(6, 11))
+        let bubble = try #require(p.videos[0].layers.flatMap(\.items).first { if case .media(camera.id, _) = $0.content { true } else { false } })
+        #expect(r.itemTimes[bubble.id].map { abs($0.start - 6) < 1e-9 && abs($0.duration - 5) < 1e-9 } == true)
+        #expect(bubble.volume == nil)                                   // the bubble plays the microphone
+        #expect(bubble.transform.scale == 0.3 && bubble.transform.x > 0.6)
+    }
+
+    @Test func screenAsALayerPutsTheCameraInFrontOfIt() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let screen = media("Take 2 screen", .screen, 4), camera = media("Take 2 camera", .camera, 4)
+        for op in Recordings.placeScreenAndCamera(screen: screen, camera: camera, placement: .layer, sound: .keepScene,
+                                                  at: 3, video: vid, project: p) { try p.apply(op) }
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).duration == 15)
+        let layers = p.videos[0].layers
+        #expect(layers.count == 2)                                      // screen behind, camera in front
+        if case .media(let id, _) = layers[0].items[0].content { #expect(id == screen.id) }
+        if case .media(let id, _) = layers[1].items[0].content { #expect(id == camera.id) }
+        #expect(layers[0].items[0].transform == Transform(x: 0, y: 0, scale: 1))
+        #expect(layers.allSatisfy { $0.items[0].volume == 0 })          // the scene's sound is kept
+    }
+}

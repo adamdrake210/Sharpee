@@ -123,10 +123,10 @@ struct RecordMenu: View {
 
     var body: some View {
         Menu {
-            Button("Camera…") { session.recorderShown = true }
-                .disabled(session.packageURL == nil)
-            Button("Screen & Camera (coming next)") { }.disabled(true)
-            Button("Screen only (coming next)") { }.disabled(true)
+            ForEach(Recorder.Mode.allCases, id: \.self) { mode in
+                Button(mode.name + "…") { session.recorder.mode = mode; session.recorderShown = true }
+                    .disabled(session.packageURL == nil)
+            }
         } label: {
             Label { Text("Record") } icon: { Image(nsImage: Self.redDot) }
                 .labelStyle(.titleAndIcon)
@@ -134,7 +134,7 @@ struct RecordMenu: View {
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .fixedSize()
-        .help("Record yourself with your iPhone or webcam (Camera…); screen recording comes next")
+        .help("Record yourself (iPhone or webcam), your screen, or both")
         .sheet(isPresented: $session.recorderShown) { RecorderPanel(session: session) }
     }
 }

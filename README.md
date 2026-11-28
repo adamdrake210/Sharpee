@@ -206,7 +206,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   bounce) or Slide (rises into place); 0.35 s each. New titles get the ones chosen last
   (Pop in, Fade out at first).
 
-## Recording (camera)
+## Recording (camera and screen)
 
 - **Record ▾ ▸ Camera…** opens the recorder: pick the **camera** (your iPhone via Continuity
   Camera, the built-in camera or a USB webcam) and the **microphone** (every input macOS
@@ -224,7 +224,17 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   to the last couple of seconds; opening the project then offers to add it. A warning shows
   when the disk is getting full, and recording stops by itself (keeping what's recorded) when
   it's nearly full.
-- Screen recording (Screen only, Screen & Camera, recording along to playback) comes next.
+- **Record ▾ ▸ Screen & Camera… / Screen only…** record a display (pick which) at its native
+  Retina resolution, with the pointer, leaving out this app's windows. Screen & Camera records
+  the screen and the camera (with the microphone) as **two files that start at the same moment**
+  ("Take 2 screen.mov", "Take 2 camera.mov", REC-006): the screen goes into the scene (or as a
+  full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
+  Screen only can record the microphone too. The first time, macOS asks for Screen Recording
+  permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording).
+- While recording the screen the editor can **hide itself** (on by default); a small control
+  floats on top (time, Pause, Stop; it's not in the recording), and **⌘⇧R works anywhere** on the
+  Mac while the recorder is open (record / stop).
+- Recording along to playback (a screen share over part of an existing scene, REC-010) comes next.
 
 ## Shorts (several videos in a project)
 

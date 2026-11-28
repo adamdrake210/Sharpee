@@ -3,16 +3,35 @@ import AppKit
 import Observation
 import EditorCore
 
-/// Recording with the camera (REC-001 Camera mode, REC-002…005, REC-007…009): pick the camera
-/// (an iPhone or a webcam) and microphone, see yourself, count down 3-2-1, record (pause and
-/// resume as you like), stop. The take is saved into the project's `recordings` folder as it's
-/// recorded, then placed into the scene at the playhead or as a layer, and transcribed.
+/// Recording (REC-001…009) in three modes:
+/// - **Camera**: camera + microphone, one file.
+/// - **Screen & Camera**: the screen and the camera (with the microphone) as two files that start
+///   at the same moment (REC-006), placed as the screen with a camera bubble over it.
+/// - **Screen only**: the screen, with the microphone if wanted.
+///
+/// Pick the devices, count down 3-2-1, record (pause and resume as you like), stop. Takes are
+/// saved into the project's `recordings` folder as they're recorded, then placed into the scene
+/// at the playhead or as layers, and transcribed. While recording the screen the editor window
+/// can hide itself; a small floating control (excluded from the recording) and ⌘⇧R (anywhere)
+/// stop it.
 @MainActor
 @Observable
 final class Recorder {
+    enum Mode: String, CaseIterable { case camera, screenAndCamera, screenOnly
+        var name: String {
+            switch self {
+            case .camera: "Camera"
+            case .screenAndCamera: "Screen & Camera"
+            case .screenOnly: "Screen only"
+            }
+        }
+        var usesCamera: Bool { self != .screenOnly }
+        var usesScreen: Bool { self != .camera }
+    }
     enum Phase: Equatable { case idle, previewing, countdown(Int), recording, paused, finishing }
 
     let devices = CaptureDevices()
+    private(set) var displays: [ScreenCapture.Display] = []
     private(set) var phase: Phase = .idle
     /// Seconds recorded so far.
     private(set) var elapsed: Double = 0
@@ -24,24 +43,39 @@ final class Recorder {
     private(set) var diskWarning: String?
 
     // The choices, remembered between recordings.
+    var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: "RecorderMode") ?? "") ?? .camera {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "RecorderMode"); if oldValue != mode { reopen() } }
+    }
     var cameraID: String? { didSet { UserDefaults.standard.set(cameraID, forKey: "RecorderCamera"); restartPreview() } }
     var micID: String? { didSet { UserDefaults.standard.set(micID, forKey: "RecorderMic"); restartPreview() } }
+    var displayID: CGDirectDisplayID? {
+        didSet { UserDefaults.standard.set(displayID.map { Int($0) }, forKey: "RecorderDisplay"); restartPreview() }
+    }
     var placement: RecordingPlacement = RecordingPlacement(rawValue: UserDefaults.standard.string(forKey: "RecorderPlacement") ?? "") ?? .scene {
         didSet { UserDefaults.standard.set(placement.rawValue, forKey: "RecorderPlacement") }
     }
     var sound: RecordingSound = RecordingSound(rawValue: UserDefaults.standard.string(forKey: "RecorderSound") ?? "") ?? .keepScene {
         didSet { UserDefaults.standard.set(sound.rawValue, forKey: "RecorderSound") }
     }
+    /// Hide the editor while recording the screen (REC-008).
+    var hideWindow: Bool = UserDefaults.standard.object(forKey: "RecorderHideWindow") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hideWindow, forKey: "RecorderHideWindow") }
+    }
 
-    /// The live camera (for the preview).
+    /// The live camera (for the preview) and the screen capture.
     private(set) var capture: CameraCapture?
-    @ObservationIgnored private var writer: RecordingWriter?
-    @ObservationIgnored private var testSource: TestPatternSource?
+    @ObservationIgnored private var screen: ScreenCapture?
+    /// The files of the take being recorded: the main one (camera, or screen) and, with Screen &
+    /// Camera, the camera's.
+    @ObservationIgnored private var writers: [RecordingWriter] = []
+    @ObservationIgnored private var testSources: [TestPatternSource] = []
     @ObservationIgnored private var ticker: Timer?
     @ObservationIgnored private weak var session: EditorSession?
-    /// Where the take goes (the playhead when recording started).
     @ObservationIgnored private var startTime: Double = 0
     @ObservationIgnored private var restarting = false
+    @ObservationIgnored private var hiddenWindows: [NSWindow] = []
+    @ObservationIgnored private var floating: FloatingRecordControl?
+    @ObservationIgnored private var hotKey: GlobalHotKey?
 
     /// Below this, a warning; below the second, recording stops by itself (REC-009).
     static let lowDisk: Int64 = 2_000_000_000, criticalDisk: Int64 = 300_000_000
@@ -49,38 +83,50 @@ final class Recorder {
     init() {
         cameraID = UserDefaults.standard.string(forKey: "RecorderCamera")
         micID = UserDefaults.standard.string(forKey: "RecorderMic")
+        displayID = (UserDefaults.standard.object(forKey: "RecorderDisplay") as? Int).map { CGDirectDisplayID($0) }
     }
 
     var isRecording: Bool { phase == .recording || phase == .paused || phase == .finishing }
 
     // MARK: Opening and closing
 
-    /// Opens the recorder: asks for camera and microphone permission if needed, picks devices
-    /// (the remembered ones, else an iPhone camera if there is one), and starts the preview.
+    /// Opens the recorder: asks for the permissions the mode needs, picks devices (the
+    /// remembered ones, else an iPhone camera if there is one) and starts the preview.
     func open(for session: EditorSession) async {
         self.session = session
         problem = nil
         guard session.packageURL != nil else { problem = "Open or create a project to record into."; return }
         devices.refresh()
-        guard await Self.allowed(.video) else {
+        if mode.usesCamera, !(await Self.allowed(.video)) {
             problem = "Video Editor isn't allowed to use the camera. Turn it on in System Settings ▸ Privacy & Security ▸ Camera."
             return
         }
-        guard await Self.allowed(.audio) else {
+        if micID != nil || mode.usesCamera, !(await Self.allowed(.audio)) {
             problem = "Video Editor isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone."
             return
         }
+        if mode.usesScreen {
+            guard ScreenCapture.allowed() else {
+                problem = "Video Editor isn't allowed to record the screen. Turn it on in System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, then reopen the recorder."
+                return
+            }
+            displays = (try? await ScreenCapture.displays()) ?? []
+        }
         restarting = true
-        if cameraID == nil || !devices.cameras.contains(where: { $0.id == cameraID }) {
+        if mode.usesCamera, cameraID == nil || !devices.cameras.contains(where: { $0.id == cameraID }) {
             let iPhone = CaptureDevices.cameraDevices().first { $0.deviceType == .continuityCamera }
             cameraID = (iPhone ?? CaptureDevices.cameraDevices().first)?.uniqueID
         }
         if micID == nil || !devices.microphones.contains(where: { $0.id == micID }) {
             micID = AVCaptureDevice.default(for: .audio)?.uniqueID ?? devices.microphones.first?.id
         }
+        if mode.usesScreen, displayID == nil || !displays.contains(where: { $0.id == displayID }) {
+            displayID = displays.first { $0.id == CGMainDisplayID() }?.id ?? displays.first?.id
+        }
         restarting = false
         phase = .previewing
-        startPreview()
+        await startPreview()
+        hotKey = GlobalHotKey { [weak self] in self?.hotKeyPressed() }
         checkDisk()
     }
 
@@ -88,9 +134,18 @@ final class Recorder {
     func close() {
         guard !isRecording else { return }
         ticker?.invalidate(); ticker = nil
-        capture?.stop()
-        capture = nil
+        capture?.stop(); capture = nil
+        let screen = self.screen
+        Task { await screen?.stop() }
+        self.screen = nil
+        hotKey = nil
         phase = .idle
+    }
+
+    private func reopen() {
+        guard phase == .previewing, let session else { return }
+        close()
+        Task { await open(for: session) }
     }
 
     private static func allowed(_ type: AVMediaType) async -> Bool {
@@ -101,12 +156,21 @@ final class Recorder {
         }
     }
 
-    private func startPreview() {
+    private func startPreview() async {
         guard phase == .previewing else { return }
-        let capture = self.capture ?? CameraCapture()
         do {
-            try capture.start(camera: cameraID, microphone: micID)
-            self.capture = capture
+            // The camera and/or microphone (screen only with a microphone: just the microphone).
+            let cam = mode.usesCamera ? cameraID : nil
+            if cam != nil || micID != nil {
+                let capture = self.capture ?? CameraCapture()
+                try capture.start(camera: cam, microphone: micID)
+                self.capture = capture
+            }
+            if mode.usesScreen, let displayID, screen == nil {
+                let screen = ScreenCapture()
+                try await screen.start(display: displayID)
+                self.screen = screen
+            }
             problem = nil
         } catch {
             problem = error.localizedDescription
@@ -116,14 +180,24 @@ final class Recorder {
 
     private func restartPreview() {
         guard !restarting, phase == .previewing else { return }
-        startPreview()
+        if mode.usesScreen {           // another display: start the screen capture again
+            let old = screen
+            screen = nil
+            Task { await old?.stop(); await startPreview() }
+        } else {
+            Task { await startPreview() }
+        }
     }
 
     // MARK: Recording
 
+    var canRecord: Bool {
+        phase == .previewing && problem == nil && (mode.usesScreen ? screen != nil : capture != nil)
+    }
+
     /// Record (⌘⇧R): 3-2-1, then records.
     func record() {
-        guard phase == .previewing, problem == nil, let session, session.packageURL != nil else { return }
+        guard canRecord, let session, session.packageURL != nil else { return }
         startTime = session.playhead
         Task {
             for n in [3, 2, 1] {
@@ -135,55 +209,106 @@ final class Recorder {
         }
     }
 
-    /// Starts writing the take.
+    /// Starts writing the take: one file per track, all starting at this moment.
     private func begin() {
-        guard let url = newTakeURL() else { phase = .previewing; return }
-        let writer = RecordingWriter(url: url, expectsAudio: micID != nil || testSource != nil)
-        self.writer = writer
-        capture?.writer = writer
-        testSource?.writer = writer
+        guard let base = newTakeName() else { phase = .previewing; return }
+        let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        writers = []
+        switch mode {
+        case .camera:
+            let writer = RecordingWriter(url: base.appending(""), expectsAudio: micID != nil || !testSources.isEmpty)
+            writers = [writer]
+            capture?.writer = writer
+        case .screenAndCamera:
+            let screenFile = RecordingWriter(url: base.appending(" screen"), expectsAudio: false, sharedStart: now)
+            let cameraFile = RecordingWriter(url: base.appending(" camera"), expectsAudio: micID != nil || !testSources.isEmpty, sharedStart: now)
+            writers = [screenFile, cameraFile]
+            screen?.writer = screenFile
+            capture?.writer = cameraFile
+        case .screenOnly:
+            let writer = RecordingWriter(url: base.appending(""), expectsAudio: micID != nil || testSources.count > 1, sharedStart: now)
+            writers = [writer]
+            screen?.writer = writer
+            capture?.writer = writer          // just the microphone's sound
+        }
+        // Test pattern instead of devices: the first is the screen (or camera), the second the camera.
+        for (source, writer) in zip(testSources, writers + writers) { source.writer = writer }
         elapsed = 0
         phase = .recording
+        if mode.usesScreen && hideWindow { hideEditor() }
     }
 
     func cancelCountdown() { if case .countdown = phase { phase = .previewing } }
 
     func pauseOrResume() {
-        guard let writer else { return }
-        let now = clockNow
-        if phase == .recording { writer.pause(at: now); phase = .paused }
-        else if phase == .paused { writer.resume(at: now); phase = .recording }
+        let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        if phase == .recording { writers.forEach { $0.pause(at: now) }; phase = .paused }
+        else if phase == .paused { writers.forEach { $0.resume(at: now) }; phase = .recording }
     }
 
-    /// Stops, finishes the file and places the take (one undo step), then transcription starts.
+    /// Stops, finishes the files and places the take (one undo step); transcription follows.
     func stop() async {
-        guard phase == .recording || phase == .paused, let writer else { return }
+        guard phase == .recording || phase == .paused, !writers.isEmpty else { return }
         phase = .finishing
         capture?.writer = nil
-        testSource?.stop()
-        let ok = await writer.finish()
-        self.writer = nil
-        if ok, let session {
-            await session.placeRecording(writer.url, placement: placement, sound: sound, at: startTime)
+        screen?.writer = nil
+        testSources.forEach { $0.stop() }
+        var finished: [URL] = []
+        for writer in writers where await writer.finish() { finished.append(writer.url) }
+        let wrote = writers
+        writers = []
+        showEditor()
+        if let session, finished.count == wrote.count {
+            await session.placeTake(finished, mode: mode, placement: placement, sound: sound, at: startTime)
         } else {
-            problem = writer.failure?.localizedDescription ?? "Nothing was recorded (no picture arrived from the camera)."
+            problem = wrote.compactMap(\.failure).first?.localizedDescription ?? "Nothing was recorded (no picture arrived)."
         }
-        phase = testSource == nil ? .previewing : .idle
-        testSource = nil
+        phase = testSources.isEmpty ? .previewing : .idle
+        testSources = []
     }
 
-    /// recordings/Take 3.mov in the open project.
-    private func newTakeURL() -> URL? {
+    /// "recordings/Take 3" in the open project (".mov" and " screen"/" camera" added per file).
+    private func newTakeName() -> TakeName? {
         guard let package = session?.packageURL else { return nil }
         let folder = package.appending(path: "recordings")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var n = 1
-        while FileManager.default.fileExists(atPath: folder.appending(path: "Take \(n).mov").path) { n += 1 }
-        return folder.appending(path: "Take \(n).mov")
+        while (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.contains(where: { $0.hasPrefix("Take \(n).") || $0.hasPrefix("Take \(n) ") }) == true {
+            n += 1
+        }
+        return TakeName(folder: folder, name: "Take \(n)")
     }
 
-    private var clockNow: Double {
-        capture?.now ?? CMClockGetTime(CMClockGetHostTimeClock()).seconds
+    struct TakeName {
+        let folder: URL, name: String
+        func appending(_ suffix: String) -> URL { folder.appending(path: name + suffix + ".mov") }
+    }
+
+    // MARK: Hiding the editor while recording the screen
+
+    private func hideEditor() {
+        hiddenWindows = NSApp.windows.filter { $0.isVisible && !($0 is NSPanel) }
+        hiddenWindows.forEach { $0.orderOut(nil) }
+        floating = FloatingRecordControl(recorder: self)
+        floating?.show()
+    }
+
+    private func showEditor() {
+        floating?.close()
+        floating = nil
+        hiddenWindows.forEach { $0.makeKeyAndOrderFront(nil) }
+        hiddenWindows = []
+        NSApp.activate()
+    }
+
+    /// ⌘⇧R anywhere (even with the editor hidden): record, or stop.
+    private func hotKeyPressed() {
+        switch phase {
+        case .previewing: record()
+        case .recording, .paused: Task { await stop() }
+        case .countdown: cancelCountdown()
+        default: break
+        }
     }
 
     // MARK: Timer, meter, disk
@@ -198,7 +323,7 @@ final class Recorder {
     private var ticks = 0
     private func tick() {
         level = capture?.level ?? -120
-        if let writer { elapsed = writer.recorded(at: clockNow) }
+        if let writer = writers.first { elapsed = writer.recorded(at: CMClockGetTime(CMClockGetHostTimeClock()).seconds) }
         ticks += 1
         if ticks % 50 == 0 { checkDisk() }              // every 5 s
     }
@@ -217,17 +342,23 @@ final class Recorder {
         }
     }
 
-    // MARK: Testing without a camera
+    // MARK: Testing without devices
 
-    /// `-testRecordFake "3,2,3"`: records a test pattern (no camera or microphone) for 3 s,
-    /// pauses 2 s, records 3 s more, stops and places it, as Record ▸ Camera would.
+    /// `-testRecordFake "3,2,3"` (with `-RecorderMode`): records test patterns instead of the
+    /// screen, camera and microphone for 3 s, pauses 2 s, records 3 s more, stops and places it.
     func testRecord(_ steps: [Double], session: EditorSession) async {
         self.session = session
         startTime = session.playhead
-        let source = TestPatternSource()
-        testSource = source
-        source.start()
+        switch mode {
+        case .camera: testSources = [TestPatternSource()]
+        case .screenAndCamera: testSources = [TestPatternSource(width: 2880, height: 1800, withSound: false), TestPatternSource()]
+        case .screenOnly: testSources = [TestPatternSource(width: 2880, height: 1800, withSound: true)]
+        }
+        let wasHide = hideWindow
+        hideWindow = false
+        testSources.forEach { $0.start() }
         begin()
+        hideWindow = wasHide
         startTicker()
         for (i, seconds) in steps.enumerated() {
             if i > 0 { pauseOrResume() }
@@ -239,20 +370,32 @@ final class Recorder {
 }
 
 extension EditorSession {
-    /// Adds a finished take to the project and puts it into the video (REC-002…004).
-    func placeRecording(_ url: URL, placement: RecordingPlacement, sound: RecordingSound, at time: Double) async {
+    /// Adds a finished take (its files) to the project and puts it into the video (REC-002…006).
+    func placeTake(_ files: [URL], mode: Recorder.Mode, placement: RecordingPlacement, sound: RecordingSound, at time: Double) async {
         guard let packageURL else { return }
         do {
-            var source = try await MediaFiles.probe(url)
-            // It lives inside the project (recordings/…), not referenced from elsewhere.
-            let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
-            source.location = .recorded(relativePath: relative)
-            source.name = url.deletingPathExtension().lastPathComponent
-            perform(Recordings.placeOperations(source, placement: placement, sound: sound, at: time, video: videoID, project: project),
-                    label: "Record \"\(source.name)\"")
+            var sources: [SourceMedia] = []
+            for (i, url) in files.enumerated() {
+                var source = try await MediaFiles.probe(url)
+                // It lives inside the project (recordings/…), not referenced from elsewhere.
+                let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
+                source.location = .recorded(relativePath: relative)
+                source.name = url.deletingPathExtension().lastPathComponent
+                if mode.usesScreen && i == 0 { source.kind = .screen }
+                sources.append(source)
+            }
+            let ops: [EditOperation]
+            if mode == .screenAndCamera, sources.count == 2 {
+                ops = Recordings.placeScreenAndCamera(screen: sources[0], camera: sources[1], placement: placement,
+                                                      sound: sound, at: time, video: videoID, project: project)
+            } else if let take = sources.first {
+                ops = Recordings.placeOperations(take, placement: placement, sound: sound, at: time, video: videoID, project: project)
+            } else { return }
+            let name = sources.first.map { $0.name.replacingOccurrences(of: " screen", with: "") } ?? "Take"
+            perform(ops, label: "Record \"\(name)\"")
             seek(to: time + 0.01)
         } catch {
-            lastError = "The recording was saved (\(url.lastPathComponent) in the project's recordings folder) but couldn't be added: \(error.localizedDescription)"
+            lastError = "The recording was saved (in the project's recordings folder) but couldn't be added: \(error.localizedDescription)"
         }
     }
 

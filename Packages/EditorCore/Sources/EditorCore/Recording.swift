@@ -75,10 +75,11 @@ public enum Recordings {
     /// A recording as a layer item over `span`: a camera bubble in the bottom-right corner
     /// (REC-006's default layout), on a free "Recordings" layer.
     static func layerOperations(_ source: SourceMedia, sound: RecordingSound, span: TimeRange,
-                                video: Video, resolved: ResolvedVideo) -> [EditOperation] {
+                                video: Video, resolved: ResolvedVideo, bubble forceBubble: Bool = false) -> [EditOperation] {
         var ops: [EditOperation] = []
         let aspect = source.pixelWidth > 0 ? Double(source.pixelHeight) / Double(source.pixelWidth) : 9.0 / 16
-        let bubble = source.kind == .screen ? Placement.fullScreen : Placement.bottomRight
+        // A screen fills the frame; a camera is a bubble in the bottom-right corner.
+        let bubble = source.kind == .screen && !forceBubble ? Placement.fullScreen : Placement.bottomRight
         var item = Item(start: resolved.anchor(at: span.start), end: .absolute(0), content: .media(source.id, speechLocked: false),
                         transform: bubble.transform(scale: 0.3, aspect: aspect, canvas: video.canvas))
         item.end = switch item.start {
@@ -101,6 +102,31 @@ public enum Recordings {
         if sound == .recording {
             ops.append(.setRangeVolume(video.id, TimeRange(span.start, min(span.end, resolved.duration)), 0))
         }
+        return ops
+    }
+
+    /// The edit that puts a Screen & Camera take into a video (REC-006): the screen into the
+    /// scene (or as a full-screen layer) and the camera as a bubble over it, bottom right, both
+    /// over the same stretch (the files start at the same moment). The microphone is in the
+    /// camera's file, so the bubble plays it; as a layer with "keep the scene's sound", neither does.
+    public static func placeScreenAndCamera(screen: SourceMedia, camera: SourceMedia, placement: RecordingPlacement,
+                                            sound: RecordingSound, at time: Double, video videoID: VideoID,
+                                            project: Project) -> [EditOperation] {
+        var ops = placeOperations(screen, placement: placement, sound: placement == .scene ? .both : sound,
+                                  at: time, video: videoID, project: project)
+        // The camera goes over the screen's stretch, in the video as it is after the screen went in.
+        var after = project
+        for op in ops { guard (try? after.apply(op)) != nil else { return ops } }
+        guard let video = after.video(videoID) else { return ops }
+        let resolved = ResolvedVideo(project: after, video: video)
+        let start = resolved.segments.first { $0.segment.source == screen.id }?.timeline.start
+            ?? video.layers.flatMap(\.items).first { if case .media(screen.id, _) = $0.content { true } else { false } }
+                .flatMap { resolved.itemTimes[$0.id]?.start } ?? time
+        if project.source(camera.id) == nil { ops.append(.addSource(camera)) }
+        var cameraSound = sound
+        if placement == .scene { cameraSound = .both }          // the take's own voice
+        ops += layerOperations(camera, sound: cameraSound, span: TimeRange(start, start + camera.duration),
+                               video: video, resolved: resolved, bubble: true)
         return ops
     }
 

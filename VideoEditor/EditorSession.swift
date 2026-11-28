@@ -126,7 +126,7 @@ final class EditorSession {
         let files = unplacedRecordings
         unplacedRecordings = []
         Task {
-            for url in files { await placeRecording(url, placement: .scene, sound: .keepScene, at: duration) }
+            for url in files { await placeTake([url], mode: .camera, placement: .scene, sound: .keepScene, at: duration) }
         }
     }
 

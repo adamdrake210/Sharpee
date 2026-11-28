@@ -78,11 +78,7 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     }
 
     /// The current time on the clock the samples carry (to pause and resume at).
-    var now: Double {
-        let host = CMClockGetHostTimeClock()
-        let clock = session.synchronizationClock ?? host
-        return CMSyncConvertTime(CMClockGetTime(host), from: host, to: clock).seconds
-    }
+    var now: Double { CMClockGetTime(CMClockGetHostTimeClock()).seconds }   // samples are re-timed to it
 
     /// How loud the microphone is now, in dB (about -60 silent … 0 full), for the meter.
     var level: Float {
@@ -91,6 +87,21 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let writer else { return }
-        if output === videoOut { writer.appendVideo(sampleBuffer) } else { writer.appendAudio(sampleBuffer) }
+        // Times on the host clock, like the screen's, so a Screen & Camera take lines up.
+        let sample = Self.onHostClock(sampleBuffer, from: session.synchronizationClock) ?? sampleBuffer
+        if output === videoOut { writer.appendVideo(sample) } else { writer.appendAudio(sample) }
+    }
+
+    /// The sample re-timed from the capture session's clock to the host clock (usually the same
+    /// clock already, in which case it's returned as it is).
+    static func onHostClock(_ sample: CMSampleBuffer, from clock: CMClock?) -> CMSampleBuffer? {
+        let host = CMClockGetHostTimeClock()
+        guard let clock, clock != host else { return sample }
+        let pts = CMSyncConvertTime(CMSampleBufferGetPresentationTimeStamp(sample), from: clock, to: host)
+        var timing = CMSampleTimingInfo(duration: CMSampleBufferGetDuration(sample), presentationTimeStamp: pts, decodeTimeStamp: .invalid)
+        var out: CMSampleBuffer?
+        CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: 1,
+                                              sampleTimingArray: &timing, sampleBufferOut: &out)
+        return out
     }
 }

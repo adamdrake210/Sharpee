@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import EditorCore
 
-/// Record ▸ Camera: the recorder panel (REC-001, REC-005, REC-008).
+/// Record ▸ Camera / Screen & Camera / Screen only: the recorder panel (REC-001, REC-005, REC-008).
 struct RecorderPanel: View {
     let session: EditorSession
     @Environment(\.dismiss) private var dismiss
@@ -10,6 +10,7 @@ struct RecorderPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            modePicker
             preview
             if let problem = recorder.problem {
                 Text(problem).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -32,7 +33,21 @@ struct RecorderPanel: View {
     private var preview: some View {
         ZStack {
             Rectangle().fill(.black)
-            if let capture = recorder.capture { CameraPreview(session: capture.session) }
+            if recorder.mode.usesCamera, let capture = recorder.capture {
+                CameraPreview(session: capture.session)
+            } else if recorder.mode == .screenOnly {
+                VStack(spacing: 6) {
+                    Image(systemName: "display").font(.system(size: 40))
+                    Text(screenLabel).font(.system(size: 13))
+                }
+                .foregroundStyle(.white.opacity(0.8))
+            }
+            if recorder.mode == .screenAndCamera, recorder.capture != nil, recorder.phase == .previewing {
+                Text("Camera · the screen is recorded too: \(screenLabel)")
+                    .font(.system(size: 11)).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 4).background(.black.opacity(0.6), in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .bottom).padding(8)
+            }
             switch recorder.phase {
             case .countdown(let n):
                 Text("\(n)").font(.system(size: 120, weight: .bold)).foregroundStyle(.white).shadow(radius: 8)
@@ -59,14 +74,38 @@ struct RecorderPanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
+    private var screenLabel: String {
+        recorder.displays.first { $0.id == recorder.displayID }.map { "\($0.name), \($0.pixelWidth)×\($0.pixelHeight)" } ?? "the screen"
+    }
+
+    // MARK: Mode
+
+    private var modePicker: some View {
+        @Bindable var recorder = recorder
+        return Picker("", selection: $recorder.mode) {
+            ForEach(Recorder.Mode.allCases, id: \.self) { Text($0.name).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+        .disabled(recorder.isRecording)
+    }
+
     // MARK: Devices
 
     private var devicePickers: some View {
         @Bindable var recorder = recorder
         return VStack(alignment: .leading, spacing: 8) {
-            Picker("Camera", selection: $recorder.cameraID) {
-                ForEach(recorder.devices.cameras) { Text($0.name).tag(Optional($0.id)) }
-                if recorder.devices.cameras.isEmpty { Text("No camera found").tag(String?.none) }
+            if recorder.mode.usesScreen {
+                Picker("Screen", selection: $recorder.displayID) {
+                    ForEach(recorder.displays) { Text("\($0.name) (\($0.pixelWidth)×\($0.pixelHeight))").tag(Optional($0.id)) }
+                }
+                Toggle("Hide this window while recording (a small control stays on top; ⌘⇧R stops)", isOn: $recorder.hideWindow)
+                    .font(.system(size: 12))
+            }
+            if recorder.mode.usesCamera {
+                Picker("Camera", selection: $recorder.cameraID) {
+                    ForEach(recorder.devices.cameras) { Text($0.name).tag(Optional($0.id)) }
+                    if recorder.devices.cameras.isEmpty { Text("No camera found").tag(String?.none) }
+                }
             }
             HStack {
                 Picker("Microphone", selection: $recorder.micID) {
@@ -76,8 +115,10 @@ struct RecorderPanel: View {
                 LevelMeter(level: recorder.level).frame(width: 90, height: 8)
             }
             .disabled(recorder.isRecording)
-            Text("An iPhone shows up when it's near this Mac, on the same Apple Account, with Continuity Camera on (iPhone Settings ▸ General ▸ AirPlay & Continuity).")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if recorder.mode.usesCamera {
+                Text("An iPhone shows up when it's near this Mac, on the same Apple Account, with Continuity Camera on (iPhone Settings ▸ General ▸ AirPlay & Continuity).")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .disabled(recorder.isRecording)
     }
@@ -99,9 +140,7 @@ struct RecorderPanel: View {
                     Text("Both").tag(RecordingSound.both)
                 }
             }
-            Text(recorder.placement == .scene
-                 ? "Goes into the video at the playhead (\(Timecode.string(session.playhead, decimals: 1))); the rest moves later."
-                 : "Goes over the video from the playhead (\(Timecode.string(session.playhead, decimals: 1))) as a camera bubble you can move and resize.")
+            Text(placementHint)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .disabled(recorder.isRecording)
@@ -128,9 +167,23 @@ struct RecorderPanel: View {
                 Button { recorder.record() } label: { Label("Record", systemImage: "record.circle") }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .buttonStyle(.borderedProminent).tint(.red)
-                    .disabled(recorder.problem != nil || recorder.capture == nil)
+                    .disabled(!recorder.canRecord)
                     .help("Start recording after a 3-2-1 countdown (⌘⇧R starts and stops)")
             }
+        }
+    }
+}
+
+extension RecorderPanel {
+    fileprivate var placementHint: String {
+        let at = Timecode.string(session.playhead, decimals: 1)
+        switch (recorder.mode, recorder.placement) {
+        case (.camera, .scene): return "Goes into the video at the playhead (\(at)); the rest moves later."
+        case (.camera, .layer): return "Goes over the video from the playhead (\(at)) as a camera bubble you can move and resize."
+        case (.screenAndCamera, .scene): return "The screen goes into the video at \(at), with your camera as a bubble bottom-right (playing the microphone)."
+        case (.screenAndCamera, .layer): return "The screen goes over the video from \(at), full frame, with your camera as a bubble on top."
+        case (.screenOnly, .scene): return "The screen goes into the video at the playhead (\(at)); the rest moves later."
+        case (.screenOnly, .layer): return "The screen goes over the video from \(at), full frame."
         }
     }
 }
