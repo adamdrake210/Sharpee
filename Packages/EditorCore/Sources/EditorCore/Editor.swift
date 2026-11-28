@@ -20,6 +20,8 @@ public struct Transaction: Codable, Sendable, Identifiable, Hashable {
     /// For an agent run merged from several calls (AI-009): its first label and how many calls.
     public var runLabel: String?
     public var runCalls: Int?
+    /// The run it belongs to, when the caller knows it (one ⌘K request = one run).
+    public var runID: UUID?
 }
 
 /// The one place every edit goes through (design doc §4.2).
@@ -68,12 +70,24 @@ public final class Editor {
 
     /// Applies operations as part of an agent's run (AI-009): if the last undo step is the
     /// same agent's, from less than `window` seconds ago, these join it, so one ⌘Z reverts the
-    /// whole run however many calls it took. Otherwise it's a new step.
+    /// whole run however many calls it took. Otherwise it's a new step. With a `run` id (known
+    /// runs, like one ⌘K request), they join the last step only if it's the same run.
     @discardableResult
-    public func applyAsRun(_ ops: [EditOperation], label: String, origin: Origin, window: TimeInterval = 120) throws -> Transaction {
-        guard let last = undoStack.last, last.transaction.origin == origin, redoStack.isEmpty,
-              Date().timeIntervalSince(last.transaction.timestamp) < window else {
-            return try apply(ops, label: label, origin: origin)
+    public func applyAsRun(_ ops: [EditOperation], label: String, origin: Origin, run: UUID? = nil,
+                           window: TimeInterval = 120) throws -> Transaction {
+        let sameRun: Bool = {
+            guard let last = undoStack.last, last.transaction.origin == origin, redoStack.isEmpty else { return false }
+            if let run { return last.transaction.runID == run }
+            return Date().timeIntervalSince(last.transaction.timestamp) < window
+        }()
+        guard sameRun, let last = undoStack.last else {
+            var tx = try apply(ops, label: label, origin: origin)
+            if let run {
+                tx.runID = run
+                undoStack[undoStack.count - 1].transaction = tx
+                history[history.count - 1] = tx
+            }
+            return tx
         }
         var draft = project
         for op in ops { try draft.apply(op) }

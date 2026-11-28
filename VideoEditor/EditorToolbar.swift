@@ -25,7 +25,7 @@ struct EditorToolbar: ToolbarContent {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 10) {
                 RecordMenu()
-                CommandField()
+                CommandField(session: session)
             }
         }
         .sharedBackgroundVisibility(.hidden)   // macOS 26: no glass capsule behind custom views
@@ -109,8 +109,10 @@ struct RecordMenu: View {
 
 /// Looks like a search field; clicking it will open the command bar over the preview.
 struct CommandField: View {
+    @Bindable var session: EditorSession
+
     var body: some View {
-        Button { } label: {
+        Button { session.commandBarShown.toggle() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").foregroundStyle(Color(Theme.accent))
                 Text("Ask AI or run a command…").foregroundStyle(Color(Theme.secondaryLabel))
@@ -127,7 +129,8 @@ struct CommandField: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut("k", modifiers: .command)
-        .help("Ask AI or run a command (⌘K) — not built yet")
+        .help("Ask Claude to edit: \"put the logo in the bottom right of the whole video\" (⌘K)")
+        .popover(isPresented: $session.commandBarShown, arrowEdge: .bottom) { CommandBar(session: session) }
     }
 }
 

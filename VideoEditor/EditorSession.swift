@@ -59,10 +59,16 @@ final class EditorSession {
     /// Set while an agent's API call runs (AI-002): edits are labelled with it and grouped
     /// into one undo step per run.
     @ObservationIgnored var agentOrigin: Origin?
+    /// The run the edits belong to, when known (one ⌘K request).
+    @ObservationIgnored var agentRun: UUID?
     /// Why an agent's edit was refused (reported back to the agent, not shown as an alert).
     @ObservationIgnored var agentError: String?
     /// The last agent that edited, and when (the toolbar shows "editing" for a moment).
     var lastAgentEdit: (name: String, time: Date)?
+
+    /// The command bar (⌘K) is open, and its assistant (QUICK-008).
+    var commandBarShown = false
+    let assistant = AssistantRun()
 
     /// The combo name prompt (Save as Combo, Rename) is showing (FLOW-001).
     var comboPrompt: ComboPrompt?
@@ -420,7 +426,7 @@ final class EditorSession {
     /// step for the whole run, AI-009) and a refusal goes back to the agent instead.
     func perform(_ ops: [EditOperation], label: String) {
         if let agentOrigin {
-            do { try editor.applyAsRun(ops, label: label, origin: agentOrigin) } catch { agentError = "\(error)" }
+            do { try editor.applyAsRun(ops, label: label, origin: agentOrigin, run: agentRun) } catch { agentError = "\(error)" }
             return
         }
         do { try editor.apply(ops, label: label) } catch { lastError = "\(error)" }

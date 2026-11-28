@@ -383,6 +383,13 @@ enum LaunchOptions {
                 }
             }
             if defaults.bool(forKey: "testComboPalette") { app.session.comboPaletteShown = true }
+            // -testAsk "put logo512 in the bottom right…": types that into the command bar (⌘K).
+            // With -AssistantURL, a stand-in server answers instead of Claude.
+            if let ask = defaults.string(forKey: "testAsk") {
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                app.session.commandBarShown = true
+                app.session.assistant.start(ask, session: app.session)
+            }
             // -testSceneCombo "15|Intro|45": ⇧-clicks the scene at 15 s and every layer item,
             // saves them as the combo "Intro", and inserts it with the playhead at 45 s.
             if let spec = defaults.string(forKey: "testSceneCombo")?.split(separator: "|").map(String.init), spec.count == 3,

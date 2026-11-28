@@ -105,12 +105,14 @@ enum AgentTools {
 
     /// Runs a tool for `agent` and returns its result (a JSON-able value). Edits are labelled
     /// with the agent's name and grouped into one undo step per run.
-    static func run(_ name: String, _ args: [String: Any], session: EditorSession, agent: String) async throws -> Any {
-        session.agentOrigin = .agent(name: agent)
+    static func run(_ name: String, _ args: [String: Any], session: EditorSession, agent: String,
+                    origin: Origin? = nil, run: UUID? = nil) async throws -> Any {
+        session.agentOrigin = origin ?? .agent(name: agent)
+        session.agentRun = run
         session.agentError = nil
         let errorBefore = session.lastError
         let revisionBefore = session.editor.revision
-        defer { session.agentOrigin = nil }
+        defer { session.agentOrigin = nil; session.agentRun = nil }
         let result = try await call(name, args, session: session, agent: agent)
         // A refusal inside the session (e.g. a word that doesn't exist) is the agent's error.
         if let error = session.agentError { session.agentError = nil; throw Failure(error) }
@@ -143,7 +145,7 @@ enum AgentTools {
             s.seek(to: double(args["time"]) ?? 0)
             return ["playhead": s.playhead]
         case "undo":
-            guard let last = s.editor.history.last, last.origin == .agent(name: agent) else {
+            guard let last = s.editor.history.last, last.origin == s.agentOrigin else {
                 throw Failure("The last change wasn't made by this agent, so it wasn't undone.")
             }
             s.undo()

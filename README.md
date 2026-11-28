@@ -227,6 +227,18 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - Combos are kept in the app's preferences. Files they use (sounds, images) are referenced
   where they are, so keep them in the library folder.
 
+## Ask Claude (⌘K)
+
+- Click **Ask AI or run a command** in the toolbar (or press **⌘K**), type an instruction and
+  press Return: "put the logo512 from the library in the bottom right corner of the whole
+  video", "title 'Why Czech is hard' here", "cut from 12 to 15 seconds", "zoom this scene 115%".
+- Claude (Opus 5.5, through your Anthropic API key in Settings) carries it out with the same
+  tools as external agents (below), straight away. The bar shows each step, Claude's answer,
+  what it cost, and **Undo**: everything one instruction changed is one undo step, labelled in
+  History.
+- The open project's overview (scenes, layers, playhead, selection) goes with the instruction;
+  the transcript is read only when needed.
+
 ## AI agents (MCP and REST)
 
 While the app is open, AI agents can read and edit the open project (AI-002, AI-007, AI-008).

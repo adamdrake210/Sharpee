@@ -1250,3 +1250,16 @@ extension Fragment.Paste {
         #expect(Placement.fullScreen.transform(scale: 0.2, aspect: 1, canvas: canvas) == Transform(x: 0, y: 0, scale: 1))
     }
 }
+
+@MainActor @Suite struct KnownRunTests {
+    @Test func eachKnownRunIsItsOwnUndoStep() throws {
+        let (p, _, words) = makeSimpleProject()
+        let editor = Editor(project: p)
+        let origin = Origin.assistant(cost: nil)
+        let first = UUID(), second = UUID()
+        try editor.applyAsRun([.correctWord(words[1].id, text: "a")], label: "One", origin: origin, run: first)
+        try editor.applyAsRun([.correctWord(words[2].id, text: "b")], label: "Two", origin: origin, run: first)
+        try editor.applyAsRun([.correctWord(words[3].id, text: "c")], label: "Three", origin: origin, run: second)
+        #expect(editor.history.map(\.label) == ["One + 1 more", "Three"])
+    }
+}
