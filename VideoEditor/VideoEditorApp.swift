@@ -129,6 +129,9 @@ struct EditorCommands: Commands {
             // timeline views, like C.
             Button("Add Title (T)") { session.addTitle() }
                 .disabled(!session.canAddTitle)
+            // Z is handled by the transcript and timeline views, like T and C.
+            Button("Zoom Scene at Playhead (Z)") { session.toggleZoomAtPlayhead() }
+                .disabled(session.sceneAtPlayhead == nil)
             Divider()
             Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
                 .keyboardShortcut("]", modifiers: .shift)
@@ -215,14 +218,19 @@ enum LaunchOptions {
                 }
             }
             try? await Task.sleep(for: .seconds(2))
-            // -testScene "30,vol,0.3;10,zoomIn,1.4": the scene at 30 s at 30% volume, the one at
+            // -testScene "30,vol,0.3;10,zoomIn,1.4;20,zoom,1.2,0" (zoom: amount, ease seconds): the scene at 30 s at 30% volume, the one at
             // 10 s with a Ken Burns zoom in to 140% (any KenBurns.Kind name).
             for spec in (defaults.string(forKey: "testScene") ?? "").split(separator: ";") {
                 let parts = spec.split(separator: ",").map(String.init)
                 guard parts.count >= 2, let t = Double(parts[0]),
                       let placed = app.session.resolved.segment(at: t) else { continue }
                 let value = parts.count > 2 ? Double(parts[2]) : nil
-                if parts[1] == "vol" {
+                if parts[1] == "zoom" {             // 20,zoom,1.2[,0 = punch-in]
+                    var z = EditorSession.defaultZoom
+                    if let value { z.amount = value }
+                    if parts.count > 3, let e = Double(parts[3]) { z.easeSeconds = e }
+                    app.session.setSceneZoom(placed.segment.id, z)
+                } else if parts[1] == "vol" {
                     app.session.setSceneVolume(placed.segment.id, value ?? 1)
                 } else if let kind = KenBurns.Kind(rawValue: parts[1]) {
                     app.session.setKenBurns(placed.segment.id, KenBurns(kind: kind, amount: value ?? 1.2))

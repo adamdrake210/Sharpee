@@ -634,6 +634,7 @@ final class TimelineView: NSView {
             case "l": session.skip(5); return
             case "s": session.splitAtPlayhead(); return
             case "t": session.addTitle(); return
+            case "z": session.toggleZoomAtPlayhead(); return
             default: break
             }
         }

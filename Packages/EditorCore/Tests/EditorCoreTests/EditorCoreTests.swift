@@ -735,6 +735,14 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(p.videos[0].spine.map(\.volume) == [nil, nil, nil])
     }
 
+    @Test func zoomAppliesToTheWholeScene() throws {
+        var (p, vid) = try twoPieceScene()
+        try p.apply(.setSceneZoom(vid, p.videos[0].spine[2].id, Zoom(amount: 1.2)))
+        #expect(p.videos[0].spine.map { $0.zoom?.amount } == [nil, 1.2, 1.2])
+        try p.apply(.setSceneZoom(vid, p.videos[0].spine[1].id, nil))
+        #expect(p.videos[0].spine.allSatisfy { $0.zoom == nil })
+    }
+
     @Test func kenBurnsSpansTheWholeScene() throws {
         var (p, vid) = try twoPieceScene()
         try p.apply(.setKenBurns(vid, p.videos[0].spine[1].id, KenBurns(kind: .zoomIn)))

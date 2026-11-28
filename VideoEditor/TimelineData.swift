@@ -135,7 +135,15 @@ struct TimelineData {
                     canJoin: placed.segment.startsScene && placed.segment.source == video.spine[placed.index - 1].source))
             }
             current.append(placed)
-            if let z = placed.segment.zoom { zooms.append((placed.timeline, z.amount)) }
+            if let z = placed.segment.zoom {
+                // One marker per zoomed scene: a piece that carries on the same scene extends it.
+                if !video.startsScene(placed.index), placed.index > 0, let last = zooms.last,
+                   abs(last.time.end - placed.timeline.start) < 0.001 {
+                    zooms[zooms.count - 1].time = TimeRange(last.time.start, placed.timeline.end)
+                } else {
+                    zooms.append((placed.timeline, z.amount))
+                }
+            }
         }
         closeRun()
 

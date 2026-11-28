@@ -12,6 +12,8 @@ struct SceneInspector: View {
     /// Slider values while dragging (saved on release).
     @State private var volumeDraft: Double?
     @State private var amountDraft: Double?
+    @State private var zoomDraft: Double?
+    @State private var easeDraft: Double?
 
     private var segment: Segment { placed.segment }
     private var source: SourceMedia? { session.project.source(segment.source) }
@@ -24,6 +26,7 @@ struct SceneInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
+                    zoomSection
                     audioSection
                     animationSection
                 }
@@ -45,6 +48,66 @@ struct SceneInspector: View {
             Spacer()
         }
         .padding(14)
+    }
+
+    // MARK: Zoom (QUICK-006)
+
+    private var zoomSection: some View {
+        InspectorSection(title: "Zoom") {
+            HStack {
+                Text("Zoom").font(.system(size: 12))
+                Spacer()
+                Picker("", selection: Binding(get: { segment.zoom.map { z in Zoom.presets.first { abs($0 - z.amount) < 0.001 } ?? -1 } },
+                                              set: { amount in
+                    guard let amount else { session.setSceneZoom(segment.id, nil); return }
+                    guard amount > 0 else { return }
+                    var z = segment.zoom ?? EditorSession.defaultZoom
+                    z.amount = amount
+                    session.setSceneZoom(segment.id, z)
+                })) {
+                    Text("None").tag(Double?.none)
+                    ForEach(Zoom.presets, id: \.self) { Text(EditorSession.zoomName($0)).tag(Optional($0)) }
+                    if let z = segment.zoom, !Zoom.presets.contains(where: { abs($0 - z.amount) < 0.001 }) {
+                        Text("\(EditorSession.zoomName(z.amount)) (custom)").tag(Optional(-1.0))
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+            }
+            if let z = segment.zoom {
+                let amount = zoomDraft ?? z.amount
+                let ease = easeDraft ?? z.easeSeconds
+                HStack {
+                    Text("Amount").font(.system(size: 11))
+                    Spacer()
+                    Text(EditorSession.zoomName(amount)).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
+                Slider(value: Binding(get: { amount }, set: { zoomDraft = ($0 * 100).rounded() / 100 }), in: Zoom.amounts) { editing in
+                    if !editing, let a = zoomDraft {
+                        zoomDraft = nil
+                        if a != z.amount { var n = z; n.amount = a; session.setSceneZoom(segment.id, n) }
+                    }
+                }
+                .controlSize(.small)
+                HStack {
+                    Text("Ease in").font(.system(size: 11))
+                    Spacer()
+                    Text(ease == 0 ? "Punch-in" : String(format: "%.1f s", ease))
+                        .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
+                Slider(value: Binding(get: { ease }, set: { easeDraft = ($0 * 10).rounded() / 10 }), in: Zoom.eases) { editing in
+                    if !editing, let e = easeDraft {
+                        easeDraft = nil
+                        if e != z.easeSeconds { var n = z; n.easeSeconds = e; session.setSceneZoom(segment.id, n) }
+                    }
+                }
+                .controlSize(.small)
+            }
+            Text("Z zooms the scene under the playhead (\(EditorSession.zoomName(EditorSession.defaultZoom.amount)), "
+                 + "change the default in Settings). Right-click a scene on the timeline for other amounts.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: Audio

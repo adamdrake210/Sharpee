@@ -94,8 +94,10 @@ nonisolated enum CompositionBuilder {
             let file = sources[placed.segment.source]
             let trackID = file?.video == nil ? kCMPersistentTrackID_Invalid : (track?.trackID ?? kCMPersistentTrackID_Invalid)
             let scene = resolved.sceneTime(of: placed.index)
+            // A zoom eases in from the start of its scene, so a cut inside a zoomed scene
+            // doesn't make it zoom in again.
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
-                                              orientation: file?.orientation ?? .up, segmentStart: start,
+                                              orientation: file?.orientation ?? .up, segmentStart: time(scene.start),
                                               still: file?.still, kenBurns: placed.segment.kenBurns,
                                               scene: CMTimeRange(start: time(scene.start), end: time(scene.end)))
         }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import EditorCore
 
 /// The Settings window (⌘,): the media library folder (LIB-003) and the Anthropic API key
 /// used to translate subtitles (CAP-007). The key is kept in the Keychain, not in the project or the app's preferences.
@@ -7,6 +8,7 @@ struct SettingsView: View {
     @State private var key = ""
     @State private var saved = APIKeyStore.key != nil
     @State private var libraryPath = (MediaLibrary.folder.path as NSString).abbreviatingWithTildeInPath
+    @State private var zoom = EditorSession.defaultZoom
 
     var body: some View {
         Form {
@@ -21,6 +23,21 @@ struct SettingsView: View {
                 Text("Media library")
             } footer: {
                 Text("Intros, overlays, photos, sounds and music you reuse across videos. Everything in this folder shows in the sidebar; add files there in Finder or with + in the sidebar.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Section {
+                Stepper(value: Binding(get: { zoom.amount }, set: { zoom.amount = ($0 * 100).rounded() / 100; EditorSession.defaultZoom = zoom }),
+                        in: Zoom.amounts, step: 0.01) {
+                    Text("Amount: \(Int((zoom.amount * 100).rounded()))%")
+                }
+                Stepper(value: Binding(get: { zoom.easeSeconds }, set: { zoom.easeSeconds = ($0 * 10).rounded() / 10; EditorSession.defaultZoom = zoom }),
+                        in: Zoom.eases, step: 0.1) {
+                    Text(zoom.easeSeconds == 0 ? "Ease in: none (punch-in)" : String(format: "Ease in: %.1f s", zoom.easeSeconds))
+                }
+            } header: {
+                Text("Default zoom")
+            } footer: {
+                Text("What Z and the first item of the timeline's right-click Zoom menu give a scene.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Section {

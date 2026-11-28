@@ -143,6 +143,11 @@ With no title, caption or overlay selected, the inspector shows the **scene unde
 playhead** (like Descript's "Current scene"). Changes apply to the whole scene and are
 undoable.
 
+- **Zoom (punch-in):** **Z** zooms the scene under the playhead (default 111%, eased in over
+  0.4 s; change the default in Settings), and Z again removes it. **Right-click a scene on the
+  timeline** for 105% / 111% / 115% / 120%, Custom…, Punch In (no ease) and Remove Zoom. The
+  inspector has the exact amount (101–200%) and ease length. The zoom eases in from the start
+  of the scene, so cuts inside the scene don't make it zoom in again.
 - **Audio:** the recording's volume in this scene, 0–100%, and a mute button. Sounds and music
   on layers keep their own level. (AVFoundation's audio mix can't go above 100%; boosting a
   quiet scene needs an audio effect, not built yet.)

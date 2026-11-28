@@ -20,6 +20,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case shortenPauses(VideoID, longerThan: Double, to: Double)     // EDIT-003/004: the Pauses tool
     case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
+    case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
     case setSceneVolume(VideoID, SegmentID, Double?)                // the whole scene containing that piece
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
@@ -135,6 +136,12 @@ extension Project {
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 video.spine[i].zoom = zoom
+            }
+
+        case .setSceneZoom(let videoID, let segmentID, let zoom):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                for j in video.scene(containing: i) { video.spine[j].zoom = zoom }
             }
 
         case .setSceneVolume(let videoID, let segmentID, let volume):

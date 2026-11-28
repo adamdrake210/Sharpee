@@ -18,7 +18,7 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         let zoom: Zoom?
         /// Rotation stored in the file (iPhone portrait videos are stored sideways).
         let orientation: CGImagePropertyOrientation
-        /// Where the segment starts on the timeline: the zoom eases in from here.
+        /// Where its scene starts on the timeline: the zoom eases in from here.
         let segmentStart: CMTime
         /// A still image (a photo as a scene) instead of a track.
         var still: CIImage? = nil

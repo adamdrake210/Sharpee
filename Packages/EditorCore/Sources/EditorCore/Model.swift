@@ -325,6 +325,11 @@ public struct Zoom: Codable, Sendable, Hashable {
     public init(amount: Double = 1.11, easeSeconds: Double = 0.4) {
         self.amount = amount; self.easeSeconds = easeSeconds
     }
+    /// The quick choices in the right-click menu (QUICK-006); any amount in `amounts` can be
+    /// set in the scene inspector.
+    public static let presets = [1.05, 1.11, 1.15, 1.2]
+    public static let amounts = 1.01...2.0
+    public static let eases = 0.0...1.5
 }
 
 public struct Blur: Codable, Sendable, Hashable {
