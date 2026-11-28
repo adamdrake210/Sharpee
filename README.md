@@ -48,6 +48,15 @@ directly from a terminal may not open a window):
 
 ## Projects and media
 
+- **Home (all projects):** the house button at the left of the toolbar (or File ▸ Projects,
+  ⇧⌘H). Every project in the projects folder plus ones opened from elsewhere; projects on an
+  unplugged drive show as **Offline**. Switch between a **grid** of thumbnails (sorted by
+  Recent or Name) and a **list** (sortable by name, length, last edited, location). Search by
+  name. Click (list: double-click) to open. **New Project** (or drop videos onto the home
+  screen) starts one from recordings; **Open Other…** opens one from anywhere. Right-click:
+  Show in Finder, Rename…, Duplicate, Move to Trash… (asks first; recordings it only refers
+  to are untouched). The project you were editing stays open underneath: **Back to …** (or
+  clicking it) returns to it with its undo history.
 - **File ▸ New Project from Video… (⌘N)** makes a project around one or more recordings, saved
   as `~/Movies/VideoEditor/<name>.vedproj`. Files are referenced where they are, not copied.
 - **File ▸ Add Video… (⌘I)**, or drop files on the window, adds recordings to the end of the

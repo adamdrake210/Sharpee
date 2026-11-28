@@ -61,7 +61,7 @@ enum MediaFiles {
     }
 
     /// Where a source's file is now, or nil if it can't be found (e.g. the drive is unplugged).
-    static func url(for source: SourceMedia, package: URL?) -> URL? {
+    nonisolated static func url(for source: SourceMedia, package: URL?) -> URL? {
         guard !source.isBlank else { return nil }           // no file: black silence
         switch source.location {
         case .referenced(let path, let bookmark):

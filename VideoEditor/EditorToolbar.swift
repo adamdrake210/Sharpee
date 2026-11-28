@@ -11,7 +11,14 @@ import EditorCore
 struct EditorToolbar: ToolbarContent {
     @Bindable var session: EditorSession
 
+    @Environment(AppState.self) private var app
+
     var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button { app.goHome() } label: { Image(systemName: "house") }
+                .help("All projects (⇧⌘H)")
+                .accessibilityLabel("Projects")
+        }
         ToolbarItem(placement: .navigation) {
             Button { session.libraryVisible.toggle() } label: { Image(systemName: "sidebar.left") }
                 .help("Show or hide the library (⌃⌘S)")

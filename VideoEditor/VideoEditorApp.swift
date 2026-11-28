@@ -10,9 +10,16 @@ struct VideoEditorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            EditorRootView(session: app.session)
-                // A new session (another project) rebuilds the whole window content.
-                .id(ObjectIdentifier(app.session))
+            Group {
+                if app.showingHome {
+                    // All projects (the house button in the toolbar).
+                    HomeView()
+                } else {
+                    EditorRootView(session: app.session)
+                        // A new session (another project) rebuilds the whole window content.
+                        .id(ObjectIdentifier(app.session))
+                }
+            }
                 .frame(minWidth: 1200, minHeight: 760)
                 .environment(app)
                 // Drop recordings anywhere on the window to add them (or start a project).
@@ -20,7 +27,7 @@ struct VideoEditorApp: App {
                     let media = urls.filter { url in
                         MediaFiles.importTypes.contains { (UTType(filenameExtension: url.pathExtension) ?? .data).conforms(to: $0) }
                     }
-                    guard !media.isEmpty else { return false }
+                    guard !media.isEmpty, !app.showingHome else { return false }   // (home: a new project)
                     Task { await app.add(media) }
                     return true
                 }
@@ -84,6 +91,9 @@ struct FileCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("Projects") { app.goHome() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+            Divider()
             Button("New Project from Video…") { app.newProjectFromVideo() }
                 .keyboardShortcut("n", modifiers: .command)
             Button("Add Video…") { app.addVideo() }
@@ -383,6 +393,17 @@ enum LaunchOptions {
                 }
             }
             if defaults.bool(forKey: "testComboPalette") { app.session.comboPaletteShown = true }
+            // -testHome grid|list: two copies of the project ("Another talk", "Shorts ideas"), a
+            // project on a drive that isn't there (offline), then the home screen in that view.
+            if let mode = defaults.string(forKey: "testHome"), let package = app.session.packageURL {
+                for name in ["Another talk", "Shorts ideas"] {
+                    let copy = package.deletingLastPathComponent().appending(path: name + ".vedproj")
+                    try? FileManager.default.copyItem(at: package, to: copy)
+                }
+                ProjectIndex.noteOpened(URL(fileURLWithPath: "/Volumes/Old Drive/Prague walk.vedproj"))
+                UserDefaults.standard.set(mode, forKey: "HomeViewMode")
+                app.goHome()
+            }
             // -testAsk "put logo512 in the bottom right…": types that into the command bar (⌘K).
             // With -AssistantURL, a stand-in server answers instead of Claude.
             if let ask = defaults.string(forKey: "testAsk") {

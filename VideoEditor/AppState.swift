@@ -11,6 +11,8 @@ final class AppState {
     private(set) var session: EditorSession
     /// True while a file is being read on import (the preview shows a spinner).
     private(set) var importing = false
+    /// The home screen (all projects) is showing instead of the editor.
+    var showingHome = false
 
     /// New projects go here by default (design doc §3.1; a setting later, PROJ-004).
     /// (`-projectsFolder <path>` overrides it, for testing.)
@@ -35,6 +37,26 @@ final class AppState {
 
     /// True when a real (saved) project is open rather than the sample.
     var hasRealProject: Bool { session.packageURL != nil }
+
+    /// The house button: shows every project. The open project stays open underneath (with
+    /// its undo history), so coming back to it carries on where you were.
+    func goHome() {
+        session.playback?.pause()
+        session.commandBarShown = false
+        // Its picture on the home screen is made again, in case the start of the video changed.
+        if let package = session.packageURL {
+            try? FileManager.default.removeItem(at: package.appending(path: "cache/\(ProjectIndex.thumbnailName)"))
+        }
+        showingHome = true
+    }
+
+    /// After the open project was moved to the Trash: nothing real is open any more.
+    func closeProject() {
+        UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
+        session.playback?.pause()
+        session = EditorSession.sample()
+        showingHome = true
+    }
 
     // MARK: Menu actions
 
@@ -112,8 +134,10 @@ final class AppState {
     private func show(_ newSession: EditorSession) {
         session.playback?.pause()
         session = newSession
-        if let path = newSession.packageURL?.path {
-            UserDefaults.standard.set(path, forKey: Self.lastProjectKey)
+        showingHome = false
+        if let url = newSession.packageURL {
+            UserDefaults.standard.set(url.path, forKey: Self.lastProjectKey)
+            ProjectIndex.noteOpened(url)
         }
     }
 
