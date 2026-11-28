@@ -1211,6 +1211,9 @@ extension Fragment.Paste {
         #expect(spine.count == 3)
         #expect(spine[1].id == paste.scenes[0] && spine[1].volume == 0.5 && spine[1].startsScene)
         #expect(spine[2].transition?.kind == .crossfade)                       // the transition out
+        #expect(spine[1].isRepeat == true)                                     // the same footage again
+        #expect(Set(ResolvedVideo(project: p, video: p.videos[0]).keptWords).count
+                == ResolvedVideo(project: p, video: p.videos[0]).keptWords.count)   // each word once
         let r = ResolvedVideo(project: p, video: p.videos[0])
         #expect(r.duration == 21)
         #expect(r.itemTimes[paste.items[0]].map { abs($0.start - 6) < 1e-9 && abs($0.duration - 6) < 1e-9 } == true)
@@ -1372,5 +1375,30 @@ extension Fragment.Paste {
         #expect(p.videos[0].spine.map(\.cropX) == [nil, 0.3, nil])
         try p.apply(.setFollowFace(vid, true))
         #expect(p.videos[0].followsFace)
+    }
+}
+
+@Suite struct ClipTests {
+    @Test func aTeaserOfCopiedMomentsLeavesTheWordsWithTheOriginal() throws {
+        var (p, vid, words) = makeSimpleProject()
+        // Two moments, 6–8 s (word 4) and 12–14.5 s (word 8), copied to the start.
+        let ops = Clips.insertOperations([TimeRange(6, 7), TimeRange(12, 13)], at: 0, video: vid, project: p)
+        #expect(ops.count == 2)
+        for op in ops { try p.apply(op) }
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.duration - 17) < 1e-9)
+        #expect(r.keptWords == words.map(\.id))                         // each word once, in order
+        #expect(r.wordTimes[words[4].id] == TimeRange(8, 9))           // the original, 2 s later
+        #expect(r.word(at: 0.5) == nil)                                 // the teaser has no words of its own
+        #expect(p.videos[0].spine.prefix(2).allSatisfy { $0.isRepeat == true && $0.startsScene || $0.isRepeat == true })
+        #expect(p.videos[0].spine[1].startsScene && p.videos[0].spine[2].startsScene)
+        let shown = Script.tokens(project: p, video: p.videos[0]).compactMap { if case .word(let id, _, _) = $0 { id } else { nil } }
+        #expect(shown == words.map(\.id))                               // the transcript lists each word once
+        let cuts = Script.tokens(project: p, video: p.videos[0]).filter { if case .cut = $0 { true } else { false } }
+        #expect(cuts.isEmpty)                                          // jumping between copies isn't a cut
+        // Cut the original word 4: the teaser copy takes it over.
+        try p.apply(.deleteWords(vid, from: words[4].id, through: words[4].id))
+        let after = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(after.wordTimes[words[4].id].map { $0.start < 1 } == true)
     }
 }

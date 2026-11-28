@@ -65,11 +65,18 @@ public struct ResolvedVideo: Sendable {
 
         // 2. Map each word that falls inside a segment. A word counts as kept if its midpoint
         //    is inside the segment, so a cut that clips a word's edge doesn't lose the word.
+        //    A word in a repeat (a teaser copy) belongs to the original, if the original plays.
+        var owned: Set<WordID> = []
+        for placed in segments where placed.segment.isRepeat != true {
+            guard let transcript = project.transcript(for: placed.segment.source) else { continue }
+            for w in transcript.words where placed.segment.range.contains((w.range.start + w.range.end) / 2) { owned.insert(w.id) }
+        }
         for placed in segments {
             guard let transcript = project.transcript(for: placed.segment.source) else { continue }
+            let isRepeat = placed.segment.isRepeat == true
             for w in transcript.words {
                 let mid = (w.range.start + w.range.end) / 2
-                guard placed.segment.range.contains(mid) else { continue }
+                guard placed.segment.range.contains(mid), !(isRepeat && owned.contains(w.id)), wordTimes[w.id] == nil else { continue }
                 let s = max(w.range.start, placed.segment.range.start)
                 let e = min(w.range.end, placed.segment.range.end)
                 wordTimes[w.id] = TimeRange(placed.timelineTime(forSource: s), placed.timelineTime(forSource: e))

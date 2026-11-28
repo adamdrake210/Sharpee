@@ -61,8 +61,10 @@ public enum Script {
                 previousWord = nil
                 paragraphLanguage = nil
             }
-            // Same recording, but something was cut between the two pieces.
-            if let prev = previousSegment, prev.source == source, seg.range.start > prev.range.end + 0.001 {
+            // Same recording, but something was cut between the two pieces. (Not around copied
+            // moments, e.g. a teaser: jumping between them isn't a cut.)
+            if let prev = previousSegment, prev.source == source, prev.isRepeat != true, seg.isRepeat != true,
+               seg.range.start > prev.range.end + 0.001 {
                 let removed = TimeRange(prev.range.end, seg.range.start)
                 let words = project.transcript(for: source)?.words.filter {
                     removed.contains(($0.range.start + $0.range.end) / 2)
@@ -85,7 +87,9 @@ public enum Script {
 
             for (index, w) in transcript.words.enumerated() {
                 guard let time = resolved.wordTimes[w.id],
-                      seg.range.contains((w.range.start + w.range.end) / 2) else { continue }
+                      seg.range.contains((w.range.start + w.range.end) / 2),
+                      // Only where it plays (a teaser copy's words show at the original).
+                      time.start >= placed.timeline.start - 0.001, time.start < placed.timeline.end + 0.001 else { continue }
 
                 // Pause pill between consecutive kept words (measured on the timeline, so a
                 // shortened pause shows its new length). Before a new paragraph it ends the

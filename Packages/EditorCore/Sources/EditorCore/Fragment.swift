@@ -192,6 +192,11 @@ public struct Fragment: Codable, Sendable, Hashable {
                     var p = piece
                     p.id = SegmentID()
                     p.source = sourceIDs[piece.source] ?? piece.source
+                    // Footage the video already plays is a repeat: its words stay with the original.
+                    if original.spine.contains(where: { $0.source == p.source && $0.isRepeat != true
+                        && min($0.range.end, p.range.end) - max($0.range.start, p.range.start) > 0.05 }) {
+                        p.isRepeat = true
+                    }
                     return p
                 }
                 add(.insertScenes(videoID, pieces, at: at, transitionOut: scene.transitionOut))

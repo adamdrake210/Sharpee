@@ -246,6 +246,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - The copied items are kept inside the app (not on the system clipboard), so they can be
   pasted into another open project too; files they use are added to that project.
 - Captions aren't copied: they belong to the words they caption.
+- **Copied footage is a repeat:** a pasted scene of footage the video already plays (or an
+  agent's teaser copy) is marked as a repeat, so its words stay with the original: the
+  transcript lists them once, and captions and word anchors stay put.
 - **Scenes too:** ⇧- or ⌘-click a scene on the scene row to add the whole scene (all its
   pieces, zoom, volume, Ken Burns, and its transitions in and out) to the selection, e.g. an
   intro clip and the music over it. Pasted (or inserted from a combo), scenes go in as new
@@ -292,7 +295,8 @@ While the app is open, AI agents can read and edit the open project (AI-002, AI-
   Terminal (`claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp --header
   "Authorization: Bearer …"`). Then ask Claude Code things like "put the logo512 from the
   library in the bottom right corner of the whole video".
-- **Tools:** get_overview, get_transcript, list_library, add_media (library name or path, a
+- **Tools:** get_overview, get_transcript, list_library, **insert_clips** (copy moments of the
+  video's footage to a point, e.g. a "coming up" teaser at the start), **copy_items**, add_media (library name or path, a
   named position like bottom_right, size, whole video), add_title, update_item, delete_items,
   cut (time or word numbers), insert_combo, set_scene (zoom, volume), add_captions, seek, undo.
 - **REST:** the same tools at `http://127.0.0.1:47800/api` (`GET /api` lists them;

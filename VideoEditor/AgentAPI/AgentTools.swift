@@ -48,6 +48,19 @@ enum AgentTools {
                               "name": string("Name of the Short (default \"Short N\")"),
                               "from_video": string("Make it from this video instead of the long-form")],
                  required: ["stretches"]),
+            Tool(name: "insert_clips",
+                 description: "Copies stretches of this video's footage (picture and sound) and puts the copies in again at a point, one after another, each as its own scene: e.g. a \"coming up\" teaser of three short moments at the start (at: 0). Give stretches as word numbers from get_transcript (from_word…to_word, inclusive, whole sentences sound best) or times in seconds. The originals stay where they are and keep their words; everything after the insert point moves later. Returns where each copy now plays, e.g. to put a title over them.",
+                 properties: ["stretches": ["type": "array", "description": "In play order",
+                                            "items": ["type": "object", "properties": [
+                                                "from_word": ["type": "integer"], "to_word": ["type": "integer"],
+                                                "from": ["type": "number"], "to": ["type": "number"]]]],
+                              "at": number("Where the copies go, seconds (default 0, the start)")],
+                 required: ["stretches"]),
+            Tool(name: "copy_items",
+                 description: "Copies items on layers (titles, images, sounds… by id from get_overview) to another time, keeping the timing between them, as copy and paste does.",
+                 properties: ["ids": ["type": "array", "items": ["type": "string"], "description": "Item ids"],
+                              "at": number("Where the first copied item starts, seconds")],
+                 required: ["ids", "at"]),
             Tool(name: "switch_video",
                  description: "Opens another video of the project (the long-form or a Short, by name) so the other tools work on it.",
                  properties: ["name": string("Video name")], required: ["name"]),
@@ -69,7 +82,7 @@ enum AgentTools {
                  properties: ["text": string("The title's text (\\n for a new line)"),
                               "start": number("Seconds (default the playhead)"),
                               "end": number("Seconds (default start + 4)"),
-                              "style": ["type": "string", "enum": TitleRenderer.styles, "description": "Title style (default: the one used last)"]],
+                              "style": ["type": "string", "enum": TitleRenderer.styles, "description": "Title style (default: the one used last). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."]],
                  required: ["text"]),
             Tool(name: "update_item",
                  description: "Changes an item on a layer (from get_overview): its time, place, size, text or volume. Only the given fields change.",
@@ -144,6 +157,15 @@ enum AgentTools {
             let video = try (args["video"] as? String).map { try findVideo($0, in: s) }
             return transcript(s, from: double(args["from"]), to: double(args["to"]), video: video)
         case "create_short": return try createShort(args, session: s)
+        case "insert_clips": return try insertClips(args, session: s)
+        case "copy_items":
+            let ids = (args["ids"] as? [String] ?? []).compactMap(itemID)
+            guard !ids.isEmpty, let at = double(args["at"]),
+                  let fragment = Fragment(items: ids, resolved: s.resolved, project: s.project) else {
+                throw Failure("Give item ids from get_overview (captions can't be copied) and a time.")
+            }
+            let copied = s.insertFragment(fragment, at: at, label: ids.count == 1 ? "Copy item" : "Copy \(ids.count) items")
+            return ["copies": copied.map(\.uuid.uuidString)]
         case "switch_video":
             let video = try findVideo(args["name"] as? String ?? "", in: s)
             s.switchVideo(video.id)
@@ -407,17 +429,15 @@ enum AgentTools {
         return partial[0]
     }
 
-    private static func createShort(_ args: [String: Any], session s: EditorSession) throws -> Any {
-        let source = try (args["from_video"] as? String).map { try findVideo($0, in: s) }
-            ?? s.project.videos.first { $0.kind == .longForm } ?? s.video
-        let r = ResolvedVideo(project: s.project, video: source)
+    /// Stretches from tool arguments (word numbers or seconds) as timeline times of `r`'s video.
+    private static func stretches(_ args: [String: Any], in r: ResolvedVideo, name: String) throws -> [TimeRange] {
         let words = r.keptWords
         var ranges: [TimeRange] = []
         for stretch in args["stretches"] as? [[String: Any]] ?? [] {
             if let a = (stretch["from_word"] as? NSNumber)?.intValue, let b = (stretch["to_word"] as? NSNumber)?.intValue {
                 guard words.indices.contains(a), words.indices.contains(b), a <= b,
                       let start = r.wordTimes[words[a]]?.start, let end = r.wordTimes[words[b]]?.end else {
-                    throw Failure("Word numbers must be between 0 and \(words.count - 1) (from get_transcript of \(source.name)), from ≤ to.")
+                    throw Failure("Word numbers must be between 0 and \(words.count - 1) (from get_transcript of \(name)), from ≤ to.")
                 }
                 ranges.append(TimeRange(start, end))
             } else if let from = double(stretch["from"]), let to = double(stretch["to"]), to > from {
@@ -427,6 +447,30 @@ enum AgentTools {
             }
         }
         guard !ranges.isEmpty else { throw Failure("Give at least one stretch.") }
+        return ranges
+    }
+
+    private static func insertClips(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let ranges = try stretches(args, in: s.resolved, name: s.video.name)
+        let at = max(0, min(double(args["at"]) ?? 0, s.resolved.duration))
+        // Each copy's length (what the video plays in that stretch), measured before the edit.
+        let lengths = ranges.map { Clips.pieces($0, from: s.resolved).reduce(0) { $0 + $1.range.duration } }
+        let ops = Clips.insertOperations(ranges, at: at, video: s.videoID, project: s.project)
+        guard !ops.isEmpty else { throw Failure("Those stretches are empty.") }
+        s.perform(ops, label: ranges.count == 1 ? "Insert copy" : "Insert \(ranges.count) copies")
+        // The copies play one after another from `at`.
+        var t = at, placed: [[NSDecimalNumber]] = []
+        for length in lengths where length > 0 {
+            placed.append([round(t), round(t + length)])
+            t += length
+        }
+        return ["copies": placed, "total_seconds": round(t - at), "duration": round(s.resolved.duration)]
+    }
+
+    private static func createShort(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let source = try (args["from_video"] as? String).map { try findVideo($0, in: s) }
+            ?? s.project.videos.first { $0.kind == .longForm } ?? s.video
+        let ranges = try stretches(args, in: ResolvedVideo(project: s.project, video: source), name: source.name)
         guard let id = s.newShort(ranges: ranges, name: args["name"] as? String, from: source.id),
               let short = s.project.video(id) else { throw Failure("Couldn't make the Short.") }
         return ["short": short.name, "duration": round(s.resolved.duration), "stretches": ranges.count]
