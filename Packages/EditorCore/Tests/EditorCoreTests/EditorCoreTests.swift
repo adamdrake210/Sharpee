@@ -1343,3 +1343,33 @@ extension Fragment.Paste {
         #expect(throws: EditError.lastVideo) { try p.apply(.deleteVideo(vid)) }
     }
 }
+
+@Suite struct FaceTrackTests {
+    @Test func smallWobblesAreIgnoredAndRealMovesFollowedSmoothly() {
+        // 20 s at 4 samples a second: the face wobbles around 0.4, a few misses and one wrong
+        // detection, then moves to 0.7 at 10 s.
+        var raw: [Double?] = (0..<80).map { i in (i < 40 ? 0.4 : 0.7) + (i % 2 == 0 ? 0.015 : -0.015) }
+        raw[10] = nil; raw[11] = nil; raw[20] = 0.95
+        let track = FaceTrack.smoothed(raw, interval: 0.25)
+        let early = track.xs[4..<36]
+        #expect(early.max()! - early.min()! < 0.02)                  // steady while it wobbles
+        #expect(abs(track.x(at: 5) - 0.4) < 0.03)
+        #expect(abs(track.x(at: 18) - 0.7) < 0.03)                     // got there
+        // No jump: never more than 0.05 of the width between samples.
+        #expect(zip(track.xs, track.xs.dropFirst()).allSatisfy { abs($1 - $0) < 0.05 })
+        #expect(abs(track.x(at: 2.125) - (track.xs[8] + track.xs[9]) / 2) < 1e-9)   // between samples
+    }
+
+    @Test func noFaceMeansTheCentre() {
+        #expect(FaceTrack.smoothed([nil, nil, nil], interval: 0.25).xs == [0.5, 0.5, 0.5])
+    }
+
+    @Test func sceneCropIsSetForTheWholeScene() throws {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6)); try p.apply(.split(vid, at: 9))
+        try p.apply(.setSceneCrop(vid, p.videos[0].spine[1].id, 0.3))   // the scene 6–9 only
+        #expect(p.videos[0].spine.map(\.cropX) == [nil, 0.3, nil])
+        try p.apply(.setFollowFace(vid, true))
+        #expect(p.videos[0].followsFace)
+    }
+}

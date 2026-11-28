@@ -213,7 +213,14 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - **Make one:** select words in the transcript (or drag out a stretch on the timeline), then
   the project name at the top left ▸ **New Short from Selection**. It plays that stretch of the
   edited long-form (its cuts, zooms and volumes carry over), with the titles, images, music and
-  captions over it, and opens. For now it's centre-cropped.
+  captions over it, and opens.
+- **Reframing (SHORT-004):** a Short's vertical crop **follows the speaker's face**. Each
+  recording is looked at once in the background (Vision face detection 4× a second; a 9½-min
+  recording takes about 30 s, shown in Jobs) and cached in the project; the path ignores small
+  movements and glides to new positions. Until it's ready the Short is centre-cropped.
+- **Adjust by hand:** drag the picture sideways in the preview, or use the scene inspector's
+  **Framing** slider; that scene then keeps that crop (**Follow Face** goes back). The Framing
+  section also switches following off for the whole Short (centre crop).
 - **Switch** between the long-form and the Shorts in the same menu (the open one is ticked);
   **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).
 - Export works as usual and names the file "<project> - <Short name>.mp4". Titles and

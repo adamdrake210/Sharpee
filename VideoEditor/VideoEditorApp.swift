@@ -507,6 +507,8 @@ enum LaunchOptions {
                 try? await Task.sleep(for: .seconds(1))
                 // Wait for Studio Sound copies to be ready.
                 for _ in 0..<300 where !app.session.cleaningVoice.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                // …and for the speaker's face to be found (a Short that follows it).
+                for _ in 0..<900 where !app.session.findingFaces.isEmpty { try? await Task.sleep(for: .seconds(1)) }
                 let codec = ExportCodec(rawValue: defaults.string(forKey: "exportCodec") ?? "") ?? .h264
                 app.session.export(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
                                    codec: codec, subtitles: true)

@@ -110,7 +110,8 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             }
             let (zoom, focus) = p.framing(at: time)
             return Self.fill(source, canvas: canvas, zoom: zoom,
-                             center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus)
+                             center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus,
+                             cropX: p.cropX(at: time))
                 .composited(over: black)
         }
 
@@ -198,7 +199,11 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     /// `focus` (Ken Burns) instead says which part of the zoomed picture shows: 0 = its
     /// left/top edge, 1 = its right/bottom edge. That uses all the picture beyond the frame,
     /// so a tall photo can pan from top to bottom even at 100%.
-    static func fill(_ source: CIImage, canvas: CGSize, zoom: Double, center: CGPoint, focus: CGPoint? = nil) -> CIImage {
+    ///
+    /// `cropX` (a vertical Short's crop, SHORT-004) keeps that point of the picture (0…1 across)
+    /// in the middle of the frame, as far as the picture's edges allow.
+    static func fill(_ source: CIImage, canvas: CGSize, zoom: Double, center: CGPoint, focus: CGPoint? = nil,
+                     cropX: Double? = nil) -> CIImage {
         let extent = source.extent
         let fillScale = max(canvas.width / extent.width, canvas.height / extent.height)
         let scale = fillScale * zoom
@@ -222,6 +227,9 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         let w = w1 * zoom, h = h1 * zoom
         if w >= canvas.width { x = min(0, max(canvas.width - w, x)) }
         if h >= canvas.height { y = min(0, max(canvas.height - h, y)) }
+        if let cropX, w > canvas.width {
+            x = min(0, max(canvas.width - w, canvas.width / 2 - cropX * w))
+        }
         if let focus {
             x = (canvas.width - w) * focus.x
             y = (canvas.height - h) * (1 - focus.y)          // y points up in Core Image

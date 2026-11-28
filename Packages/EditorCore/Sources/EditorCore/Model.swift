@@ -204,6 +204,9 @@ public struct Video: Codable, Sendable, Identifiable, Hashable {
     /// Overlays above the spine. ARRAY ORDER = STACKING ORDER: first is at the back,
     /// last is at the front (QUICK-010). The timeline draws them reversed (front on top).
     public var layers: [Layer] = []
+    /// A vertical video's crop follows the speaker's face (SHORT-004). nil = yes for Shorts.
+    public var followFace: Bool?
+    public var followsFace: Bool { followFace ?? (kind == .short) }
 
     public init(name: String, kind: VideoKind = .longForm, canvas: Canvas = .landscape) {
         self.name = name; self.kind = kind; self.canvas = canvas
@@ -239,6 +242,10 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     /// A slow zoom or pan across the whole scene (FX-004). Every piece of the scene carries
     /// it; the movement runs from the scene's start to its end.
     public var kenBurns: KenBurns?
+    /// In a Short (SHORT-004): where the vertical crop sits for this scene, set by hand, as the
+    /// point of the recording's picture kept in the middle (0 = left edge, 1 = right edge).
+    /// nil = follow the speaker's face (or the centre). Every piece of the scene carries it.
+    public var cropX: Double?
 
     public init(source: SourceID, range: TimeRange, zoom: Zoom? = nil, blur: Blur? = nil) {
         self.source = source; self.range = range; self.zoom = zoom; self.blur = blur
@@ -250,7 +257,7 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     }
 
     // Older projects don't have the newer keys, so those are all optional when reading.
-    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns }
+    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns, cropX }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(SegmentID.self, forKey: .id)
@@ -262,6 +269,7 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
         transition = try c.decodeIfPresent(Transition.self, forKey: .transition)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume)
         kenBurns = try c.decodeIfPresent(KenBurns.self, forKey: .kenBurns)
+        cropX = try c.decodeIfPresent(Double.self, forKey: .cropX)
     }
 }
 

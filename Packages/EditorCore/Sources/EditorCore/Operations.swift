@@ -23,6 +23,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
     case setSceneVolume(VideoID, SegmentID, Double?)
     case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%                // the whole scene containing that piece
+    case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
+    case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
@@ -170,6 +172,15 @@ extension Project {
                 guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
                 Spine.setVolume(volume.map { min(Segment.maxVolume, max(0, $0)) }, over: range, in: &video, resolved: resolved)
             }
+
+        case .setSceneCrop(let videoID, let segmentID, let x):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                for j in video.scene(containing: i) { video.spine[j].cropX = x.map { min(1, max(0, $0)) } }
+            }
+
+        case .setFollowFace(let videoID, let on):
+            try editVideo(videoID) { video, _ in video.followFace = on }
 
         case .setKenBurns(let videoID, let segmentID, let kenBurns):
             try editVideo(videoID) { video, _ in

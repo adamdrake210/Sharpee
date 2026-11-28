@@ -25,6 +25,25 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         /// The scene's slow zoom or pan (FX-004), running across `scene` (composition time).
         var kenBurns: KenBurns? = nil
         var scene: CMTimeRange = .zero
+        /// A vertical Short's crop (SHORT-004): set by hand for the scene, or following the
+        /// speaker's face. nil = centred.
+        var crop: Crop? = nil
+
+        struct Crop {
+            /// Set by hand: the point of the picture kept in the middle (0…1 across).
+            var fixed: Double?
+            /// Else the face path of the recording, and how to turn composition time into
+            /// recording time (recording time = composition time + `sourceOffset`).
+            var track: FaceTrack?
+            var sourceOffset: Double
+        }
+
+        /// Which point of the picture (0…1 across) stays in the middle of the frame at a moment.
+        func cropX(at time: CMTime) -> Double? {
+            guard let crop else { return nil }
+            if let fixed = crop.fixed { return fixed }
+            return crop.track?.x(at: time.seconds + crop.sourceOffset)
+        }
 
         /// How to frame the picture at a moment: the zoom, and with Ken Burns, which part of
         /// the picture shows (0…1 from the left/top edge; nil = zoom towards the zoom centre).

@@ -170,6 +170,9 @@ struct JobsIndicator: View {
         for s in session.project.sources {
             if case .building(let p) = s.proxy { list.append(("Preview copy · \(s.name)", p)) }
         }
+        for (id, p) in session.findingFaces {
+            list.append(("Finding the speaker · \(session.project.source(id)?.name ?? "recording")", p))
+        }
         for (id, p) in session.cleaningVoice {
             list.append(("Studio Sound · \(session.project.source(id)?.name ?? "recording")", p))
         }

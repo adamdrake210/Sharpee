@@ -122,6 +122,8 @@ final class EditorSession {
         guard let packageURL else { return }
         do { try ProjectStore.save(project, to: packageURL) }
         catch { lastError = "Couldn't save the project: \(error.localizedDescription)" }
+        prepareFaceTracks()
+        playback?.faces = faceTracks
         playback?.update(resolved: resolved, project: project, package: packageURL, playhead: playhead)
         loadWaveforms()
         prepareVoiceCopies()
@@ -156,6 +158,7 @@ final class EditorSession {
         if resolved.duration <= 0 { return "The video is empty." }
         if exportProgress != nil { return "An export is already running." }
         if !cleaningVoice.isEmpty { return "Studio Sound is still being prepared (see Jobs)." }
+        if video.followsFace, !findingFaces.isEmpty { return "The speaker's face is still being found (see Jobs)." }
         if let missing = playback?.missingFiles, !missing.isEmpty {
             return "Some recordings can't be found: \(missing.joined(separator: ", "))."
         }
@@ -174,6 +177,7 @@ final class EditorSession {
         }
         var exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
         exporter.voices = VoiceProcessor.readyCopies(project: project, package: packageURL, used: resolved.usedSources)
+        exporter.faces = faceTracks
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         exporter.captions = CaptionOverlays(project: project, resolved: resolved)
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil
@@ -210,6 +214,11 @@ final class EditorSession {
         exportTask = nil
         exportProgress = nil
     }
+
+    /// Face paths for following the speaker in Shorts (SHORT-004), and the ones being found.
+    var faceTracks: [SourceID: FaceTrack] = [:]
+    var findingFaces: [SourceID: Double] = [:]
+    @ObservationIgnored var failedFaceTracks: Set<SourceID> = []
 
     /// Studio Sound copies being made, per recording (0…1).
     var cleaningVoice: [SourceID: Double] = [:]
@@ -578,6 +587,7 @@ final class EditorSession {
         if exportProgress != nil { return "an export" }
         if !cleaningVoice.isEmpty { return "Studio Sound" }
         if !translating.isEmpty { return "a translation" }
+        if !findingFaces.isEmpty { return "face finding" }
         return nil
     }
 

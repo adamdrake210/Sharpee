@@ -44,6 +44,8 @@ struct PreviewCanvas: View {
     let session: EditorSession
     /// While dragging the selected overlay: the new top-left, in normalised coordinates.
     @State private var dragPosition: CGPoint?
+    /// While dragging a vertical Short's picture sideways: how far, in points.
+    @State private var cropShift: CGFloat?
     /// While resizing an image or video by a handle: its new place and size.
     @State private var resized: Transform?
     @State private var snappedToGuide = false
@@ -65,6 +67,18 @@ struct PreviewCanvas: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { session.selection = .none }
+                // A vertical Short: drag the picture sideways to move the crop (SHORT-004).
+                .gesture(cropDrag(canvas: size), including: isVertical ? .all : .subviews)
+                .overlay {
+                    if let shift = cropShift {
+                        Label(shift < 0 ? "Show more of the right" : "Show more of the left",
+                              systemImage: "arrow.left.and.right")
+                            .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(.black.opacity(0.6), in: Capsule())
+                            .allowsHitTesting(false)
+                    }
+                }
 
                 if let message = mediaMessage {
                     Text(message)
@@ -95,6 +109,28 @@ struct PreviewCanvas: View {
             }
             .clipped()
         }
+    }
+
+    private var isVertical: Bool { session.video.canvas.height > session.video.canvas.width }
+
+    /// Dragging the picture of a vertical Short sideways moves the scene's crop: drag right to
+    /// see more of the left of the recording. Saved for the scene when the drag ends (the
+    /// picture then redraws).
+    private func cropDrag(canvas: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { cropShift = $0.translation.width }
+            .onEnded { value in
+                defer { cropShift = nil }
+                guard let placed = session.scenePiece(at: session.playhead),
+                      let source = session.project.source(placed.segment.source), source.pixelHeight > 0 else { return }
+                // The recording's picture is as tall as the frame, so this many points wide.
+                let pictureWidth = canvas.height * CGFloat(source.pixelWidth) / CGFloat(source.pixelHeight)
+                let sourceTime = placed.segment.range.start + (session.playhead - placed.timeline.start)
+                let now = placed.segment.cropX
+                    ?? (session.video.followsFace ? session.faceTracks[source.id]?.x(at: sourceTime) : nil) ?? 0.5
+                let x = now - Double(value.translation.width / pictureWidth)
+                session.setSceneCrop(placed.segment.id, min(1, max(0, x)))
+            }
     }
 
     /// Why there's no picture, if there's a reason.

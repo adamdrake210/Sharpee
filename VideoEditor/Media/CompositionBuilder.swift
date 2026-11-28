@@ -66,7 +66,8 @@ nonisolated enum CompositionBuilder {
     /// volume (nil when every scene is at 100%).
     /// `voices`: cleaned-up sound (Studio Sound, compressor) to play instead of a recording's own.
     static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
-                      voices: [SourceID: AVAssetTrack] = [:], captions: CaptionOverlays? = nil) throws
+                      voices: [SourceID: AVAssetTrack] = [:], captions: CaptionOverlays? = nil,
+                      faces: [SourceID: FaceTrack] = [:]) throws
         -> (AVMutableComposition, AVMutableVideoComposition, AVAudioMix?)
     {
         let composition = AVMutableComposition()
@@ -97,10 +98,18 @@ nonisolated enum CompositionBuilder {
             let scene = resolved.sceneTime(of: placed.index)
             // A zoom eases in from the start of its scene, so a cut inside a zoomed scene
             // doesn't make it zoom in again.
+            // A vertical Short's crop: set by hand for the scene, or following the face.
+            var crop: SegmentInstruction.Picture.Crop?
+            if placed.segment.cropX != nil || resolved.video.followsFace {
+                crop = .init(fixed: placed.segment.cropX,
+                             track: resolved.video.followsFace ? faces[placed.segment.source] : nil,
+                             sourceOffset: placed.segment.range.start - start.seconds)
+            }
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
                                               orientation: file?.orientation ?? .up, segmentStart: time(scene.start),
                                               still: file?.still, kenBurns: placed.segment.kenBurns,
-                                              scene: CMTimeRange(start: time(scene.start), end: time(scene.end)))
+                                              scene: CMTimeRange(start: time(scene.start), end: time(scene.end)),
+                                              crop: crop)
         }
 
         var layerVolumes: [VolumeTrack] = []

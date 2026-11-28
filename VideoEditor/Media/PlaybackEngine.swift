@@ -32,6 +32,8 @@ final class PlaybackEngine {
     /// Cleaned-up voice copies (Studio Sound), opened once each.
     @ObservationIgnored private var voiceFiles: [URL: LoadedSource] = [:]
     @ObservationIgnored private var voices: [SourceID: AVAssetTrack] = [:]
+    /// Face paths for Shorts that follow the speaker (SHORT-004), set by the session.
+    @ObservationIgnored var faces: [SourceID: FaceTrack] = [:]
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     /// Watches whether AVFoundation accepted the current item (it can refuse the picture
@@ -96,7 +98,7 @@ final class PlaybackEngine {
             return
         }
         do {
-            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded, voices: voices)
+            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded, voices: voices, faces: faces)
             let item = AVPlayerItem(asset: composition)
             item.videoComposition = videoComposition
             item.audioMix = audioMix

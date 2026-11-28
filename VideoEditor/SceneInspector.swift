@@ -33,6 +33,7 @@ struct SceneInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
+                    if session.video.canvas.height > session.video.canvas.width { FramingSection(session: session, placed: placed) }
                     zoomSection
                     audioSection
                     if let source, !source.isBlank, source.kind != .image { voiceSection(source) }
@@ -275,5 +276,51 @@ extension EditorSession {
     /// The Ken Burns animation of the whole scene containing `segment` (nil = none).
     func setKenBurns(_ segment: SegmentID, _ kenBurns: KenBurns?) {
         perform(.setKenBurns(videoID, segment, kenBurns), label: kenBurns == nil ? "Remove Ken Burns" : "Ken Burns")
+    }
+}
+
+
+/// A vertical Short's framing (SHORT-004): the crop follows the speaker's face, or sits where
+/// it's set by hand for this scene (or drag the picture sideways in the preview).
+struct FramingSection: View {
+    let session: EditorSession
+    let placed: ResolvedVideo.PlacedSegment
+    /// While the slider moves; saved when it's let go.
+    @State private var dragging: Double?
+
+    var body: some View {
+        let manual = placed.segment.cropX
+        let finding = session.findingFaces[placed.segment.source]
+        InspectorSection(title: "Framing") {
+            Toggle("Follow the speaker's face", isOn: Binding(get: { session.video.followsFace },
+                                                             set: { session.setFollowFace($0) }))
+                .font(.system(size: 12))
+            if let finding {
+                HStack {
+                    ProgressView(value: finding).controlSize(.small)
+                    Text("Finding the speaker…").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
+            }
+            HStack {
+                Text("This scene").font(.system(size: 12))
+                Slider(value: Binding(get: { dragging ?? manual ?? 0.5 }, set: { dragging = $0 }), in: 0...1) { editing in
+                    if !editing, let x = dragging { session.setSceneCrop(placed.segment.id, x); dragging = nil }
+                }
+                .controlSize(.small)
+            }
+            HStack {
+                Text(manual == nil ? (session.video.followsFace ? "Following the face" : "Centred")
+                                   : "Set by hand")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                Spacer()
+                if manual != nil {
+                    Button(session.video.followsFace ? "Follow Face" : "Centre") { session.setSceneCrop(placed.segment.id, nil) }
+                        .controlSize(.small)
+                }
+            }
+            Text("Move the slider (or drag the picture sideways in the preview) to choose what this scene shows.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

@@ -27,6 +27,8 @@ nonisolated struct Exporter {
     var captions: CaptionOverlays? = nil
     /// Cleaned-up sound to use instead of a recording's own (Studio Sound, compressor).
     var voices: [SourceID: URL] = [:]
+    /// Face paths for a Short that follows the speaker (SHORT-004).
+    var faces: [SourceID: FaceTrack] = [:]
     /// "Make YouTube-ready" (AUD-006): the loudness to bring the mix to, in LUFS (nil = as is).
     var loudnessTarget: Double? = nil
     /// Peaks are kept under this (dBFS); a little below YouTube's −1 dBTP, as AAC encoding can
@@ -60,7 +62,8 @@ nonisolated struct Exporter {
         let voiceTracks = voiceFiles.compactMapValues(\.audio)
         defer { _ = voiceFiles }
         let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: sources, voices: voiceTracks,
-                                                                             captions: captions?.isEmpty == false ? captions : nil)
+                                                                             captions: captions?.isEmpty == false ? captions : nil,
+                                                                             faces: faces)
         try? FileManager.default.removeItem(at: destination)
 
         // Loudness: first read just the sound (quick) to measure it, then turn the whole mix up
