@@ -215,6 +215,13 @@ nonisolated enum CompositionBuilder {
             if let i = lanes.firstIndex(where: { $0.track === track }) { lanes[i].free = end }
         }
 
+        // Where the picture ends: the scenes' lengths, rounded and added up exactly as `build`
+        // lays them down.
+        let pictureEnd = resolved.segments.reduce(CMTime.zero) { end, placed in
+            let d = time(placed.segment.range.duration)
+            return d > .zero ? end + d : end
+        }
+
         var overlays: [LayerOverlays.Overlay] = []
         // Items whose level isn't a plain 100%: their volume, and how it changes over time
         // (fades, lower under speech), per track.
@@ -229,11 +236,14 @@ nonisolated enum CompositionBuilder {
                       var span = resolved.itemTimes[item.id] else { continue }
                 // Nothing plays past the end of the video: a track running on past the last
                 // scene would make the composition longer than its picture, and AVFoundation
-                // then refuses to play or export it (error -11841), e.g. pasted music near the end.
+                // then refuses to play or export it (error -11841), e.g. music near the end.
+                // The limit is the picture's exact end (`pictureEnd`): even a few microseconds
+                // of sound past it counts as a gap with no picture.
                 span = TimeRange(span.start, min(span.end, resolved.duration))
                 guard span.duration > 0.01 else { continue }
                 let start = time(span.start)
-                var length = time(span.duration)
+                var length = CMTimeMinimum(time(span.duration), pictureEnd - start)
+                guard length > .zero else { continue }
 
                 if let still = file.still {
                     guard !layer.kind.isAudio else { continue }

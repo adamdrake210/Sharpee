@@ -34,6 +34,9 @@ final class PlaybackEngine {
     @ObservationIgnored private var voices: [SourceID: AVAssetTrack] = [:]
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    /// Watches whether AVFoundation accepted the current item (it can refuse the picture
+    /// part, playing only the sound).
+    @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var buildTask: Task<Void, Never>?
     @ObservationIgnored private var duration: Double = 0
 
@@ -99,6 +102,10 @@ final class PlaybackEngine {
             item.audioMix = audioMix
             problem = nil
             watchEnd(of: item)
+            watchStatus(of: item)
+            if let path = UserDefaults.standard.string(forKey: "testValidateTo") {
+                CompositionCheck.write(videoComposition, asset: composition, to: path)
+            }
             player.replaceCurrentItem(with: item)
             seek(to: playhead)
             if wasPlaying { player.play() }
@@ -156,6 +163,15 @@ final class PlaybackEngine {
                 pendingSeek = nil
                 seek(to: next)
             }
+        }
+    }
+
+    /// If AVFoundation refuses the item, say so over the preview instead of staying black.
+    private func watchStatus(of item: AVPlayerItem) {
+        statusObservation = item.observe(\.status) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            let message = item.error?.localizedDescription ?? "unknown error"
+            Task { @MainActor in self?.problem = "The preview can't play this edit: \(message)" }
         }
     }
 
