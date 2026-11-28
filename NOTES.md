@@ -236,3 +236,18 @@ Running log of surprises and decisions made while building. Newest at the bottom
   padded with silence to the recording's full duration.
 - `AVAudioFile.read` can return a few hundred frames fewer than asked for.
 - Copies are Apple Lossless `.caf` (no encoder delay, unlike AAC), ~2 MB per minute mono.
+
+## Loudness (AUD-006)
+
+- `LoudnessAnalyzer` (EditorCore) is BS.1770 at 48 kHz: K-weighting biquads, 400 ms blocks
+  every 100 ms, −70 LUFS absolute and −10 LU relative gates. EBU Tech 3341 test 1 (stereo
+  1 kHz at −23 dBFS) reads −23.0. On the test take it agrees with ffmpeg's `ebur128` (−22.5).
+- Export is two-pass: read only the audio mix (fast), then apply gain while exporting. Peaks
+  per 10 ms are known from pass 1, so the limiter's gain is already down when a peak arrives:
+  no lookahead delay, sync stays at 0.00 ms. Gain slides linearly between 10 ms boundaries,
+  each boundary under both neighbouring blocks' needs, which guarantees no sample over.
+- The limiter's dips make the result quieter than planned (a test with a click every second
+  ended at −15.4 instead of −14). The gain is corrected by predicting the post-limiter loudness
+  from the block energies and iterating.
+- An `MTAudioProcessingTap` can't serve two readers: the meter measures a separately built
+  copy of the composition, not the player's.

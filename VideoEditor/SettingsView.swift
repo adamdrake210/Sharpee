@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var saved = APIKeyStore.key != nil
     @State private var libraryPath = (MediaLibrary.folder.path as NSString).abbreviatingWithTildeInPath
     @State private var zoom = EditorSession.defaultZoom
+    @State private var loudness = EditorSession.loudnessTarget
 
     var body: some View {
         Form {
@@ -46,6 +47,18 @@ struct SettingsView: View {
                 Text("Default zoom")
             } footer: {
                 Text("What Z and the first item of the timeline's right-click Zoom menu give a scene.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Section {
+                Stepper(value: Binding(get: { EditorSession.loudnessTarget },
+                                       set: { EditorSession.loudnessTarget = $0; loudness = $0 }),
+                        in: -24 ... -9, step: 1) {
+                    Text("Target: \(LoudnessMeter.format(loudness))")
+                }
+            } header: {
+                Text("Export loudness")
+            } footer: {
+                Text("\"Make YouTube-ready\" brings the export to this loudness. YouTube plays videos at about −14 LUFS; podcasts often use −16.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Section {

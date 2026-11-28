@@ -13,6 +13,8 @@ struct ExportPanel: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("ExportCodec") private var codec = ExportCodec.h264.rawValue
     @AppStorage("ExportSubtitles") private var subtitles = true
+    @AppStorage("YouTubeLoudness") private var youTubeReady = true
+    @AppStorage("LoudnessTarget") private var target = -14.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -36,10 +38,8 @@ struct ExportPanel: View {
                     Text("Plus an English .en.srt from your English subtitles.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                if hasOverlays {
-                    Text("Titles, images and other layers aren't exported yet (captions are).")
-                        .font(.system(size: 11)).foregroundStyle(.orange)
-                }
+                Toggle("Make YouTube-ready (\(LoudnessMeter.format(target)))", isOn: $youTubeReady)
+                    .help("Brings the whole video to YouTube's loudness and keeps peaks under −1.5 dB")
                 if let blocker = session.exportBlocker {
                     Text(blocker).font(.system(size: 12)).foregroundStyle(.secondary)
                 }
@@ -59,10 +59,6 @@ struct ExportPanel: View {
     private var frameRate: String {
         let fps = session.project.sources.first { $0.kind != .image && !$0.isBlank }?.fps ?? 30
         return fps.rounded() == fps ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps)
-    }
-
-    private var hasOverlays: Bool {
-        session.video.layers.contains { $0.kind != .caption && !$0.items.isEmpty }
     }
 
     private var hasEnglish: Bool {

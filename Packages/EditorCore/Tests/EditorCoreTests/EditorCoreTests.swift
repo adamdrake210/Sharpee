@@ -981,3 +981,47 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(VoiceCleanup(studioSound: 0.5, compress: true).cacheKey == "s50-c")
     }
 }
+
+@Suite struct LoudnessTests {
+    /// Stereo sine, `seconds` long, at `dBFS` (peak), followed by `silence` seconds.
+    private func sine(_ dBFS: Double, seconds: Double, silence: Double = 0, hz: Double = 997) -> [Float] {
+        let a = Float(pow(10, dBFS / 20)), n = Int(seconds * 48_000), quiet = Int(silence * 48_000)
+        var out = [Float](repeating: 0, count: 2 * (n + quiet))
+        for i in 0..<n {
+            let x = a * Float(sin(2 * Double.pi * hz * Double(i) / 48_000))
+            out[2 * i] = x; out[2 * i + 1] = x
+        }
+        return out
+    }
+
+    @Test func ebuReferenceSineMeasuresMinus23() {
+        // EBU Tech 3341 test 1: stereo 1 kHz sine at −23 dBFS reads −23.0 LUFS.
+        var m = LoudnessAnalyzer()
+        m.add(sine(-23, seconds: 20))
+        #expect(abs(m.integrated! - -23) < 0.1)
+        #expect(abs(m.peakDB - -23) < 0.01)
+    }
+
+    @Test func pausesDontCount() {
+        var m = LoudnessAnalyzer()
+        m.add(sine(-23, seconds: 10, silence: 10))
+        #expect(abs(m.integrated! - -23) < 0.1)
+        var quiet = LoudnessAnalyzer()
+        quiet.add([Float](repeating: 0, count: 96_000))
+        #expect(quiet.integrated == nil)
+    }
+
+    @Test func normalisesToTargetUnderTheCeiling() {
+        // A quiet mix (−30) with a loud click every second: turned up to −14, peaks held at −1.5.
+        var samples = sine(-30, seconds: 10)
+        for s in stride(from: 24_000, to: samples.count / 2, by: 48_000) { samples[2 * s] = 0.9; samples[2 * s + 1] = -0.9 }
+        var m = LoudnessAnalyzer()
+        m.add(samples)
+        let n = m.normalizer(target: -14, ceiling: -1.5)!
+        samples.withUnsafeMutableBufferPointer { n.apply($0.baseAddress!, frames: $0.count / 2, channels: 2, firstFrame: 0) }
+        var after = LoudnessAnalyzer()
+        after.add(samples)
+        #expect(abs(after.integrated! - -14) < 0.5)
+        #expect(after.peakDB <= -1.5 + 0.001)
+    }
+}

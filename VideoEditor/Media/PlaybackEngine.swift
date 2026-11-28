@@ -15,6 +15,13 @@ final class PlaybackEngine {
     private(set) var missingFiles: [String] = []
     /// The last composition failed to build or play; shown over the preview.
     private(set) var problem: String?
+    /// How loud the edit's mix is (integrated LUFS, AUD-006), measured in the background a few
+    /// seconds after the last edit. nil until measured, or when it's silent.
+    private(set) var mixLoudness: Double?
+    /// Its loudest sample, dBFS.
+    private(set) var mixPeak: Double?
+    private(set) var measuringLoudness = false
+    @ObservationIgnored private var loudnessTask: Task<Void, Never>?
 
     /// Called with the play position (timeline seconds) while playing.
     @ObservationIgnored var onTime: ((Double) -> Void)?
@@ -95,8 +102,28 @@ final class PlaybackEngine {
             player.replaceCurrentItem(with: item)
             seek(to: playhead)
             if wasPlaying { player.play() }
+            measureLoudness(resolved)
         } catch {
             problem = "Couldn't build the video: \(error.localizedDescription)"
+        }
+    }
+
+    /// Measures the mix's loudness once editing pauses for 3 s (each edit restarts the wait).
+    /// It reads only the sound of a separately built copy of the composition: the player's
+    /// audio taps can't be shared.
+    private func measureLoudness(_ resolved: ResolvedVideo) {
+        loudnessTask?.cancel()
+        loudnessTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled,
+                  let (composition, _, audioMix) = try? CompositionBuilder.build(resolved, sources: loaded, voices: voices) else { return }
+            measuringLoudness = true
+            defer { if !Task.isCancelled { measuringLoudness = false } }
+            // A fresh copy that nothing else uses, so it's safe to hand to the background.
+            let built = BuiltMix(composition: composition, audioMix: audioMix)
+            guard let analyzer = try? await built.measure(), !Task.isCancelled else { return }
+            mixLoudness = analyzer.integrated
+            mixPeak = analyzer.peakDB.isFinite ? analyzer.peakDB : nil
         }
     }
 

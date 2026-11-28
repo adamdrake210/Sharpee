@@ -42,7 +42,7 @@ struct EditorToolbar: ToolbarContent {
         ToolbarItem(placement: .primaryAction) { HQToggle() }
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 14) {
-                LoudnessMeter(lufs: -15.1, target: -14)
+                LoudnessMeter(session: session)
                 ExportButton(session: session)
             }
             .padding(.leading, 6)
@@ -279,29 +279,79 @@ struct HQToggle: View {
     }
 }
 
-/// 64×6 level bar with a tick at the −14 LUFS target, and the value in mono.
+/// 64×6 level bar with a tick at the −14 LUFS target, and the value in mono (AUD-006): how
+/// loud the edit's mix is, measured a few seconds after the last edit. Click for details and
+/// the "Make YouTube-ready" switch.
 struct LoudnessMeter: View {
-    let lufs: Double
-    let target: Double
+    let session: EditorSession
+    @AppStorage("YouTubeLoudness") private var youTubeReady = true
+    @AppStorage("LoudnessTarget") private var target = -14.0
+    @State private var showing = false
+
+    private var lufs: Double? { session.playback?.mixLoudness }
+    private var measuring: Bool { session.playback?.measuringLoudness == true }
 
     var body: some View {
+        Button { showing.toggle() } label: { bar }
+            .buttonStyle(.plain)
+            .help("How loud the video is, against the YouTube target (\(Self.format(target)))")
+            .popover(isPresented: $showing, arrowEdge: .bottom) { details }
+    }
+
+    static func format(_ v: Double) -> String {
+        String(format: "%.1f LUFS", v).replacingOccurrences(of: "-", with: "−")
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Loudness").font(.system(size: 13, weight: .semibold))
+            if let lufs {
+                Text("Your edit: **\(Self.format(lufs))**" + (session.playback?.mixPeak.map { String(format: ", peaks at %.1f dB", $0) } ?? ""))
+                    .font(.system(size: 12))
+            } else {
+                Text(measuring ? "Measuring…" : "Not measured yet (it's measured a few seconds after you edit).")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            Text("YouTube plays videos at about \(Self.format(target)): louder ones are turned down, quieter ones stay quiet.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Make YouTube-ready when exporting", isOn: $youTubeReady)
+                .font(.system(size: 12))
+            Text("Brings the whole video to \(Self.format(target)) and keeps peaks under −1.5 dB. The target can be changed in Settings.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(width: 300)
+    }
+
+    private var bar: some View {
         HStack(spacing: 6) {
             Canvas { ctx, size in
                 // Map −30…0 LUFS onto the bar.
                 func x(_ v: Double) -> CGFloat { CGFloat((v + 30) / 30) * size.width }
                 let track = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3)
                 ctx.fill(track, with: .color(Color(Theme.fieldFill)))
-                let level = Path(roundedRect: CGRect(x: 0, y: 0, width: x(lufs), height: size.height), cornerRadius: 3)
-                ctx.fill(level, with: .color(Color(Theme.statusOK)))
+                if let lufs {
+                    // Green near the target, orange when it's well off.
+                    let level = Path(roundedRect: CGRect(x: 0, y: 0, width: max(0, min(size.width, x(lufs))), height: size.height), cornerRadius: 3)
+                    ctx.fill(level, with: .color(abs(lufs - target) <= 1.5 ? Color(Theme.statusOK) : .orange))
+                }
                 ctx.fill(Path(CGRect(x: x(target) - 1, y: -2, width: 2, height: size.height + 4)),
                          with: .color(Color(Theme.label)))
             }
             .frame(width: 64, height: 6)
-            Text(String(format: "%.1f LUFS", lufs).replacingOccurrences(of: "-", with: "−"))
+            Text(lufs.map(Self.format) ?? (measuring ? "… LUFS" : "— LUFS"))
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(Color(Theme.secondaryLabel))
+            if youTubeReady, lufs.map({ abs($0 - target) > 0.5 }) == true {
+                // What the export will be.
+                Text("→ \(Int(target.rounded()))")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color(Theme.statusOK))
+            }
         }
-        .help("Loudness against the YouTube target (−14 LUFS)")
+        .contentShape(Rectangle())
     }
 }
 

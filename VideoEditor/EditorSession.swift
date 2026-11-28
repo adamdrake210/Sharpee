@@ -149,6 +149,7 @@ final class EditorSession {
         }
         var exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
         exporter.voices = VoiceProcessor.readyCopies(project: project, package: packageURL, used: resolved.usedSources)
+        if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         exporter.captions = CaptionOverlays(project: project, resolved: resolved)
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil
         // English subtitles from translated captions (CAP-006: one file per language).

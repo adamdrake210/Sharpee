@@ -27,6 +27,11 @@ nonisolated struct Exporter {
     var captions: CaptionOverlays? = nil
     /// Cleaned-up sound to use instead of a recording's own (Studio Sound, compressor).
     var voices: [SourceID: URL] = [:]
+    /// "Make YouTube-ready" (AUD-006): the loudness to bring the mix to, in LUFS (nil = as is).
+    var loudnessTarget: Double? = nil
+    /// Peaks are kept under this (dBFS); a little below YouTube's −1 dBTP, as AAC encoding can
+    /// push peaks up slightly.
+    static let peakCeiling = -1.5
 
     enum Failure: LocalizedError {
         case nothingToExport, failed(String)
@@ -58,6 +63,15 @@ nonisolated struct Exporter {
                                                                              captions: captions?.isEmpty == false ? captions : nil)
         try? FileManager.default.removeItem(at: destination)
 
+        // Loudness: first read just the sound (quick) to measure it, then turn the whole mix up
+        // or down to the target while exporting, keeping peaks under the ceiling.
+        var normalizer: LoudnessNormalizer?
+        if let loudnessTarget {
+            let analyzer = try await LoudnessCheck.measure(composition, audioMix: audioMix) { p in progress(p * 0.05) }
+            normalizer = analyzer.normalizer(target: loudnessTarget, ceiling: Self.peakCeiling)
+        }
+        let share = normalizer == nil && loudnessTarget == nil ? 0.0 : 0.05
+
         // Reader: video through our compositor, audio mixed down to PCM.
         let reader = try AVAssetReader(asset: composition)
         let videoTracks = try await composition.loadTracks(withMediaType: .video)
@@ -72,14 +86,16 @@ nonisolated struct Exporter {
         reader.add(videoOut)
         var audioOut: AVAssetReaderAudioMixOutput?
         if !audioTracks.isEmpty {
-            let a = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: [
+            // Float samples when they're adjusted for loudness; 16-bit otherwise.
+            let a = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: normalizer != nil ? LoudnessCheck.settings : [
                 AVFormatIDKey: kAudioFormatLinearPCM,
                 AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2,
                 AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false,
                 AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
             ])
             a.audioMix = audioMix                 // scene volumes
-            a.alwaysCopiesSampleData = false
+            // Samples we change must be our own copies.
+            a.alwaysCopiesSampleData = normalizer != nil
             reader.add(a)
             audioOut = a
         }
@@ -123,9 +139,17 @@ nonisolated struct Exporter {
         // Video and audio are pulled in parallel, each on its own queue; the writer interleaves.
         let duration = resolved.duration
         let videoPipe = ExportPipe(output: videoOut, input: videoIn, label: "export.video") { t in
-            progress(min(1, t / duration))
+            progress(share + (1 - share) * min(1, t / duration))
         }
         let audioPipe = audioOut.flatMap { o in audioIn.map { ExportPipe(output: o, input: $0, label: "export.audio") } }
+        if let normalizer {
+            audioPipe?.process = { sample in
+                let first = Int((CMSampleBufferGetPresentationTimeStamp(sample).seconds * 48_000).rounded())
+                LoudnessCheck.withSamples(sample) { pointer, frames in
+                    normalizer.apply(pointer, frames: frames, channels: 2, firstFrame: first)
+                }
+            }
+        }
         await withTaskCancellationHandler {
             async let v: Void = videoPipe.run()
             async let a: Void = audioPipe?.run() ?? ()
@@ -160,6 +184,8 @@ private nonisolated final class ExportPipe: @unchecked Sendable {
     let input: AVAssetWriterInput
     let queue: DispatchQueue
     let onTime: (@Sendable (Double) -> Void)?
+    /// Changes each sample buffer before it's written (the loudness gain). Set before `run`.
+    var process: ((CMSampleBuffer) -> Void)?
     private let lock = NSLock()
     private var _stopped = false
     var stopped: Bool { lock.lock(); defer { lock.unlock() }; return _stopped }
@@ -186,6 +212,7 @@ private nonisolated final class ExportPipe: @unchecked Sendable {
                         return
                     }
                     onTime?(CMSampleBufferGetPresentationTimeStamp(sample).seconds)
+                    process?(sample)
                     if !input.append(sample) {
                         input.markAsFinished()
                         finished = true

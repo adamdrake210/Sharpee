@@ -95,6 +95,13 @@ the jobs indicator; Cancel in the Export popover). Captions are drawn into the v
 captions are English subtitles, a `<name>.en.srt` is written too. Titles, videos and images
 on layers are exported too.
 
+**Loudness (AUD-006):** the meter in the toolbar shows how loud the edit is (integrated LUFS,
+EBU R128), measured from the final mix a few seconds after the last edit; click it for details.
+**Make YouTube-ready** (on by default; in the Export popover and the meter's popover) measures
+the mix first, then exports it at −14 LUFS with peaks kept under −1.5 dBFS by a limiter that
+knows every peak in advance (so it adds no delay). The target is in Settings ▸ Export loudness.
+Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exactly in sync.
+
 ## Media library (all projects)
 
 - A folder of things you reuse: intros, outros, overlays, photos, sounds and music. Default
