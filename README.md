@@ -228,6 +228,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Agents can do the same with the `create_short` tool (word numbers or times, in play order),
   and other tools can ask with `POST /api/shorts {"brief": "…", "max_seconds": 45}` (SHORT-003),
   which waits and returns the Short's name, length and Claude's reasoning.
+- **End card:** every new Short ends with a 5-second branded screen (default: red #EA3323,
+  "Czech Learner" over "czech-learner.com", in Manrope). Settings ▸ General ▸ **End card**:
+  on/off, colour, both lines, font, sizes, length, with a preview. Project menu ▸ **Add End
+  Card** puts it on any video. The font must be installed (Manrope: fonts.google.com, download,
+  double-click, Install); until then the system font is used. The card is drawn at the video's
+  size and cached in `~/Library/Application Support/VideoEditor/EndCards`.
 - **Switch** between the long-form and the Shorts in the same menu (the open one is ticked);
   **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).
 - Export works as usual and names the file "<project> - <Short name>.mp4". Titles and

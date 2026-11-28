@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 import AppKit
 import EditorCore
 import UniformTypeIdentifiers
@@ -219,6 +220,11 @@ enum LaunchOptions {
     private static var mediaApplied = false
 
     static func applyMedia(_ app: AppState) {
+        // -testFontFile font.ttf: makes that font usable by this run of the app only (nothing is
+        // installed), e.g. to test the end card in Manrope.
+        if let path = UserDefaults.standard.string(forKey: "testFontFile") {
+            CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: (path as NSString).expandingTildeInPath) as CFURL, .process, nil)
+        }
         guard !mediaApplied else { return }
         mediaApplied = true
         let defaults = UserDefaults.standard

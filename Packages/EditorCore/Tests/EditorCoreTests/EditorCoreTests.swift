@@ -1414,3 +1414,23 @@ extension Fragment.Paste {
         #expect(Skill(name: "A/B: test", useWhen: "", body: "").fileName == "A-B- test.md")
     }
 }
+
+@Suite struct EndCardTests {
+    @Test func theCardGoesOnTheEndAsItsOwnScene() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let card = EndCard()
+        let image = SourceMedia(name: "endcard.png", location: .referenced(path: "/cards/\(card.fileName(width: 1080, height: 1920))", bookmark: nil),
+                                kind: .image, duration: 3600, fps: 30, pixelWidth: 1080, pixelHeight: 1920)
+        for op in card.operations(video: vid, image: image, project: p, videoDuration: 15) { try p.apply(op) }
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 20)
+        #expect(p.videos[0].spine.last?.startsScene == true && p.videos[0].spine.last?.source == image.id)
+        // The same card again reuses the image.
+        for op in card.operations(video: vid, image: image, project: p, videoDuration: 20) { try p.apply(op) }
+        #expect(p.sources.filter { $0.kind == .image }.count == 1)
+        // Another text or size is another file; the same settings give the same name.
+        var other = card; other.subtitle = "https://czech-learner.com"
+        #expect(other.fileName(width: 1080, height: 1920) != card.fileName(width: 1080, height: 1920))
+        #expect(card.fileName(width: 1080, height: 1920) == EndCard().fileName(width: 1080, height: 1920))
+    }
+}

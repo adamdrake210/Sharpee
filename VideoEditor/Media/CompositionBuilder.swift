@@ -137,7 +137,7 @@ nonisolated enum CompositionBuilder {
             let range = CMTimeRange(start: start, duration: duration)
             volumes?.set(seg.volume ?? 1, over: CMTimeRange(start: cursor, duration: duration))
             if let a = voices[seg.source] ?? file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
-            else { audioTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
+            else { try Silence.fill(CMTimeRange(start: cursor, duration: duration), in: audioTrack) }  // a photo, a blank scene
 
             // The picture: shifted by any fades (its first part belongs to the previous fade,
             // and it runs on past its end into the next one).

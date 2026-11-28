@@ -82,6 +82,7 @@ final class PlaybackEngine {
                 if voiceFiles[url] == nil { voiceFiles[url] = await VoiceProcessor.load(url) }
                 voices[id] = voiceFiles[url]?.audio
             }
+            await Silence.prepare()
             guard !Task.isCancelled else { return }
             self.voices = voices
             missingFiles = missing

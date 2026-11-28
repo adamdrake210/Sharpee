@@ -54,6 +54,7 @@ nonisolated struct Exporter {
     @concurrent
     func run(progress: @escaping @Sendable (Double) -> Void) async throws {
         guard resolved.duration > 0 else { throw Failure.nothingToExport }
+        await Silence.prepare()
         var sources: [SourceID: LoadedSource] = [:]
         for (id, url) in files { sources[id] = try await LoadedSource.load(url) }
         // Kept for the whole export (see `VoiceProcessor.load`).

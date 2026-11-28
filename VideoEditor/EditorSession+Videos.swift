@@ -34,10 +34,30 @@ extension EditorSession {
         let from = source.flatMap { project.video($0) }.map { ResolvedVideo(project: project, video: $0) } ?? resolved
         let short = Shorts.make(from: from, ranges: ranges, name: name ?? Shorts.nextName(in: project))
         guard !short.spine.isEmpty else { lastError = "Those stretches are empty."; return nil }
-        perform(.addVideo(short), label: "New Short \"\(short.name)\"")
+        var ops: [EditOperation] = [.addVideo(short)]
+        // The end card (Settings ▸ General), in the same undo step.
+        let card = EndCardStore.card
+        if card.enabled, let image = try? EndCardRenderer.source(for: card, width: short.canvas.width, height: short.canvas.height) {
+            let length = short.spine.reduce(0) { $0 + $1.range.duration }
+            ops += card.operations(video: short.id, image: image, project: project, videoDuration: length)
+        }
+        perform(ops, label: "New Short \"\(short.name)\"")
         guard project.video(short.id) != nil else { return nil }
         switchVideo(short.id)
         return short.id
+    }
+
+    /// Adds the end card (Settings ▸ General ▸ End card) at the end of the open video.
+    func addEndCard() {
+        var card = EndCardStore.card
+        card.enabled = true
+        do {
+            let image = try EndCardRenderer.source(for: card, width: video.canvas.width, height: video.canvas.height)
+            perform(card.operations(video: videoID, image: image, project: project, videoDuration: resolved.duration), label: "Add end card")
+            seek(to: max(0, resolved.duration - card.seconds + 0.1))
+        } catch {
+            lastError = "Couldn't make the end card: \(error.localizedDescription)"
+        }
     }
 
     func renameVideo(_ id: VideoID, to name: String) {

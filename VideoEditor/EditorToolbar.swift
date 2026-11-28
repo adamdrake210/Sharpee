@@ -86,6 +86,8 @@ struct ProjectSwitcherButton: View {
                 .disabled(session.selectedTimeRange == nil)
                 .help("Select words in the transcript (or a stretch of the timeline) first")
             Divider()
+            Button("Add End Card") { session.addEndCard() }
+                .help("The end card from Settings ▸ General (e.g. red with your channel name and website), for \(Int(EndCardStore.card.seconds)) s at the end")
             Button("Rename Video…") { session.renamingVideo = true }
             Button("Delete Video…") { session.deletingVideo = true }
                 .disabled(session.videos.count < 2)
