@@ -7,13 +7,16 @@ import EditorCore
 @MainActor
 enum ItemClipboard {
     static var fragment: Fragment?
+    /// The system clipboard's change count when `fragment` was copied: if it has changed since,
+    /// something newer was copied in another app (or a screenshot taken), and ⌘V pastes that.
+    static var pasteboardChange = 0
 }
 
 /// Copy, cut and paste of several layer items at once (QUICK-001), pasted again and again at
 /// new playhead positions without copying again (QUICK-007).
 extension EditorSession {
     var canCopyItems: Bool { !selectedItemIDs.isEmpty || !selectedSceneIDs.isEmpty }
-    var canPasteItems: Bool { ItemClipboard.fragment != nil }
+    var canPasteItems: Bool { ItemClipboard.fragment != nil || clipboardHasMedia }
 
     /// The selected items as a fragment. Files that live inside this project (collected or
     /// recorded) are given their full path, so the fragment also works in other projects.
@@ -42,6 +45,7 @@ extension EditorSession {
             return false
         }
         ItemClipboard.fragment = fragment
+        ItemClipboard.pasteboardChange = NSPasteboard.general.changeCount
         return true
     }
 
@@ -53,7 +57,9 @@ extension EditorSession {
 
     /// ⌘V: the copied items at the playhead, with the same timing between them. The pasted
     /// items are selected, so they can be moved or deleted straight away.
+    /// With an image or media files copied on the Mac since (OVL-004), those are pasted instead.
     func pasteItems() {
+        if clipboardIsNewer, pasteFromSystemClipboard() { return }
         guard let fragment = ItemClipboard.fragment else { return }
         let count = fragment.parts.count + fragment.scenes.count
         var label = "Paste \(count) items"

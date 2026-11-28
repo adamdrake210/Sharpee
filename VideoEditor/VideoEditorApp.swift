@@ -390,6 +390,21 @@ enum LaunchOptions {
                 app.session.copyItems()
                 for t in times { app.session.seek(to: t); app.session.pasteItems() }
             }
+            // -testPasteImage "12|/path/a.png;20|/path/b.jpg": puts each file's image (as TIFF,
+            // like Preview does) on a private test pasteboard and pastes it at that time, as ⌘V
+            // with an image copied. (Never the real clipboard: that's Adam's.)
+            for spec in (defaults.string(forKey: "testPasteImage") ?? "").split(separator: ";") {
+                let parts = spec.split(separator: "|").map(String.init)
+                guard parts.count == 2, let t = Double(parts[0]), let image = NSImage(contentsOfFile: parts[1]),
+                      let tiff = image.tiffRepresentation else { continue }
+                let pb = NSPasteboard(name: NSPasteboard.Name("VideoEditorTestPaste"))
+                pb.clearContents()
+                pb.setData(tiff, forType: .tiff)
+                app.session.seek(to: t)
+                app.session.pasteFromSystemClipboard(pb)
+                try? await Task.sleep(for: .seconds(1))            // the paste saves the file first
+                pb.releaseGlobally()
+            }
             if defaults.object(forKey: "testMoveSelected") != nil {
                 let moves = app.session.selectedItemIDs.compactMap { id in
                     app.session.video.item(id).flatMap { found in app.session.resolved.itemTimes[id].map { (found.item, $0) } }

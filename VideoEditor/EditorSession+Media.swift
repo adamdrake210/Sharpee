@@ -116,7 +116,7 @@ extension EditorSession {
     }
 
     /// An item for a dropped file on a suitable layer with room for it, or on a new layer.
-    private func layerItemOps(source: SourceMedia, kind: MediaLibrary.Kind, at time: Double, length: Double,
+    func layerItemOps(source: SourceMedia, kind: MediaLibrary.Kind, at time: Double, length: Double,
                               chromaKey: ChromaKey?, preferred: LayerID?, project: inout Project) -> [EditOperation] {
         let layerKind: LayerKind = switch kind {
         case .video: .video

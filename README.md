@@ -313,6 +313,16 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - Sounds and videos on layers stop at the end of the video (music running past the end used
   to stop playback and export with an AVFoundation error).
 
+## Paste an image (⌘V)
+- Copy an image anywhere on the Mac (a screenshot with ⌃⇧⌘4, an image in a browser or
+  Preview) and press **⌘V** in the timeline or transcript: it goes onto an image layer at the
+  playhead for 5 s, small and centred, and is selected so it can be moved or resized (OVL-004).
+- The image is saved as a PNG inside the project (`media/Pasted image N.png`), so there's no
+  file to save first and it moves with the project. It's listed under Media.
+- Files copied in Finder (images, videos, sounds) paste like a drop, used where they are.
+- ⌘V pastes whatever was copied last: items copied with ⌘C in the app, or an image copied
+  since anywhere else.
+
 ## Combos (saved groups of items)
 
 - Select items (e.g. a styled title and the sound under it) and choose **Save as Combo…**
