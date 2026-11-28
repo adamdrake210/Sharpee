@@ -278,6 +278,9 @@ Both show in the preview and the export.
   Click a word to jump; drag to select; Delete cuts; Enter or double-click corrects a word.
 - Timeline: layer rows front-to-back, spine with filmstrip/waveform placeholders, cuts, gaps,
   zoom markers, anchor line and combo ring for the selected title, zoom and scrolling.
+  ⌘-scroll (or pinch) zooms around the pointer. While playing, the view follows the playhead
+  only when it runs off the right edge, jumps, or Play is pressed, so zooming or scrolling
+  away from it isn't undone.
 - Preview: overlays at the playhead, select and drag (snaps to the title-safe line).
 - Inspector: the title inspector (text, style, timing, position, layer order).
 - Undo/redo (⌘Z / ⇧⌘Z) for every edit, and the History popover with "Revert".

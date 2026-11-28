@@ -115,6 +115,9 @@ final class TimelineView: NSView {
     /// Items being resized or moved: where they'd go (and, for a trimmed start, how far into
     /// their file they'd start).
     private(set) var itemPreviews: [ItemID: (time: TimeRange, mediaOffset: Double?)] = [:]
+    /// The playhead time at the last update, to tell playback (small steps) from jumps.
+    private var lastPlayhead: Double = 0
+    private var wasPlaying = false
     struct Trim {
         let segment: ResolvedVideo.PlacedSegment
         let atStart: Bool
@@ -257,9 +260,21 @@ final class TimelineView: NSView {
     }
 
     private func playheadDidChange() {
-        // Auto-page: during playback, or when the playhead jumps off screen (a click in the
-        // transcript, ⌥→…), scroll so it's visible. Not while scrubbing here.
-        if case .scrub = dragMode {} else { viewport.reveal(session.playhead) }
+        // Auto-page, so the playhead stays in view:
+        // - during playback, when it runs off the right edge of what's showing;
+        // - when it jumps (a click in the transcript, ⌥→…).
+        // Not when you've zoomed or scrolled away from it yourself (e.g. ⌘-scroll to zoom in
+        // where the pointer is while playing): then the view stays where you put it. And not
+        // while scrubbing here.
+        let t = session.playhead
+        let previous = lastPlayhead
+        lastPlayhead = t
+        if case .scrub = dragMode { positionPlayhead(); return }
+        let wasInView = previous >= viewport.visibleStart && previous <= viewport.visibleEnd
+        let jumped = abs(t - previous) > 0.5
+        let started = session.isPlaying && !wasPlaying      // pressing Play shows the playhead
+        wasPlaying = session.isPlaying
+        if jumped || wasInView || started { viewport.reveal(t) }
         positionPlayhead()
     }
 
