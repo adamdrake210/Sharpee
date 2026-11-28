@@ -63,17 +63,33 @@ struct EditorToolbar: ToolbarContent {
     }
 }
 
-/// Project name over "Long-form · 18:42 ▾". In V2 this menu lists the Shorts too.
+/// Project name over "Long-form · 18:42 ▾". The menu switches between the project's videos
+/// (the long-form and its Shorts, PROJ-001), makes a new Short, and renames the project.
 struct ProjectSwitcherButton: View {
     let session: EditorSession
 
     var body: some View {
         Menu {
+            Section("Videos") {
+                ForEach(session.videos) { video in
+                    Button {
+                        session.switchVideo(video.id)
+                    } label: {
+                        let icon = video.id == session.videoID ? "checkmark" : (video.kind == .short ? "rectangle.portrait" : "rectangle")
+                        Label(video.name, systemImage: icon)
+                    }
+                }
+            }
+            Button("New Short from Selection") { session.newShortFromSelection() }
+                .disabled(session.selectedTimeRange == nil)
+                .help("Select words in the transcript (or a stretch of the timeline) first")
+            Divider()
+            Button("Rename Video…") { session.renamingVideo = true }
+            Button("Delete Video…") { session.deletingVideo = true }
+                .disabled(session.videos.count < 2)
+            Divider()
             Button("Rename Project…") { session.renamingProject = true }
                 .disabled(session.packageURL == nil)
-            Divider()
-            Button(session.video.name) { }
-            Button("New Short…") { }.disabled(true)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.project.name).font(.system(size: 13, weight: .semibold))

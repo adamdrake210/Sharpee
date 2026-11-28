@@ -194,7 +194,7 @@ public struct Canvas: Codable, Sendable, Hashable {
 
 public enum VideoKind: String, Codable, Sendable { case longForm, short }
 
-public struct Video: Codable, Sendable, Identifiable {
+public struct Video: Codable, Sendable, Identifiable, Hashable {
     public var id = VideoID()
     public var name: String
     public var kind: VideoKind

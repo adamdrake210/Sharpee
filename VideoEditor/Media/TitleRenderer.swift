@@ -43,7 +43,7 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
         guard !text.isEmpty, canvas.width > 0, canvas.height > 0, scale > 0 else { return nil }
         let key = Key(text: text, style: style, scale: scale, width: Int(canvas.width), height: Int(canvas.height))
         if let hit = cache.withLock({ $0.images[key] }) { return hit }
-        let unit = canvas.height / 1080 * scale            // one 1080p pixel
+        let unit = min(canvas.width, canvas.height) / 1080 * scale            // one 1080p pixel
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let drawn: Rendered? = switch style {

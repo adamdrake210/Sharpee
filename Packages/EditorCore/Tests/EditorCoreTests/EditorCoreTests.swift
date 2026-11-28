@@ -1308,3 +1308,38 @@ extension Fragment.Paste {
         #expect(logo.resized(handle: 7, dx: -1, dy: -1, aspect: aspect).scale == 0.03)
     }
 }
+
+@Suite struct ShortTests {
+    @Test func aShortPlaysTheChosenStretchesOfTheEditedLongForm() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.deleteWords(vid, from: words[1].id, through: words[1].id))   // a cut in the long-form
+        let titles = Layer(name: "Titles", kind: .title)
+        let inside = Item(start: .word(words[3].id, edge: .start, offset: 0), end: .word(words[3].id, edge: .end, offset: 0),
+                          content: .title(text: "In", style: "Bold"))
+        let outside = Item(start: .word(words[8].id, edge: .start, offset: 0), end: .word(words[8].id, edge: .end, offset: 0),
+                           content: .title(text: "Out", style: "Bold"))
+        let music = Layer(name: "Music", kind: .music, items: [Item(start: .absolute(0), end: .absolute(12), content: .sound(name: "bed"))])
+        try p.apply(.addLayer(vid, titles)); try p.apply(.addLayer(vid, music))
+        try p.apply(.insertItem(vid, titles.id, inside)); try p.apply(.insertItem(vid, titles.id, outside))
+
+        let long = ResolvedVideo(project: p, video: p.videos[0])
+        // Two stretches: 0–4 s and 6–7 s of the edited long-form.
+        let short = Shorts.make(from: long, ranges: [TimeRange(6, 7), TimeRange(0, 4)], name: Shorts.nextName(in: p))
+        #expect(short.name == "Short 1" && short.kind == .short && short.canvas == .portrait)
+        try p.apply(.addVideo(short))
+        let r = ResolvedVideo(project: p, video: p.videos[1])
+        #expect(abs(r.duration - 5) < 1e-9)
+        #expect(r.wordTimes[words[1].id] == nil)                    // the long-form's cut carries over
+        #expect(p.videos[1].spine.last?.startsScene == true)        // the second stretch is a new scene
+        let titleTexts = p.videos[1].layers.flatMap(\.items).compactMap { if case .title(let t, _) = $0.content { t } else { nil } }
+        #expect(titleTexts == ["In"])                               // only items over the stretches
+        let bed = try #require(p.videos[1].layers.first { $0.kind == .music }?.items.first)
+        #expect(r.itemTimes[bed.id] == TimeRange(0, 5))              // fixed times moved to the Short
+        #expect(p.videos[0].layers.flatMap(\.items).count == 3)     // the long-form is untouched
+
+        try p.apply(.renameVideo(short.id, "Why Czech"))
+        #expect(p.videos[1].name == "Why Czech")
+        try p.apply(.deleteVideo(short.id))
+        #expect(throws: EditError.lastVideo) { try p.apply(.deleteVideo(vid)) }
+    }
+}

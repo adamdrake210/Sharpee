@@ -205,6 +205,20 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   bounce) or Slide (rises into place); 0.35 s each. New titles get the ones chosen last
   (Pop in, Fade out at first).
 
+## Shorts (several videos in a project)
+
+- A project holds the long-form video plus any number of **Shorts** (vertical, 1080×1920).
+  They share the recordings and the transcript (fix a word once, it's fixed everywhere); each
+  has its own cuts, titles, captions and music (PROJ-001–003, SHORT-005).
+- **Make one:** select words in the transcript (or drag out a stretch on the timeline), then
+  the project name at the top left ▸ **New Short from Selection**. It plays that stretch of the
+  edited long-form (its cuts, zooms and volumes carry over), with the titles, images, music and
+  captions over it, and opens. For now it's centre-cropped.
+- **Switch** between the long-form and the Shorts in the same menu (the open one is ticked);
+  **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).
+- Export works as usual and names the file "<project> - <Short name>.mp4". Titles and
+  captions keep the same pixel size as in the long-form (sized from the frame's shorter side).
+
 ## Copy and paste items
 
 - **⇧-click** or **⌘-click** items on the timeline (or the preview) to select several, e.g. a

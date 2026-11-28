@@ -71,7 +71,8 @@ struct ExportPanel: View {
     private func chooseFileAndExport() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie]
-        panel.nameFieldStringValue = "\(session.project.name).mp4"
+        // A Short gets its own name: "My talk - Short 1.mp4".
+        panel.nameFieldStringValue = session.video.kind == .short ? "\(session.project.name) - \(session.video.name).mp4" : "\(session.project.name).mp4"
         panel.directoryURL = URL.moviesDirectory
         panel.message = "Choose where to save the video."
         dismiss()

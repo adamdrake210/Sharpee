@@ -27,12 +27,15 @@ struct PreviewColumn: View {
         .background(Color(Theme.viewerBackground))
     }
 
-    /// The largest 16:9 frame that fits, leaving room for the transport and a margin.
+    /// The largest frame of the video's shape (16:9, or 9:16 for a Short) that fits, leaving
+    /// room for the transport and a margin.
     private func frameSize(in size: CGSize) -> CGSize {
+        let canvas = session.video.canvas
+        let aspect = Double(canvas.width) / Double(max(1, canvas.height))   // width ÷ height
         let maxW = max(160, size.width - 28)
         let maxH = max(90, size.height - Theme.transportHeight - 28)
-        let w = min(maxW, maxH * 16 / 9)
-        return CGSize(width: w.rounded(), height: (w * 9 / 16).rounded())
+        let w = min(maxW, maxH * aspect)
+        return CGSize(width: w.rounded(), height: (w / aspect).rounded())
     }
 }
 
@@ -186,7 +189,7 @@ struct PreviewCanvas: View {
             let a = titleAnimation(item)
             Image(decorative: r.image, scale: scale)
                 .scaleEffect(a.scale)
-                .offset(y: -a.rise * canvas.height / 1080)
+                .offset(y: -a.rise * min(canvas.width, canvas.height) / 1080)   // rise is in 1080p pixels
                 .opacity(a.opacity)
                 .overlay {
                     if selected { OverlaySelectionBox().padding(inset) }
@@ -237,7 +240,7 @@ struct PreviewCanvas: View {
         let origin = selected ? (dragPosition ?? CGPoint(x: shown.transform.x, y: shown.transform.y))
                               : CGPoint(x: item.transform.x, y: item.transform.y)
         let changing = selected && (dragPosition != nil || resized != nil)
-        OverlayContent(item: shown, kind: kind, canvasHeight: canvas.height, aspect: mediaAspect(item),
+        OverlayContent(item: shown, kind: kind, canvasWidth: canvas.width, aspect: mediaAspect(item),
                        ghost: changing ? stillImage(item) : nil)
             .overlay {
                 if selected {
@@ -345,7 +348,8 @@ struct PreviewCanvas: View {
 struct OverlayContent: View {
     let item: Item
     let kind: LayerKind
-    let canvasHeight: CGFloat
+    /// The frame's width in points (item sizes are fractions of it).
+    let canvasWidth: CGFloat
     /// Height ÷ width of a media item's picture.
     var aspect: Double = 9.0 / 16
     /// The picture, drawn while the item is being moved or resized (the renderer redraws it
@@ -353,19 +357,18 @@ struct OverlayContent: View {
     var ghost: NSImage?
 
     var body: some View {
-        let unit = canvasHeight / 1080          // 1 output pixel, in points
+        let width = canvasWidth * item.transform.scale
         switch item.content {
         case .title, .captions:
             EmptyView()             // drawn by PreviewCanvas (titleOverlay, captionOverlay)
         case .image(let name):
-            RoundedRectangle(cornerRadius: 8 * unit)
+            RoundedRectangle(cornerRadius: width / 60)
                 .fill(Color.white.opacity(0.9))
-                .overlay(Label(name, systemImage: "photo").font(.system(size: 30 * unit)).foregroundStyle(.secondary))
-                .frame(width: 1920 * unit * item.transform.scale, height: 1080 * unit * item.transform.scale)
+                .overlay(Label(name, systemImage: "photo").font(.system(size: width / 20)).foregroundStyle(.secondary))
+                .frame(width: width, height: width * 9 / 16)
         case .media:
             // The picture itself is drawn by the compositor (as in the export); this is just
             // the area to click and drag. Width = scale × the frame's width.
-            let width = 1920 * unit * item.transform.scale
             ZStack {
                 Rectangle().fill(Color.white.opacity(0.001))
                 if let ghost { Image(nsImage: ghost).resizable().opacity(0.9) }

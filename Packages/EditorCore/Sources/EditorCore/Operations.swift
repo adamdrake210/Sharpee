@@ -39,6 +39,11 @@ public enum EditOperation: Codable, Sendable, Hashable {
     /// the end of the scene. Undo takes it out of the scene and the project again.
     case appendMedia(VideoID, SourceMedia)                          // import / drop a file
 
+    // Videos (PROJ-001): the long-form plus Shorts, sharing the recordings and transcripts
+    case addVideo(Video)                                            // SHORT-001: a new Short
+    case renameVideo(VideoID, String)
+    case deleteVideo(VideoID)                                       // never the last one
+
     // Layers
     case addLayer(VideoID, Layer)                                   // added at the front
     case insertItem(VideoID, LayerID, Item)
@@ -59,6 +64,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
     case notASceneStart
     case unknownSource
     case emptyMedia
+    case lastVideo
 
     public var description: String {
         switch self {
@@ -74,6 +80,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
         case .notASceneStart: "There's no scene boundary there."
         case .unknownSource: "That media isn't in the project."
         case .emptyMedia: "That file has no video or sound to play."
+        case .lastVideo: "A project needs at least one video."
         }
     }
 }
@@ -231,6 +238,19 @@ extension Project {
             try editVideo(videoID) { video, _ in
                 video.spine.append(Segment(source: media.id, range: TimeRange(0, media.duration)))
             }
+
+        case .addVideo(let video):
+            videos.append(video)
+
+        case .renameVideo(let videoID, let name):
+            guard let v = videos.firstIndex(where: { $0.id == videoID }) else { throw EditError.unknownVideo }
+            guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { throw EditError.emptyText }
+            videos[v].name = name
+
+        case .deleteVideo(let videoID):
+            guard let v = videos.firstIndex(where: { $0.id == videoID }) else { throw EditError.unknownVideo }
+            guard videos.count > 1 else { throw EditError.lastVideo }
+            videos.remove(at: v)
 
         case .addLayer(let videoID, let layer):
             try editVideo(videoID) { video, _ in video.layers.append(layer) }

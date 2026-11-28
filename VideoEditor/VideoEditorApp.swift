@@ -54,6 +54,7 @@ struct EditorRootView: View {
             .toolbar { EditorToolbar(session: session) }
             .comboPrompt(session)
             .modifier(RenameProjectPrompt(session: session))
+            .modifier(VideoPrompts(session: session))
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -404,6 +405,16 @@ enum LaunchOptions {
                 do { try app.renameProject(at: url, to: name) } catch { app.session.lastError = error.localizedDescription }
                 app.session.seek(to: 5)
                 app.session.addTitle(text: "After rename")
+            }
+            // -testShort "5,20;30,35": a Short from those stretches (seconds) of the long-form, opened.
+            if let spec = defaults.string(forKey: "testShort") {
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                let ranges = spec.split(separator: ";").compactMap { part -> TimeRange? in
+                    let v = part.split(separator: ",").compactMap { Double($0) }
+                    return v.count == 2 ? TimeRange(v[0], v[1]) : nil
+                }
+                app.session.newShort(ranges: ranges)
+                app.session.seek(to: 2)
             }
             // -testHome grid|list: two copies of the project ("Another talk", "Shorts ideas"), a
             // project on a drive that isn't there (offline), then the home screen in that view.

@@ -63,7 +63,7 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
     // MARK: Drawing
 
     private func draw(_ text: String, highlight: Int?, style: CaptionStyle, scale: Double, canvas: CGSize) -> Rendered? {
-        let unit = canvas.height / 1080 * scale                 // one 1080p pixel
+        let unit = min(canvas.width, canvas.height) / 1080 * scale                 // one 1080p pixel
         let fontSize = style.size * unit
         let font = Self.font(size: fontSize, weight: style.weight)
         let shown = style.uppercase ? text.uppercased() : text
@@ -258,7 +258,7 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
             let a = TextAnimation.state(at: t - title.time.start, length: title.time.duration,
                                         in: title.animateIn, out: title.animateOut)
             guard a.opacity > 0.001 else { continue }
-            let unit = canvas.height / 1080
+            let unit = min(canvas.width, canvas.height) / 1080
             let cx = f.midX, cy = canvas.height - f.midY        // centre, Core Image coordinates
             var placed = CIImage(cgImage: r.image)
                 .transformed(by: CGAffineTransform(translationX: f.minX, y: canvas.height - f.maxY))

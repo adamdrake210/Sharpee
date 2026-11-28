@@ -117,7 +117,7 @@ final class EditorSession {
 
     /// Saves the project, rebuilds what the player plays, and starts transcribing any new
     /// recordings.
-    private func projectChanged() {
+    func projectChanged() {
         if playhead > duration { playhead = duration }
         guard let packageURL else { return }
         do { try ProjectStore.save(project, to: packageURL) }
@@ -328,6 +328,7 @@ final class EditorSession {
     var video: Video { project.video(videoID) ?? project.videos[0] }
 
     @ObservationIgnored private var cachedRevision = -1
+    @ObservationIgnored private var cachedVideo: VideoID?
     @ObservationIgnored private var cachedTranscribing: [SourceID: Double] = [:]
     @ObservationIgnored private var cachedResolved: ResolvedVideo?
     @ObservationIgnored private var cachedTokens: [ScriptToken] = []
@@ -348,7 +349,10 @@ final class EditorSession {
     private func refreshCache() {
         let revision = editor.revision          // reading it makes SwiftUI views depend on it
         let progress = transcribing             // the transcript placeholder shows progress
-        guard revision != cachedRevision || progress != cachedTranscribing || cachedResolved == nil else { return }
+        let current = videoID                  // switching to a Short rebuilds everything too
+        guard revision != cachedRevision || progress != cachedTranscribing || cachedResolved == nil
+                || current != cachedVideo else { return }
+        cachedVideo = current
         cachedTranscribing = progress
         cachedResolved = ResolvedVideo(project: project, video: video)
         cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing,
@@ -507,7 +511,8 @@ final class EditorSession {
     /// Pauses in the edited video that the pause tools can shorten, cached per revision.
     var pauses: [TimelinePause] {
         let revision = editor.revision
-        if revision != cachedPausesRevision {
+        if revision != cachedPausesRevision || cachedPausesVideo != videoID {
+            cachedPausesVideo = videoID
             cachedPauses = Pauses.find(project: project, video: video)
             cachedPausesRevision = revision
         }
@@ -515,6 +520,7 @@ final class EditorSession {
     }
     @ObservationIgnored private var cachedPauses: [TimelinePause] = []
     @ObservationIgnored private var cachedPausesRevision = -1
+    @ObservationIgnored private var cachedPausesVideo: VideoID?
 
     /// True when some recording has pause data (transcribed with the current version).
     var hasPauseData: Bool { project.transcripts.contains { !$0.pauses.isEmpty } }
@@ -584,11 +590,21 @@ final class EditorSession {
 
     /// The Rename Project prompt is showing (toolbar ▸ project name, or File ▸ Rename Project…).
     var renamingProject = false
+    /// The Rename Video prompt and the Delete Video question are showing (toolbar ▸ project name).
+    var renamingVideo = false
+    var deletingVideo = false
 
     func undo() { editor.undo(); clampAfterEdit() }
     func redo() { editor.redo(); clampAfterEdit() }
 
     private func clampAfterEdit() {
+        // Undoing "New Short" while it's open: back to the long-form.
+        if project.video(videoID) == nil, let first = project.videos.first {
+            videoID = first.id
+            selection = .none
+            playhead = 0
+            projectChanged()
+        }
         if playhead > duration { playhead = duration }
         let ids = selectedItemIDs, scenes = selectedSceneIDs
         if !ids.isEmpty || !scenes.isEmpty {
