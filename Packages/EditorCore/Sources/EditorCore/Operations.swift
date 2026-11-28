@@ -19,6 +19,10 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case trimSegment(VideoID, SegmentID, TimeRange)                 // drag a clip edge: new source range
     case shortenPauses(VideoID, longerThan: Double, to: Double)     // EDIT-003/004: the Pauses tool
     case shortenPausesAfter(VideoID, WordID, to: Double)            // EDIT-006: one selected gap
+    /// Every gap between two spoken words longer than `longerThan` cut down to `to`, including any
+    /// sound in it (a breath, an "ehm"): a fast-paced Short. (The Pauses tool only shortens
+    /// silent pauses.)
+    case tightenGaps(VideoID, longerThan: Double, to: Double)
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
     case setSceneVolume(VideoID, SegmentID, Double?)
@@ -142,6 +146,22 @@ extension Project {
                     throw EditError.nothingToCut
                 }
                 Pauses.shorten(pauses, to: length, in: &video, project: project)
+            }
+
+        case .tightenGaps(let videoID, let longer, let length):
+            try editVideo(videoID) { video, project in
+                // The gaps first, then cut from the last to the first (earlier times stay put).
+                let resolved = ResolvedVideo(project: project, video: video)
+                var cuts: [TimeRange] = []
+                for (a, b) in zip(resolved.keptWords, resolved.keptWords.dropFirst()) {
+                    guard let end = resolved.wordTimes[a]?.end, let start = resolved.wordTimes[b]?.start,
+                          start - end > max(longer, length) + 0.001 else { continue }
+                    cuts.append(TimeRange(end + length / 2, start - length / 2))
+                }
+                // (Nothing to tighten is fine: it's part of making every Short.)
+                for cut in cuts.reversed() {
+                    Spine.removeTimeline(cut, from: &video, resolved: ResolvedVideo(project: project, video: video))
+                }
             }
 
         case .split(let videoID, let time):

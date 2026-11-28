@@ -66,6 +66,7 @@ struct SettingsView: View {
                 Text("\"Make YouTube-ready\" brings the export to this loudness. YouTube plays videos at about −14 LUFS; podcasts often use −16.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
+                ShortsPacingSettings()
                 EndCardSettings()
             }
             .formStyle(.grouped)

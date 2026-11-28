@@ -43,6 +43,16 @@ extension EditorSession {
             let length = short.spine.reduce(0) { $0 + $1.range.duration }
             ops += card.operations(video: short.id, image: image, project: project, videoDuration: length)
         }
+        // Fast-paced (Settings ▸ General ▸ Shorts): silent pauses shortened to a sliver (measured
+        // from the sound, so it's precise), then any gap still clearly long, e.g. with a breath
+        // or an "ehm" in it, cut down too.
+        if ShortsSettings.tightenPauses {
+            let gap = ShortsSettings.longestPause
+            var scratch = project
+            let pauses = EditOperation.shortenPauses(short.id, longerThan: gap, to: gap)
+            if ops.allSatisfy({ (try? scratch.apply($0)) != nil }), (try? scratch.apply(pauses)) != nil { ops.append(pauses) }
+            ops.append(.tightenGaps(short.id, longerThan: max(0.3, gap), to: gap))
+        }
         perform(ops, label: "New Short \"\(short.name)\"")
         guard project.video(short.id) != nil else { return nil }
         switchVideo(short.id)
@@ -171,5 +181,46 @@ struct ShortBriefSheet: View {
         }
         .padding(18)
         .frame(width: 560)
+    }
+}
+
+
+/// Settings for new Shorts (Settings ▸ General ▸ Shorts): Shorts are cut tight, with hardly any
+/// silence between sentences, for a quick, punchy rhythm.
+@MainActor
+enum ShortsSettings {
+    static var tightenPauses: Bool {
+        get { UserDefaults.standard.object(forKey: "ShortsTightenPauses") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "ShortsTightenPauses") }
+    }
+    /// The longest pause left between words, in seconds.
+    static var longestPause: Double {
+        get { UserDefaults.standard.object(forKey: "ShortsLongestPause") as? Double ?? 0.1 }
+        set { UserDefaults.standard.set(newValue, forKey: "ShortsLongestPause") }
+    }
+}
+
+/// Settings ▸ General ▸ Shorts.
+struct ShortsPacingSettings: View {
+    @State private var tighten = ShortsSettings.tightenPauses
+    @State private var gap = ShortsSettings.longestPause
+
+    var body: some View {
+        Section {
+            Toggle("Tighten pauses in new Shorts", isOn: $tighten)
+                .onChange(of: tighten) { ShortsSettings.tightenPauses = tighten }
+            HStack {
+                Text("Longest pause")
+                Slider(value: $gap, in: 0.03...0.5, step: 0.01)
+                    .onChange(of: gap) { ShortsSettings.longestPause = gap }
+                Text(String(format: "%.2f s", gap)).monospacedDigit().frame(width: 52, alignment: .trailing)
+            }
+            .disabled(!tighten)
+        } header: {
+            Text("Shorts")
+        } footer: {
+            Text("New Shorts are cut tight: every gap between words is cut down to this, breaths and \"ehm\"s included, for a quick rhythm.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
     }
 }

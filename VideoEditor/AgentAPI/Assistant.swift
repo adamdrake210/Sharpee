@@ -160,6 +160,7 @@ final class AssistantRun {
         case "add_captions": "Adding captions…"
         case "seek": "Moving the playhead…"
         case "create_short": "Making the Short…"
+        case "shorten_pauses": "Tightening pauses…"
         case "read_skill": "Reading the skill \(input["name"] as? String ?? "")…"
         case "list_skills": "Looking at the skills…"
         case "insert_clips": "Copying the moments…"

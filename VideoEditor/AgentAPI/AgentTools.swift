@@ -115,6 +115,12 @@ enum AgentTools {
                  properties: ["name": string("Combo name"), "at": number("Seconds (default the playhead)"),
                               "from": number("Fit to a stretch: start, seconds"), "to": number("Fit to a stretch: end, seconds")],
                  required: ["name"]),
+            Tool(name: "shorten_pauses",
+                 description: "Shortens every pause between words in the open video that's longer than longer_than seconds to `to` seconds (0 removes them). With include_sounds, every gap between words is cut down, breaths and \"ehm\"s included: e.g. longer_than 0.12, to 0.08, include_sounds true for a fast-paced Short (new Shorts are already tightened to about 0.1 s). One undo step.",
+                 properties: ["longer_than": number("Pauses longer than this, seconds"),
+                              "to": number("…become this long, seconds"),
+                              "include_sounds": ["type": "boolean", "description": "Also cut gaps that have a breath or noise in them (default false: only silent pauses)"]],
+                 required: ["longer_than", "to"]),
             Tool(name: "set_scene",
                  description: "Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none) and the recording's volume (0–2).",
                  properties: ["at": number("A time inside the scene, seconds"), "zoom": number("Zoom amount, 1–2 (1 = none)"),
@@ -196,6 +202,17 @@ enum AgentTools {
         case "cut": return try cut(args, session: s)
         case "insert_combo": return try insertCombo(args, session: s)
         case "set_scene": return try setScene(args, session: s)
+        case "shorten_pauses":
+            guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
+                throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")
+            }
+            let before = s.resolved.duration
+            if (args["include_sounds"] as? Bool) == true {
+                s.perform(.tightenGaps(s.videoID, longerThan: over, to: to), label: "Tighten gaps")
+            } else {
+                s.shortenPauses(longerThan: over, to: to)
+            }
+            return ["removed_seconds": round(before - s.resolved.duration), "duration": round(s.resolved.duration)]
         case "add_captions": return try addCaptions(args, session: s)
         case "seek":
             s.seek(to: double(args["time"]) ?? 0)

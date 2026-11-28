@@ -273,6 +273,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Card** puts it on any video. The font must be installed (Manrope: fonts.google.com, download,
   double-click, Install); until then the system font is used. The card is drawn at the video's
   size and cached in `~/Library/Application Support/VideoEditor/EndCards`.
+- **Fast-paced:** new Shorts are cut tight: silent pauses shortened to 0.1 s, then any gap still
+  over 0.3 s (a breath, an "ehm") cut down too, so sentences follow each other quickly
+  (Settings ▸ General ▸ Shorts: on/off and the longest pause). The AI's `shorten_pauses` tool
+  can tighten further (`include_sounds` cuts gaps with noises in them).
 - **Laid out for vertical:** in a Short, titles move to the top and captions to about two thirds
   down (translated subtitles just below), out of the parts YouTube covers on a phone. Shorts have
   their own default caption styles: **Bold pop** (big, word by word, the spoken word yellow) and

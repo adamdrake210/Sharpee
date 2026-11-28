@@ -1572,3 +1572,17 @@ extension Fragment.Paste {
         #expect(added.transform == Captions.shortsSubtitlesTransform)
     }
 }
+
+@Suite struct TightenGapTests {
+    @Test func everyGapBetweenWordsIsCutDownSoundsAndAll() throws {
+        var (p, vid, words) = makeSimpleProject()     // ten 1 s words, 0.5 s between (no pause data)
+        try p.apply(.tightenGaps(vid, longerThan: 0.15, to: 0.1))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.duration - (10 + 9 * 0.1 + 0.5)) < 1e-6)      // the 0.5 s after the last word isn't between words
+        let gaps = zip(words, words.dropFirst()).map { r.wordTimes[$1.id]!.start - r.wordTimes[$0.id]!.end }
+        #expect(gaps.allSatisfy { abs($0 - 0.1) < 1e-6 })
+        #expect(r.keptWords.count == 10)                              // no word lost
+        try p.apply(.tightenGaps(vid, longerThan: 0.15, to: 0.1))     // nothing left: no change, no error
+        #expect(abs(ResolvedVideo(project: p, video: p.videos[0]).duration - 11.4) < 1e-6)
+    }
+}
