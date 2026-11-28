@@ -798,3 +798,46 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(TextAnimation.state(at: 0, length: 4, in: nil, out: nil).opacity == 1)
     }
 }
+
+@Suite struct FindReplaceTests {
+    /// A transcript saying: "Check, the check republic. I'm checking it."
+    private func project() -> (Project, [Word]) {
+        var (p, _, _) = makeSimpleProject()
+        let texts = ["Check,", "the", "check", "republic.", "I'm", "checking", "it."]
+        let words = texts.enumerated().map { i, t in
+            Word(text: t, range: TimeRange(Double(i), Double(i) + 0.8), language: .en, paragraphStart: i == 0)
+        }
+        p.transcripts[0].words = words
+        return (p, words)
+    }
+
+    @Test func findsWholeWordsIgnoringCaseAndPunctuation() {
+        let (p, words) = project()
+        let m = FindReplace(query: "check").matches(in: p)
+        #expect(m.map(\.words) == [[words[0].id], [words[2].id]])
+        #expect(FindReplace(query: "check", matchCase: true).matches(in: p).count == 1)
+        #expect(FindReplace(query: "check", wholeWords: false).matches(in: p).count == 3)
+    }
+
+    @Test func replaceAllKeepsPunctuationAndCapitals() throws {
+        var (p, words) = project()
+        let ops = FindReplace(query: "check").corrections(in: p, replacement: "czech")
+        for op in ops { try p.apply(op) }
+        let t = p.transcripts[0].words
+        #expect(t[0].text == "Czech,")              // capital and comma kept
+        #expect(t[2].text == "czech")
+        #expect(t[0].range == words[0].range)       // text only: timing unchanged
+        #expect(t[0].originalText == "Check,")
+    }
+
+    @Test func phrasesAndInsideWords() throws {
+        var (p, _) = project()
+        for op in FindReplace(query: "check republic").corrections(in: p, replacement: "Czech Republic") { try p.apply(op) }
+        #expect(p.transcripts[0].words[2].text == "Czech" && p.transcripts[0].words[3].text == "Republic.")
+        for op in FindReplace(query: "check", wholeWords: false).corrections(in: p, replacement: "Czech") { try p.apply(op) }
+        #expect(p.transcripts[0].words[5].text == "Czeching")
+        // Fewer replacement words than the phrase: nothing to do (a word can't be emptied).
+        #expect(FindReplace(query: "Czech Republic").corrections(in: p, replacement: "Czechia").isEmpty)
+        #expect(FindReplace(query: "Czech Republic").replacementTooShort("Czechia"))
+    }
+}

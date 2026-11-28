@@ -61,6 +61,11 @@ directly from a terminal may not open a window):
   sentence is tagged CS or EN. A transcript isn't an edit: it isn't undoable and survives undo.
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
+- **Find & replace (⇧⌘F, or Find in the transcript header):** type a word or short phrase;
+  it shows how many matches there are (and how many are in cut parts) before anything
+  changes. Return / the arrows step through them. **Replace All** fixes the text everywhere
+  in the project as one undoable edit, keeping punctuation and a capital at the start of a
+  sentence; it never cuts anything. Match case and Whole words are options.
 - **Pauses:** every pause shows as a pill in the transcript. **Pauses…** (transcript header)
   shortens or removes all pauses longer than a set length in one undoable step (only quiet
   audio is removed, so speech is never clipped). Click a pause (pill in the transcript, or the

@@ -259,6 +259,17 @@ enum LaunchOptions {
                     for item in layer.items { app.session.setItemVolume(item.id, defaults.double(forKey: "testItemVolume")) }
                 }
             }
+            // -testFind "nechápu|NECHÁPU[|replace]": opens Find with that search (and replaces all).
+            if let spec = defaults.string(forKey: "testFind")?.split(separator: "|").map(String.init), !spec.isEmpty {
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                app.session.findQuery = spec[0]
+                app.session.findReplacement = spec.count > 1 ? spec[1] : ""
+                app.session.findBarShown = true
+                if spec.count > 2 {
+                    let ops = FindReplace(query: spec[0]).corrections(in: app.session.project, replacement: spec[1])
+                    app.session.perform(ops, label: "Replace")
+                }
+            }
             // -testTitles "5|Ř — hard sounds;12|Clean one|Clean lower · white": titles at 5 s and
             // 12 s (text, optional style), as if added with T at the playhead.
             for spec in (defaults.string(forKey: "testTitles") ?? "").split(separator: ";") {

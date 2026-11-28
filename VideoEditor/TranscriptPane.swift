@@ -9,6 +9,7 @@ struct TranscriptPane: View {
     var body: some View {
         VStack(spacing: 0) {
             TranscriptHeader(session: session)
+            if session.findBarShown { FindBar(session: session) }
             TranscriptBody(session: session)
         }
         .background(Color(Theme.contentBackground))
@@ -52,9 +53,10 @@ struct TranscriptHeader: View {
             .popover(isPresented: $showPauses, arrowEdge: .bottom) { PausesPopover(session: session) }
             .help("Shorten or remove long pauses")
             HeaderButton(title: "Find", symbol: "magnifyingglass", compact: width < 400) {
-                // Find & replace comes later.
+                session.findBarShown.toggle()
             }
             .keyboardShortcut("f", modifiers: [.command, .shift])
+            .help("Find & replace in the transcript (⇧⌘F)")
             HeaderButton(title: "Copy script", symbol: "doc.on.doc", compact: width < 400) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(session.scriptPlainText, forType: .string)

@@ -50,6 +50,11 @@ final class EditorSession {
     var inspectorVisible = true
     /// Shown in an alert when an edit is refused.
     var lastError: String?
+    /// The transcript's Find & replace bar is open (TXT-009).
+    var findBarShown = false
+    /// What it searches for and replaces with (kept while the bar is closed).
+    var findQuery = ""
+    var findReplacement = ""
     /// Background transcription progress per source (0…1). Filled by the analysis jobs later.
     var transcribing: [SourceID: Double] = [:]
 
