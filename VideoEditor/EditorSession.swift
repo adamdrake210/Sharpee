@@ -56,6 +56,14 @@ final class EditorSession {
     /// Something worth knowing that isn't an error (e.g. why YouTube won't show the chapters
     /// just copied), shown as an alert with this title and text.
     var notice: (title: String, text: String)?
+    /// Set while an agent's API call runs (AI-002): edits are labelled with it and grouped
+    /// into one undo step per run.
+    @ObservationIgnored var agentOrigin: Origin?
+    /// Why an agent's edit was refused (reported back to the agent, not shown as an alert).
+    @ObservationIgnored var agentError: String?
+    /// The last agent that edited, and when (the toolbar shows "editing" for a moment).
+    var lastAgentEdit: (name: String, time: Date)?
+
     /// The combo name prompt (Save as Combo, Rename) is showing (FLOW-001).
     var comboPrompt: ComboPrompt?
     /// The combo palette (;) is showing.
@@ -408,7 +416,13 @@ final class EditorSession {
     // MARK: Actions
 
     /// Applies an edit through the Editor (so it can be undone). Refused edits show an alert.
+    /// During an agent's call (`agentOrigin` set), the edit joins that agent's run (one undo
+    /// step for the whole run, AI-009) and a refusal goes back to the agent instead.
     func perform(_ ops: [EditOperation], label: String) {
+        if let agentOrigin {
+            do { try editor.applyAsRun(ops, label: label, origin: agentOrigin) } catch { agentError = "\(error)" }
+            return
+        }
         do { try editor.apply(ops, label: label) } catch { lastError = "\(error)" }
     }
 

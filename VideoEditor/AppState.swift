@@ -28,6 +28,9 @@ final class AppState {
         } else {
             session = EditorSession.sample()
         }
+        // The agent API (AI-002): agents edit whichever project is open.
+        AgentServer.shared.app = self
+        AgentServer.shared.start()
     }
 
     /// True when a real (saved) project is open rather than the sample.

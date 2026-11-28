@@ -1215,3 +1215,38 @@ extension Fragment.Paste {
         #expect(f.scenes.isEmpty)
     }
 }
+
+@MainActor @Suite struct AgentRunTests {
+    @Test func anAgentsCallsMergeIntoOneUndoStep() throws {
+        let (p, _, words) = makeSimpleProject()
+        let editor = Editor(project: p)
+        let agent = Origin.agent(name: "Claude Code")
+        try editor.apply(.correctWord(words[0].id, text: "user"), label: "Correct")
+        try editor.applyAsRun([.correctWord(words[1].id, text: "a")], label: "Fix one", origin: agent)
+        try editor.applyAsRun([.correctWord(words[2].id, text: "b")], label: "Fix two", origin: agent)
+        try editor.applyAsRun([.correctWord(words[3].id, text: "c")], label: "Fix three", origin: agent)
+        #expect(editor.history.map(\.label) == ["Correct", "Fix one + 2 more"])
+        editor.undo()                                    // the whole run at once
+        #expect(editor.project.word(words[3].id)?.word.text == "w3")
+        #expect(editor.project.word(words[1].id)?.word.text == "w1")
+        #expect(editor.project.word(words[0].id)?.word.text == "user")
+        // A user edit in between starts a new run.
+        try editor.applyAsRun([.correctWord(words[1].id, text: "a")], label: "Fix one", origin: agent)
+        try editor.apply(.correctWord(words[5].id, text: "x"), label: "Correct")
+        try editor.applyAsRun([.correctWord(words[2].id, text: "b")], label: "Fix two", origin: agent)
+        #expect(editor.history.map(\.label) == ["Correct", "Fix one", "Correct", "Fix two"])
+    }
+}
+
+@Suite struct PlacementTests {
+    @Test func cornersKeepTheSameMarginInPixels() {
+        let canvas = Canvas.landscape
+        // A square logo, 15% of the width (288 px of 1920) in the bottom-right corner.
+        let t = Placement.bottomRight.transform(scale: 0.15, aspect: 1, canvas: canvas)
+        let w = Double(canvas.width), h = Double(canvas.height)
+        let right = w - (t.x + t.scale) * w, bottom = h - (t.y * h + t.scale * w)
+        #expect(abs(right - 0.03 * w) < 0.01 && abs(bottom - 0.03 * w) < 0.01)
+        #expect(Placement.topLeft.transform(scale: 0.2, aspect: 0.5, canvas: canvas).x == 0.03)
+        #expect(Placement.fullScreen.transform(scale: 0.2, aspect: 1, canvas: canvas) == Transform(x: 0, y: 0, scale: 1))
+    }
+}

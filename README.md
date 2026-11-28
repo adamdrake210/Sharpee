@@ -227,6 +227,27 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - Combos are kept in the app's preferences. Files they use (sounds, images) are referenced
   where they are, so keep them in the library folder.
 
+## AI agents (MCP and REST)
+
+While the app is open, AI agents can read and edit the open project (AI-002, AI-007, AI-008).
+
+- **Connect Claude Code:** Settings (⌘,) ▸ Agent API ▸ **Copy Command**, run it once in
+  Terminal (`claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp --header
+  "Authorization: Bearer …"`). Then ask Claude Code things like "put the logo512 from the
+  library in the bottom right corner of the whole video".
+- **Tools:** get_overview, get_transcript, list_library, add_media (library name or path, a
+  named position like bottom_right, size, whole video), add_title, update_item, delete_items,
+  cut (time or word numbers), insert_combo, set_scene (zoom, volume), add_captions, seek, undo.
+- **REST:** the same tools at `http://127.0.0.1:47800/api` (`GET /api` lists them;
+  `GET /api/overview|transcript|library`; `POST /api/tools/<name>` with a JSON body), with the
+  same `Authorization: Bearer <token>` header. `X-Agent-Name` names the agent in History.
+- Edits go through the same operations as the UI: they show in History under the agent's name,
+  and an agent's calls in a row (within 2 minutes, with nothing else in between) are **one undo
+  step** (AI-009). Errors go back to the agent rather than popping up alerts.
+- Only programs on this Mac can connect (127.0.0.1), and they need the token. Settings can
+  switch it off, change the port or make a new token. The toolbar shows the last agent that
+  edited, pulsing while it works.
+
 ## Scene properties
 
 With no title, caption or overlay selected, the inspector shows the **scene under the

@@ -17,6 +17,9 @@ public struct Transaction: Codable, Sendable, Identifiable, Hashable {
     public var origin: Origin
     public var ops: [EditOperation]
     public var timestamp: Date
+    /// For an agent run merged from several calls (AI-009): its first label and how many calls.
+    public var runLabel: String?
+    public var runCalls: Int?
 }
 
 /// The one place every edit goes through (design doc §4.2).
@@ -60,6 +63,34 @@ public final class Editor {
         project = draft
         revision += 1
         onApply?(tx, draft)
+        return tx
+    }
+
+    /// Applies operations as part of an agent's run (AI-009): if the last undo step is the
+    /// same agent's, from less than `window` seconds ago, these join it, so one ⌘Z reverts the
+    /// whole run however many calls it took. Otherwise it's a new step.
+    @discardableResult
+    public func applyAsRun(_ ops: [EditOperation], label: String, origin: Origin, window: TimeInterval = 120) throws -> Transaction {
+        guard let last = undoStack.last, last.transaction.origin == origin, redoStack.isEmpty,
+              Date().timeIntervalSince(last.transaction.timestamp) < window else {
+            return try apply(ops, label: label, origin: origin)
+        }
+        var draft = project
+        for op in ops { try draft.apply(op) }
+        var tx = last.transaction
+        tx.ops += ops
+        tx.timestamp = Date()
+        // "Add logo512 + 2 more": the run's first edit and how many followed.
+        let first = tx.runLabel ?? tx.label
+        let calls = (tx.runCalls ?? 1) + 1
+        tx.runLabel = first
+        tx.runCalls = calls
+        tx.label = "\(first) + \(calls - 1) more"
+        undoStack[undoStack.count - 1] = (tx, last.before)
+        history[history.count - 1] = tx
+        project = draft
+        revision += 1
+        onApply?(Transaction(label: label, origin: origin, ops: ops, timestamp: tx.timestamp), draft)
         return tx
     }
 

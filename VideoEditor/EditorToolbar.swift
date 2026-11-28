@@ -33,7 +33,7 @@ struct EditorToolbar: ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 16) {
                 JobsIndicator(session: session)
-                AgentIndicator(name: "Claude Code", isEditing: false)
+                AgentIndicator(session: session)
             }
             .padding(.horizontal, 6)
         }
@@ -197,16 +197,26 @@ struct ProgressRing: View {
 
 /// Green dot plus the agent's name; shown only while an MCP agent is connected (always shown
 /// in the shell, to match the mockup). The dot pulses while the agent is editing.
+/// The agent API's state (AI-002): green while agents can connect, with the name of the last
+/// agent that edited; it pulses for a few seconds after an agent's edit.
 struct AgentIndicator: View {
-    let name: String
-    let isEditing: Bool
+    let session: EditorSession
+    private let server = AgentServer.shared
+
     var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(Color(Theme.statusOK)).frame(width: 7, height: 7)
-                .symbolEffect(.pulse, isActive: isEditing)
-            Text(name).foregroundStyle(Color(Theme.secondaryLabel))
+        SwiftUI.TimelineView(.periodic(from: .now, by: 1)) { context in
+            let last = session.lastAgentEdit
+            let editing = last.map { context.date.timeIntervalSince($0.time) < 4 } ?? false
+            HStack(spacing: 5) {
+                Circle().fill(server.isRunning ? Color(Theme.statusOK) : Color.gray).frame(width: 7, height: 7)
+                    .opacity(editing ? 0.4 : 1)
+                    .animation(editing ? .easeInOut(duration: 0.5).repeatForever() : .default, value: editing)
+                Text(last?.name ?? (server.isRunning ? "Agents" : "Agents off")).foregroundStyle(Color(Theme.secondaryLabel))
+            }
+            .help(server.problem ?? (server.isRunning
+                  ? "AI agents (e.g. Claude Code over MCP) can edit this project. Settings ▸ Agent API shows how to connect."
+                  : "The agent API is switched off (Settings ▸ Agent API)."))
         }
-        .help("\(name) is connected over MCP")
     }
 }
 

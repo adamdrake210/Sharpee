@@ -1,0 +1,446 @@
+import Foundation
+import EditorCore
+
+/// What an AI agent can do in the editor (AI-002, AI-003, AI-012): the tools offered over MCP
+/// and the REST API. Each tool reads the open project or makes an edit through the same
+/// session methods and operations as the UI, so every agent edit is undoable, appears in
+/// History under the agent's name, and the calls of one run are one undo step (AI-009).
+///
+/// Times are seconds on the edited timeline (what the timeline ruler shows). Words are
+/// numbered in play order, as `get_transcript` lists them.
+@MainActor
+enum AgentTools {
+    struct Tool {
+        let name: String
+        let description: String
+        /// JSON Schema of the arguments (an object).
+        let properties: [String: Any]
+        var required: [String] = []
+
+        var schema: [String: Any] {
+            ["type": "object", "properties": properties, "required": required, "additionalProperties": false]
+        }
+    }
+
+    /// The tool failed: the message goes back to the agent.
+    struct Failure: Error { let message: String; init(_ m: String) { message = m } }
+
+    private static func number(_ description: String) -> [String: Any] { ["type": "number", "description": description] }
+    private static func string(_ description: String) -> [String: Any] { ["type": "string", "description": description] }
+    private static let placements = Placement.allCases.map(\.rawValue)
+
+    static var tools: [Tool] {
+        [
+            Tool(name: "get_overview",
+                 description: "The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). Call this first.",
+                 properties: [:]),
+            Tool(name: "get_transcript",
+                 description: "The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time.",
+                 properties: ["from": number("Start of the stretch, seconds (default 0)"),
+                              "to": number("End of the stretch, seconds (default the end)")]),
+            Tool(name: "list_library",
+                 description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.",
+                 properties: [:]),
+            Tool(name: "add_media",
+                 description: "Puts an image, video or sound from the library (by name, e.g. \"logo512\") or a file path onto a layer over the video. Images and videos can be placed in a named spot (e.g. bottom_right for a logo) with a size. Use whole_video for something that stays for the whole video, like a logo or watermark.",
+                 properties: ["file": string("Library file name (with or without extension) or a full file path"),
+                              "start": number("When it appears, seconds (default the playhead)"),
+                              "end": number("When it ends, seconds (default: 5 s for an image, the file's length otherwise)"),
+                              "whole_video": ["type": "boolean", "description": "From the start to the end of the video (ignores start/end)"],
+                              "position": ["type": "string", "enum": placements, "description": "Where an image or video goes (default: centred, or full screen for a video)"],
+                              "scale": number("Width as a fraction of the frame's width, e.g. 0.15 for a small logo (default 0.15 with a corner position, 0.4 otherwise)"),
+                              "volume": number("Sound level 0–2 (1 = 100%) for a video or sound")],
+                 required: ["file"]),
+            Tool(name: "add_title",
+                 description: "Adds a title (text over the video, a lower third by default) for a stretch of time. Titles also become YouTube chapters.",
+                 properties: ["text": string("The title's text (\\n for a new line)"),
+                              "start": number("Seconds (default the playhead)"),
+                              "end": number("Seconds (default start + 4)"),
+                              "style": ["type": "string", "enum": TitleRenderer.styles, "description": "Title style (default: the one used last)"]],
+                 required: ["text"]),
+            Tool(name: "update_item",
+                 description: "Changes an item on a layer (from get_overview): its time, place, size, text or volume. Only the given fields change.",
+                 properties: ["id": string("Item id"),
+                              "start": number("New start, seconds"), "end": number("New end, seconds"),
+                              "position": ["type": "string", "enum": placements, "description": "Move an image or video to this spot"],
+                              "scale": number("Width as a fraction of the frame's width"),
+                              "x": number("Left edge, fraction of the frame's width (0–1)"),
+                              "y": number("Top edge, fraction of the frame's height (0–1)"),
+                              "text": string("New text of a title"),
+                              "volume": number("Sound level 0–2")],
+                 required: ["id"]),
+            Tool(name: "delete_items",
+                 description: "Removes items from the layers (ids from get_overview).",
+                 properties: ["ids": ["type": "array", "items": ["type": "string"], "description": "Item ids"]],
+                 required: ["ids"]),
+            Tool(name: "cut",
+                 description: "Cuts part of the video out (picture and sound), either a stretch of time or a run of words (numbers from get_transcript, inclusive). Everything after moves up.",
+                 properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
+                              "from_word": ["type": "integer", "description": "First word to cut"],
+                              "to_word": ["type": "integer", "description": "Last word to cut"]]),
+            Tool(name: "insert_combo",
+                 description: "Inserts a saved combo (by name, see list_library) at a time, or fitted to a stretch (titles stretch over it, sounds keep their length).",
+                 properties: ["name": string("Combo name"), "at": number("Seconds (default the playhead)"),
+                              "from": number("Fit to a stretch: start, seconds"), "to": number("Fit to a stretch: end, seconds")],
+                 required: ["name"]),
+            Tool(name: "set_scene",
+                 description: "Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none) and the recording's volume (0–2).",
+                 properties: ["at": number("A time inside the scene, seconds"), "zoom": number("Zoom amount, 1–2 (1 = none)"),
+                              "volume": number("Sound level 0–2 (1 = 100%)")],
+                 required: ["at"]),
+            Tool(name: "add_captions",
+                 description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video.",
+                 properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
+                              "whole_video": ["type": "boolean", "description": "Caption the whole video"]]),
+            Tool(name: "seek",
+                 description: "Moves the playhead (shows the user that moment).",
+                 properties: ["time": number("Seconds")], required: ["time"]),
+            Tool(name: "undo",
+                 description: "Undoes this agent's last run of edits, if it's the last thing that changed.",
+                 properties: [:]),
+        ]
+    }
+
+    // MARK: Running a tool
+
+    /// Runs a tool for `agent` and returns its result (a JSON-able value). Edits are labelled
+    /// with the agent's name and grouped into one undo step per run.
+    static func run(_ name: String, _ args: [String: Any], session: EditorSession, agent: String) async throws -> Any {
+        session.agentOrigin = .agent(name: agent)
+        session.agentError = nil
+        let errorBefore = session.lastError
+        let revisionBefore = session.editor.revision
+        defer { session.agentOrigin = nil }
+        let result = try await call(name, args, session: session, agent: agent)
+        // A refusal inside the session (e.g. a word that doesn't exist) is the agent's error.
+        if let error = session.agentError { session.agentError = nil; throw Failure(error) }
+        if session.lastError != errorBefore, let error = session.lastError {
+            session.lastError = errorBefore
+            throw Failure(error)
+        }
+        if session.editor.revision != revisionBefore { session.lastAgentEdit = (agent, Date()) }
+        return result
+    }
+
+    private static func call(_ name: String, _ args: [String: Any], session s: EditorSession, agent: String) async throws -> Any {
+        switch name {
+        case "get_overview": return overview(s)
+        case "get_transcript": return transcript(s, from: double(args["from"]), to: double(args["to"]))
+        case "list_library": return library()
+        case "add_media": return try await addMedia(args, session: s)
+        case "add_title": return try addTitle(args, session: s)
+        case "update_item": return try updateItem(args, session: s)
+        case "delete_items":
+            let ids = (args["ids"] as? [String] ?? []).compactMap(itemID)
+            guard !ids.isEmpty, ids.allSatisfy({ s.video.item($0) != nil }) else { throw Failure("Unknown item id. Use the ids from get_overview.") }
+            s.perform(.deleteItems(s.videoID, ids), label: ids.count == 1 ? "Delete item" : "Delete \(ids.count) items")
+            return ["deleted": ids.count]
+        case "cut": return try cut(args, session: s)
+        case "insert_combo": return try insertCombo(args, session: s)
+        case "set_scene": return try setScene(args, session: s)
+        case "add_captions": return try addCaptions(args, session: s)
+        case "seek":
+            s.seek(to: double(args["time"]) ?? 0)
+            return ["playhead": s.playhead]
+        case "undo":
+            guard let last = s.editor.history.last, last.origin == .agent(name: agent) else {
+                throw Failure("The last change wasn't made by this agent, so it wasn't undone.")
+            }
+            s.undo()
+            return ["undone": last.label]
+        default: throw Failure("There's no tool called \(name).")
+        }
+    }
+
+    // MARK: Reading
+
+    /// Seconds (or a fraction) to two decimals, written exactly so ("60.17", not
+    /// "60.170000000000002", which is what a plain Double turns into in JSON).
+    private static func round(_ t: Double) -> NSDecimalNumber { NSDecimalNumber(string: String(format: "%.2f", t)) }
+
+    static func overview(_ s: EditorSession) -> [String: Any] {
+        let r = s.resolved
+        var selection: [String: Any] = ["type": "none"]
+        switch s.selection {
+        case .words(let a, let b):
+            if let i = r.keptWords.firstIndex(of: a), let j = r.keptWords.firstIndex(of: b),
+               let start = r.wordTimes[a]?.start, let end = r.wordTimes[b]?.end {
+                selection = ["type": "words", "from_word": min(i, j), "to_word": max(i, j),
+                             "start": round(start), "end": round(end), "text": s.plainText(from: a, through: b)]
+            }
+        case .range(let t): selection = ["type": "time", "start": round(t.start), "end": round(t.end)]
+        case .item(let id): selection = ["type": "items", "ids": [id.uuid.uuidString]]
+        case .items(let ids, _): selection = ["type": "items", "ids": ids.map(\.uuid.uuidString)]
+        case .gap: selection = ["type": "pause"]
+        case .none: break
+        }
+        let scenes = r.video.sceneStarts(r).map { range -> [String: Any] in
+            let first = r.video.spine[range.lowerBound]
+            let time = r.sceneTime(of: range.lowerBound)
+            var scene: [String: Any] = ["start": round(time.start), "end": round(time.end),
+                                        "file": s.project.source(first.source)?.name ?? "?"]
+            if let z = first.zoom { scene["zoom"] = z.amount }
+            if let v = first.volume { scene["volume"] = v }
+            if let t = first.transition { scene["transition_in"] = t.kind.rawValue }
+            return scene
+        }
+        // Front layer first, as on the timeline.
+        let layers = r.video.layers.reversed().map { layer -> [String: Any] in
+            ["id": layer.id.uuid.uuidString, "name": layer.name, "kind": layer.kind.rawValue,
+             "items": layer.items.map { item -> [String: Any] in
+                let t = r.itemTimes[item.id] ?? TimeRange(0, 0)
+                var d: [String: Any] = ["id": item.id.uuid.uuidString, "label": TimelineData.label(for: item, project: s.project),
+                                        "start": round(t.start), "end": round(t.end)]
+                switch item.content {
+                case .title(let text, let style): d["type"] = "title"; d["text"] = text; d["style"] = style
+                case .captions: d["type"] = "captions"
+                case .media(let id, _): d["type"] = s.project.source(id).map { "\($0.kind)" } ?? "media"
+                case .image: d["type"] = "image"
+                case .sound: d["type"] = "sound"
+                }
+                if !layer.kind.isAudio, layer.kind != .caption {
+                    d["x"] = round(item.transform.x); d["y"] = round(item.transform.y); d["scale"] = round(item.transform.scale)
+                }
+                if let v = item.volume { d["volume"] = v }
+                if let c = item.comboName { d["combo"] = c }
+                return d
+             }]
+        }
+        return ["project": s.project.name, "video": s.video.name, "duration": round(r.duration),
+                "canvas": "\(s.video.canvas.width)x\(s.video.canvas.height)", "playhead": round(s.playhead),
+                "selection": selection, "scenes": scenes, "layers": layers]
+    }
+
+    static func transcript(_ s: EditorSession, from: Double?, to: Double?) -> String {
+        let r = s.resolved
+        var lines = ["# number start text (seconds on the edited timeline)"]
+        for (i, id) in r.keptWords.enumerated() {
+            guard let t = r.wordTimes[id] else { continue }
+            if let from, t.end < from { continue }
+            if let to, t.start > to { break }
+            lines.append("\(i) \(String(format: "%.2f", t.start)) \(s.project.word(id)?.word.text ?? "")")
+        }
+        if lines.count == 1 { lines.append("(no words: not transcribed yet, or nothing in that stretch)") }
+        return lines.joined(separator: "\n")
+    }
+
+    static func library() -> [String: Any] {
+        let media = MediaLibrary.shared.entries.map { e -> [String: Any] in
+            ["name": e.url.deletingPathExtension().lastPathComponent, "file": e.url.lastPathComponent, "kind": "\(e.kind)"]
+        }
+        let combos = ComboStore.shared.combos.map { ["name": $0.name, "contains": $0.summary] }
+        return ["media": media, "combos": combos, "title_styles": TitleRenderer.styles]
+    }
+
+    // MARK: Editing
+
+    private static func double(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+    private static func itemID(_ s: String) -> ItemID? { UUID(uuidString: s).map { ItemID($0) } }
+
+    /// A library file by name ("logo512", "logo512.png", any case), or an existing file path.
+    private static func findFile(_ name: String) -> URL? {
+        let path = (name as NSString).expandingTildeInPath
+        if path.hasPrefix("/"), FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+        let entries = MediaLibrary.shared.entries
+        let wanted = name.lowercased()
+        return entries.first { $0.url.lastPathComponent.lowercased() == wanted }?.url
+            ?? entries.first { $0.url.deletingPathExtension().lastPathComponent.lowercased() == wanted }?.url
+            ?? entries.first { $0.url.lastPathComponent.lowercased().contains(wanted) }?.url
+    }
+
+    private static func addMedia(_ args: [String: Any], session s: EditorSession) async throws -> Any {
+        guard let name = args["file"] as? String, let url = findFile(name), let kind = MediaLibrary.kind(of: url) else {
+            throw Failure("No library file or path matches \"\(args["file"] ?? "")\". See list_library.")
+        }
+        // The file's details (size, length): from the project if it's used already, else read now.
+        let source: SourceMedia
+        if let known = s.project.sources.first(where: { $0.location.path == url.path }) {
+            source = known
+        } else {
+            do { source = try await MediaFiles.probe(url) }
+            catch { throw Failure("Couldn't read \(url.lastPathComponent): \(error.localizedDescription)") }
+        }
+        let duration = s.resolved.duration
+        var start = double(args["start"]) ?? s.playhead
+        var end = double(args["end"]) ?? (start + (kind == .image ? EditorSession.stillSeconds : source.duration))
+        let whole = (args["whole_video"] as? Bool) == true
+        if whole { start = 0; end = duration }
+        start = max(0, min(start, duration)); end = min(max(end, start + 0.1), max(duration, start + 0.1))
+
+        // Where it goes on the frame.
+        var transform = EditorSession.defaultTransform(source, kind: kind, canvas: s.video.canvas)
+        let aspect = source.pixelWidth > 0 ? Double(source.pixelHeight) / Double(source.pixelWidth) : 9.0 / 16
+        if let raw = args["position"] as? String {
+            guard let place = Placement(rawValue: raw) else { throw Failure("Unknown position \(raw).") }
+            transform = place.transform(scale: double(args["scale"]) ?? 0.15, aspect: aspect, canvas: s.video.canvas)
+        } else if let scale = double(args["scale"]) {
+            transform = Placement.center.transform(scale: scale, aspect: aspect, canvas: s.video.canvas)
+        }
+
+        // A whole-video item stays at fixed times; otherwise it's attached to the words, like a drop.
+        let anchorStart: Anchor = whole ? .absolute(start) : s.resolved.anchor(at: start)
+        let anchorEnd: Anchor = switch anchorStart {
+        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + (end - start))
+        case .absolute(let t): .absolute(t + (end - start))
+        }
+        var item = Item(start: anchorStart, end: anchorEnd, content: .media(source.id, speechLocked: false), transform: transform)
+        if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
+        let layerKind: LayerKind = switch kind {
+        case .image: .image
+        case .video: .video
+        case .audio: source.duration < 15 ? .sound : .music
+        }
+        if layerKind == .music { item.duck = AudioEnvelope.defaultDuck }
+
+        var ops: [EditOperation] = []
+        if s.project.source(source.id) == nil { ops.append(.addSource(source)) }
+        let span = TimeRange(start, end)
+        let layerID: LayerID
+        if let free = s.video.layers.last(where: { $0.kind == layerKind && !$0.items.contains { s.resolved.itemTimes[$0.id]?.overlaps(span) ?? false } }) {
+            layerID = free.id
+        } else {
+            let layer = Layer(name: layerKind == .image ? "Images" : layerKind == .video ? "Video overlays" : layerKind == .music ? "Music" : "Sounds",
+                              kind: layerKind)
+            ops.append(.addLayer(s.videoID, layer))
+            layerID = layer.id
+        }
+        ops.append(.insertItem(s.videoID, layerID, item))
+        s.perform(ops, label: "Add \(source.name)")
+        return ["id": item.id.uuid.uuidString, "start": round(start), "end": round(end),
+                "x": round(transform.x), "y": round(transform.y), "scale": round(transform.scale)]
+    }
+
+    private static func addTitle(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        guard let text = args["text"] as? String, !text.isEmpty else { throw Failure("A title needs text.") }
+        if let style = args["style"] as? String {
+            guard TitleRenderer.styles.contains(style) else { throw Failure("Unknown style \(style).") }
+            EditorSession.lastTitleStyle = style
+        }
+        let start = double(args["start"]) ?? s.playhead
+        s.selection = .none
+        s.seek(to: start)
+        s.addTitle(text: text)
+        guard case .item(let id) = s.selection else { throw Failure("Couldn't add the title.") }
+        if let end = double(args["end"]), var item = s.video.item(id)?.item {
+            item.end = endAnchor(end, after: item.start, session: s)
+            s.updateItem(item, label: "Change end of title")
+        }
+        return ["id": id.uuid.uuidString, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
+    }
+
+    /// An end anchor at `end` seconds, of the same kind as the start (same word, or fixed).
+    private static func endAnchor(_ end: Double, after start: Anchor, session s: EditorSession) -> Anchor {
+        switch start {
+        case .word(let id, let edge, let offset):
+            let startTime = s.resolved.resolve(start)
+            return .word(id, edge: edge, offset: offset + max(0.1, end - startTime))
+        case .absolute(let t): return .absolute(max(t + 0.1, end))
+        }
+    }
+
+    private static func updateItem(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        guard let raw = args["id"] as? String, let id = itemID(raw), var (item, _) = s.video.item(id) else {
+            throw Failure("Unknown item id. Use the ids from get_overview.")
+        }
+        let original = s.resolved.itemTimes[id] ?? TimeRange(0, 0)
+        let length = original.duration
+        if let start = double(args["start"]) {
+            item.start = (item.start.isAbsolute) ? .absolute(max(0, start)) : s.resolved.anchor(at: max(0, start))
+            item.end = endAnchor(double(args["end"]) ?? start + length, after: item.start, session: s)
+        } else if let end = double(args["end"]) {
+            item.end = endAnchor(end, after: item.start, session: s)
+        }
+        let aspect: Double = {
+            if case .media(let sid, _) = item.content, let src = s.project.source(sid), src.pixelWidth > 0 {
+                return Double(src.pixelHeight) / Double(src.pixelWidth)
+            }
+            return 9.0 / 16
+        }()
+        if let raw = args["position"] as? String {
+            guard let place = Placement(rawValue: raw) else { throw Failure("Unknown position \(raw).") }
+            item.transform = place.transform(scale: double(args["scale"]) ?? item.transform.scale, aspect: aspect, canvas: s.video.canvas)
+        } else if let scale = double(args["scale"]) {
+            item.transform.scale = scale
+        }
+        if let x = double(args["x"]) { item.transform.x = x }
+        if let y = double(args["y"]) { item.transform.y = y }
+        if let text = args["text"] as? String, case .title(_, let style) = item.content { item.content = .title(text: text, style: style) }
+        if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
+        s.updateItem(item, label: "Change \(item.label)")
+        return ["id": raw, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
+    }
+
+    private static func cut(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let before = s.resolved.duration
+        if let a = args["from_word"] as? Int, let b = args["to_word"] as? Int {
+            let words = s.resolved.keptWords
+            guard words.indices.contains(a), words.indices.contains(b), a <= b else {
+                throw Failure("Word numbers must be between 0 and \(words.count - 1), from ≤ to.")
+            }
+            s.perform(.deleteWords(s.videoID, from: words[a], through: words[b]), label: "Cut words")
+        } else if let from = double(args["from"]), let to = double(args["to"]), to > from {
+            s.perform(.deleteRange(s.videoID, TimeRange(from, to)), label: "Cut")
+        } else {
+            throw Failure("Give from/to (seconds) or from_word/to_word.")
+        }
+        return ["removed_seconds": round(before - s.resolved.duration), "duration": round(s.resolved.duration)]
+    }
+
+    private static func insertCombo(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let name = (args["name"] as? String ?? "").lowercased()
+        guard let combo = ComboStore.shared.combos.first(where: { $0.name.lowercased() == name })
+                ?? ComboStore.shared.combos.first(where: { $0.name.lowercased().contains(name) }) else {
+            throw Failure("No combo called \"\(args["name"] ?? "")\". See list_library.")
+        }
+        if let from = double(args["from"]), let to = double(args["to"]), to > from {
+            s.selection = .range(TimeRange(from, to))
+        } else {
+            s.selection = .none
+            s.seek(to: double(args["at"]) ?? s.playhead)
+        }
+        s.insertCombo(combo.id)
+        return ["inserted": combo.name, "selected": s.selectedItemIDs.map(\.uuid.uuidString)]
+    }
+
+    private static func setScene(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        guard let at = double(args["at"]), let placed = s.scenePiece(at: at) else { throw Failure("No scene at that time.") }
+        if let z = double(args["zoom"]) {
+            s.setSceneZoom(placed.segment.id, z <= 1.001 ? nil : Zoom(amount: min(2, z), easeSeconds: EditorSession.defaultZoom.easeSeconds))
+        }
+        if let v = double(args["volume"]) { s.setSceneVolume(placed.segment.id, v) }
+        return ["scene_start": round(s.resolved.sceneTime(of: placed.index).start)]
+    }
+
+    private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        if (args["whole_video"] as? Bool) == true {
+            s.addCaptionsToWholeVideo()
+        } else if let from = double(args["from"]), let to = double(args["to"]) {
+            let r = s.resolved
+            let words = r.keptWords.filter { id in r.wordTimes[id].map { $0.end > from && $0.start < to } ?? false }
+            guard let a = words.first, let b = words.last else { throw Failure("No words between those times.") }
+            s.selection = .words(from: a, through: b)
+            s.addCaptionsToSelection()
+        } else {
+            throw Failure("Give from/to (seconds) or whole_video.")
+        }
+        return ["ok": true]
+    }
+}
+
+extension Anchor {
+    var isAbsolute: Bool { if case .absolute = self { true } else { false } }
+}
+
+extension Video {
+    /// The spine pieces of each scene, in order.
+    func sceneStarts(_ resolved: ResolvedVideo) -> [Range<Int>] {
+        var scenes: [Range<Int>] = []
+        var i = 0
+        while i < spine.count {
+            let r = scene(containing: i)
+            scenes.append(r)
+            i = max(r.upperBound, i + 1)
+        }
+        return scenes
+    }
+}

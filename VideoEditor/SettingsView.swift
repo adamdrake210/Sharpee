@@ -61,6 +61,7 @@ struct SettingsView: View {
                 Text("\"Make YouTube-ready\" brings the export to this loudness. YouTube plays videos at about −14 LUFS; podcasts often use −16.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
+            AgentAPISettings()
             Section {
                 SecureField("Anthropic API key", text: $key, prompt: Text(saved ? "Saved in the Keychain" : "sk-ant-…"))
                     .onSubmit(save)
