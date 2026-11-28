@@ -94,6 +94,8 @@ final class TimelineView: NSView {
     struct ItemMove {
         let item: Item
         let original: TimeRange
+        /// The other selected items, which move along by the same amount.
+        var others: [(item: Item, original: TimeRange)] = []
         /// The timeline time where the mouse went down.
         let grab: Double
         var start: Double
@@ -110,7 +112,9 @@ final class TimelineView: NSView {
     }
     /// While resizing or moving an item: its new time range (and, for media whose start was
     /// trimmed, how far into its file it now starts), drawn instead of the old ones.
-    private(set) var itemResizePreview: (id: ItemID, time: TimeRange, mediaOffset: Double?)?
+    /// Items being resized or moved: where they'd go (and, for a trimmed start, how far into
+    /// their file they'd start).
+    private(set) var itemPreviews: [ItemID: (time: TimeRange, mediaOffset: Double?)] = [:]
     struct Trim {
         let segment: ResolvedVideo.PlacedSegment
         let atStart: Bool
@@ -517,18 +521,28 @@ final class TimelineView: NSView {
         case .header:
             break
         case .clip(let id):
+            // ⇧- or ⌘-click adds the item to the selection (or takes it out), to copy, move
+            // or delete several items together (QUICK-001).
+            if !event.modifierFlags.intersection([.shift, .command]).isEmpty {
+                session.toggleSelected(id)
+                return
+            }
             if let (clip, atStart) = itemEdge(at: p) {
                 // Grab an item's edge to make it cover more or fewer words.
                 session.selection = .item(clip.item.id)
                 dragMode = .resizeItem(ItemResize(item: clip.item, atStart: atStart, original: clip.time,
                                                   anchor: atStart ? clip.item.start : clip.item.end, time: clip.time))
             } else {
-                session.selection = .item(id)
+                // Clicking one of several selected items keeps them all selected, so they can
+                // be dragged together.
+                if !session.isSelected(id) { session.selection = .item(id) }
                 // Dragging the middle moves the whole item left or right (not captions,
                 // which follow the whole script).
-                if let clip = data.rows.lazy.flatMap(\.clips).first(where: { $0.item.id == id }),
-                   Self.isMovable(clip.item) {
+                let clips = data.rows.lazy.flatMap(\.clips)
+                if let clip = clips.first(where: { $0.item.id == id }), Self.isMovable(clip.item) {
+                    let others = clips.filter { $0.item.id != id && self.session.isSelected($0.item.id) && Self.isMovable($0.item) }
                     dragMode = .moveItem(ItemMove(item: clip.item, original: clip.time,
+                                                  others: others.map { ($0.item, $0.time) },
                                                   grab: pointerTime(p), start: clip.time.start))
                 }
             }
@@ -609,16 +623,22 @@ final class TimelineView: NSView {
             resize.anchor = anchor
             resize.time = resize.atStart ? TimeRange(edge, resize.original.end) : TimeRange(resize.original.start, edge)
             dragMode = .resizeItem(resize)
-            itemResizePreview = (resize.item.id, resize.time, mediaOffset(resize))
+            itemPreviews = [resize.item.id: (resize.time, mediaOffset(resize))]
             needsDisplay = true
         case .moveItem(var move):
             let t = pointerTime(p)
             guard move.dragged || abs(x(for: t) - x(for: move.grab)) > 3 else { return }
             move.dragged = true
             move.start = movedStart(move, pointer: t)
+            // Several selected items move together; none goes before 0:00.
+            let earliest = move.others.map(\.original.start).min() ?? move.original.start
+            move.start = max(move.start, move.original.start - earliest)
             dragMode = .moveItem(move)
-            itemResizePreview = (move.item.id, TimeRange(move.start, move.start + move.original.duration),
-                                 move.item.mediaOffset)
+            let delta = move.start - move.original.start
+            itemPreviews = [:]
+            for (item, original) in [(move.item, move.original)] + move.others {
+                itemPreviews[item.id] = (TimeRange(original.start + delta, original.end + delta), item.mediaOffset)
+            }
             NSCursor.closedHand.set()
             needsDisplay = true
         case .fade(var drag):
@@ -645,8 +665,17 @@ final class TimelineView: NSView {
             session.moveItemEdge(resize.item, atStart: resize.atStart, to: resize.anchor,
                                  from: resize.original, newTime: resize.time)
         }
-        if case .moveItem(let move) = dragMode, move.dragged, abs(move.start - move.original.start) > 0.0001 {
-            session.moveItem(move.item, from: move.original, toStart: move.start)
+        if case .moveItem(let move) = dragMode {
+            if move.dragged, abs(move.start - move.original.start) > 0.0001 {
+                if move.others.isEmpty {
+                    session.moveItem(move.item, from: move.original, toStart: move.start)
+                } else {
+                    session.moveItems([(move.item, move.original)] + move.others, by: move.start - move.original.start)
+                }
+            } else if !move.dragged, !move.others.isEmpty {
+                // A click (no drag) on one of several selected items selects just that one.
+                session.selection = .item(move.item.id)
+            }
         }
         if case .fade(let drag) = dragMode {
             var item = drag.item
@@ -658,7 +687,7 @@ final class TimelineView: NSView {
         }
         trimPreview = nil
         fadePreview = nil
-        itemResizePreview = nil
+        itemPreviews = [:]
         dragMode = .none
         needsDisplay = true
     }

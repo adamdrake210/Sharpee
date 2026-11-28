@@ -34,6 +34,7 @@ extension TimelineView {
     // MARK: - Lanes
 
     private func drawLanes(rows: [NSRect]) {
+        let selectedIDs = session.selectedItemIDs
         let selectedID: ItemID? = { if case .item(let id) = session.selection { id } else { nil } }()
         let selectedGroup = selectedID.flatMap { id in data.rows.lazy.flatMap(\.clips).first { $0.item.id == id }?.item.groupID }
 
@@ -50,7 +51,7 @@ extension TimelineView {
                         return TimelineData.Clip(item: f, time: c.time, label: c.label,
                                                  speechLocked: c.speechLocked, anchoredToWord: c.anchoredToWord)
                     }
-                    guard let r = itemResizePreview, r.id == c.item.id else { return c }
+                    guard let r = itemPreviews[c.item.id] else { return c }
                     var item = c.item
                     item.mediaOffset = r.mediaOffset
                     return TimelineData.Clip(item: item, time: r.time, label: c.label,
@@ -58,12 +59,12 @@ extension TimelineView {
                 }
                 // Sound and music rows are taller and show each clip's waveform.
                 let showWave: Bool = { if case .audio = row.kind { true } else { false } }()
-                for clip in clips where isVisible(clip.time) && clip.item.id != selectedID {
+                for clip in clips where isVisible(clip.time) && !selectedIDs.contains(clip.item.id) {
                     let sibling = selectedGroup != nil && clip.item.groupID == selectedGroup
                     drawClip(clip, in: rect, colors: colors, selected: false, sibling: sibling, waveform: showWave)
                 }
-                // The selected clip last, so its ring sits above its neighbours.
-                if let clip = clips.first(where: { $0.item.id == selectedID }), isVisible(clip.time) {
+                // The selected clips last, so their rings sit above their neighbours.
+                for clip in clips where isVisible(clip.time) && selectedIDs.contains(clip.item.id) {
                     drawClip(clip, in: rect, colors: colors, selected: true, sibling: false, waveform: showWave)
                 }
             }

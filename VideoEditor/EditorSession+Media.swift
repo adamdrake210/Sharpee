@@ -85,6 +85,20 @@ extension EditorSession {
     /// follows the speech when earlier parts are cut; an item that wasn't attached to speech
     /// (a music bed from 0:00) stays at a fixed time.
     func moveItem(_ item: Item, from original: TimeRange, toStart start: Double) {
+        updateItem(moved(item, from: original, toStart: start), label: "Move \(item.label)")
+    }
+
+    /// Moves several items by the same number of seconds, as one edit (dragging one of
+    /// several selected items). None goes before 0:00.
+    func moveItems(_ items: [(item: Item, original: TimeRange)], by seconds: Double) {
+        guard let earliest = items.map(\.original.start).min() else { return }
+        let delta = max(seconds, -earliest)
+        let ops = items.map { EditOperation.updateItem(videoID, moved($0.item, from: $0.original, toStart: $0.original.start + delta)) }
+        perform(ops, label: "Move \(items.count) items")
+    }
+
+    /// The item moved so it starts at `start`, keeping its length (see `moveItem`).
+    private func moved(_ item: Item, from original: TimeRange, toStart start: Double) -> Item {
         let start = max(0, start)
         let length = original.duration
         var item = item
@@ -98,7 +112,7 @@ extension EditorSession {
             case .absolute(let t): .absolute(t + length)
             }
         }
-        updateItem(item, label: "Move \(item.label)")
+        return item
     }
 
     /// An item for a dropped file on a suitable layer with room for it, or on a new layer.
@@ -176,16 +190,6 @@ extension ResolvedVideo {
             for item in layer.items { if case .media(let id, _) = item.content { ids.insert(id) } }
         }
         return ids
-    }
-}
-
-extension MediaLocation {
-    /// The file path this location was last known at (collected/recorded: relative).
-    var path: String {
-        switch self {
-        case .referenced(let path, _): path
-        case .collected(let p), .recorded(let p): p
-        }
     }
 }
 

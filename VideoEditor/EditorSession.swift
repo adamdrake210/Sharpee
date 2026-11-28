@@ -10,6 +10,8 @@ enum Selection: Equatable {
     case words(from: WordID, through: WordID)
     /// A layer item (title, caption, image…).
     case item(ItemID)
+    /// Two or more layer items (⇧- or ⌘-click), to copy, move or delete together (QUICK-001).
+    case items(Set<ItemID>)
     /// The pause after a word.
     case gap(afterWord: WordID)
     /// A stretch of the timeline (seconds), dragged out on the scene row. Delete cuts it,
@@ -350,6 +352,33 @@ final class EditorSession {
         return nil
     }
 
+    /// Every selected layer item (one or several).
+    var selectedItemIDs: Set<ItemID> {
+        switch selection {
+        case .item(let id): [id]
+        case .items(let ids): ids
+        default: []
+        }
+    }
+
+    func isSelected(_ id: ItemID) -> Bool { selectedItemIDs.contains(id) }
+
+    /// Selects these items: none, one (its inspector shows) or several.
+    func select(items ids: Set<ItemID>) {
+        selection = switch ids.count {
+        case 0: .none
+        case 1: .item(ids.first!)
+        default: .items(ids)
+        }
+    }
+
+    /// ⇧- or ⌘-click: adds an item to the selected items, or takes it out again.
+    func toggleSelected(_ id: ItemID) {
+        var ids = selectedItemIDs
+        if ids.contains(id) { ids.remove(id) } else { ids.insert(id) }
+        select(items: ids)
+    }
+
     // MARK: Actions
 
     /// Applies an edit through the Editor (so it can be undone). Refused edits show an alert.
@@ -395,6 +424,9 @@ final class EditorSession {
             selection = .none
         case .item(let id):
             perform(.deleteItems(videoID, [id]), label: "Delete item")
+            selection = .none
+        case .items(let ids):
+            perform(.deleteItems(videoID, Array(ids)), label: "Delete \(ids.count) items")
             selection = .none
         case .gap:
             // Delete on a selected pause removes all of it, from the end of one word to the
@@ -480,6 +512,7 @@ final class EditorSession {
 
     private func clampAfterEdit() {
         if playhead > duration { playhead = duration }
-        if case .item(let id) = selection, video.item(id) == nil { selection = .none }
+        let ids = selectedItemIDs
+        if !ids.isEmpty { select(items: ids.filter { video.item($0) != nil }) }
     }
 }

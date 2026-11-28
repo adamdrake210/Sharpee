@@ -188,6 +188,20 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   bounce) or Slide (rises into place); 0.35 s each. New titles get the ones chosen last
   (Pop in, Fade out at first).
 
+## Copy and paste items
+
+- **⇧-click** or **⌘-click** items on the timeline (or the preview) to select several, e.g. a
+  title and the sound effect under it. The inspector lists them; click one to edit just it.
+- **⌘C** copies them, **⌘V** pastes them at the playhead with the same timing between them,
+  as one undo step (QUICK-001). Move the playhead and press ⌘V again to paste them again
+  (QUICK-007). **⌘X** cuts; right-click an item for Copy / Cut / Paste at Playhead / Delete.
+- Pasted items land on the layers they came from when there's room, otherwise on a new layer
+  of the same kind. They're attached to the words spoken where they land, and stay selected.
+- Dragging one of several selected items moves them all; **Delete** deletes them all.
+- The copied items are kept inside the app (not on the system clipboard), so they can be
+  pasted into another open project too; files they use are added to that project.
+- Captions aren't copied: they belong to the words they caption.
+
 ## Scene properties
 
 With no title, caption or overlay selected, the inspector shows the **scene under the

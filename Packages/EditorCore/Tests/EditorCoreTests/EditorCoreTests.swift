@@ -1047,3 +1047,90 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(abs((a - b) - 6.02) < 0.01)
     }
 }
+
+@Suite struct FragmentTests {
+    /// A title at 3–6 s and a sound at 3–4 s on their own layers (words start every 1.5 s).
+    func titleAndBoom() throws -> (Project, VideoID, Item, Item, SourceMedia) {
+        var (p, vid, _) = makeSimpleProject()
+        let boom = SourceMedia(name: "boom.wav", location: .referenced(path: "/lib/boom.wav", bookmark: nil),
+                               kind: .audio, duration: 1, fps: 0, pixelWidth: 0, pixelHeight: 0)
+        let titles = Layer(name: "Titles", kind: .title), sounds = Layer(name: "Sounds", kind: .sound)
+        let title = Item(start: .absolute(3), end: .absolute(6), content: .title(text: "Hi", style: "Bold"))
+        var sound = Item(start: .absolute(3), end: .absolute(4), content: .media(boom.id, speechLocked: false))
+        sound.volume = 0.5
+        try p.apply(.addSource(boom))
+        try p.apply(.addLayer(vid, titles)); try p.apply(.addLayer(vid, sounds))
+        try p.apply(.insertItem(vid, titles.id, title)); try p.apply(.insertItem(vid, sounds.id, sound))
+        return (p, vid, title, sound, boom)
+    }
+
+    func times(_ p: Project, _ ids: [ItemID]) -> [TimeRange] {
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        return ids.compactMap { r.itemTimes[$0] }
+    }
+
+    @Test func pasteKeepsTheTimingBetweenItems() throws {
+        var (p, vid, title, sound, _) = try titleAndBoom()
+        let fragment = try #require(Fragment(items: [sound.id, title.id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        #expect(fragment.parts.map(\.layerName) == ["Titles", "Sounds"])      // back to front
+        #expect(fragment.length == 3)
+
+        // Pasted twice (QUICK-007): both land on the layers they came from, which have room.
+        for at in [8.0, 12.0] {
+            let (ops, ids) = fragment.pasteOperations(into: p, video: vid, at: at)
+            for op in ops { try p.apply(op) }
+            #expect(times(p, ids).map { ($0.start * 1000).rounded() / 1000 } == [at, at])
+            #expect(times(p, ids).map(\.duration).map { ($0 * 1000).rounded() / 1000 } == [3, 1])
+        }
+        #expect(p.videos[0].layers.count == 2)
+        #expect(p.videos[0].layers.map(\.items.count) == [3, 3])
+        #expect(p.sources.count == 2)                                         // the sound wasn't added again
+        // The copy keeps the item's settings, with a new id, attached to the word spoken there.
+        let pasted = try #require(p.videos[0].layers[1].items.last)
+        #expect(pasted.volume == 0.5 && pasted.id != sound.id)
+        if case .word = pasted.start {} else { Issue.record("not attached to a word") }
+    }
+
+    @Test func overlappingPasteGoesOnANewLayer() throws {
+        var (p, vid, title, sound, _) = try titleAndBoom()
+        let fragment = try #require(Fragment(items: [title.id, sound.id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        let (ops, _) = fragment.pasteOperations(into: p, video: vid, at: 3.5)   // overlaps both
+        for op in ops { try p.apply(op) }
+        #expect(p.videos[0].layers.map(\.kind) == [.title, .sound, .title, .sound])
+    }
+
+    @Test func fittingToASelectionStretchesTitlesOnly() throws {
+        var (p, vid, title, sound, _) = try titleAndBoom()
+        let fragment = try #require(Fragment(items: [title.id, sound.id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        let (ops, ids) = fragment.pasteOperations(into: p, video: vid, at: 0, fitting: TimeRange(7.5, 13.5))
+        for op in ops { try p.apply(op) }
+        let t = times(p, ids)
+        #expect(t[0] == TimeRange(7.5, 13.5))          // the title covers the selection
+        #expect(t[1].start == 7.5 && abs(t[1].duration - 1) < 1e-9)   // the sound keeps its length
+    }
+
+    @Test func pastingIntoAnotherProjectAddsTheFile() throws {
+        let (p, _, title, sound, boom) = try titleAndBoom()
+        let fragment = try #require(Fragment(items: [title.id, sound.id],
+                                             resolved: ResolvedVideo(project: p, video: p.videos[0]), project: p))
+        var (other, vid, _) = makeSimpleProject()
+        let (ops, ids) = fragment.pasteOperations(into: other, video: vid, at: 1.5, group: GroupID(), comboName: "Boom")
+        for op in ops { try other.apply(op) }
+        #expect(other.source(boom.id)?.name == "boom.wav")
+        #expect(times(other, ids).count == 2)
+        let items = other.videos[0].layers.flatMap(\.items)
+        #expect(Set(items.compactMap(\.groupID)).count == 1 && items.allSatisfy { $0.comboName == "Boom" })
+    }
+
+    @Test func captionsAreNotCopied() throws {
+        let (p, _, _, _, _) = try titleAndBoom()
+        var q = p
+        let layer = Layer(name: "Captions", kind: .caption)
+        let caption = Item(start: .absolute(0), end: .absolute(5), content: .captions(Captions()))
+        try q.apply(.addLayer(q.videos[0].id, layer)); try q.apply(.insertItem(q.videos[0].id, layer.id, caption))
+        #expect(Fragment(items: [caption.id], resolved: ResolvedVideo(project: q, video: q.videos[0]), project: q) == nil)
+    }
+}

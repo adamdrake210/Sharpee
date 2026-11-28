@@ -114,7 +114,7 @@ struct PreviewCanvas: View {
         var entries: [Entry] = []
         for layer in session.video.layers where !layer.kind.isAudio {
             for item in layer.items {
-                let isSelected = session.selection == .item(item.id)
+                let isSelected = session.isSelected(item.id)
                 if let r = session.resolved.itemTimes[item.id], r.contains(t) || isSelected {
                     entries.append(Entry(item: item, kind: layer.kind))
                 }
@@ -139,7 +139,7 @@ struct PreviewCanvas: View {
     /// can still be seen and moved.
     @ViewBuilder
     private func captionOverlay(_ item: Item, captions: Captions, canvas: CGSize) -> some View {
-        let selected = session.selection == .item(item.id)
+        let selected = session.isSelected(item.id)
         let cues = session.captionCues(item)
         let t = session.playhead
         let cue = CaptionCues.cue(at: t, in: cues) ?? (selected ? (cues.first { $0.time.start >= t } ?? cues.last) : nil)
@@ -166,7 +166,7 @@ struct PreviewCanvas: View {
                 }
                 .fixedSize()
                 .offset(x: f.minX / scale, y: f.minY / scale)
-                .onTapGesture { session.selection = .item(item.id) }
+                .onTapGesture { session.tapItem(item.id) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: true))
         }
     }
@@ -174,7 +174,7 @@ struct PreviewCanvas: View {
     /// A title, drawn by the same renderer as the export (at the preview's own pixel size).
     @ViewBuilder
     private func titleOverlay(_ item: Item, text: String, style: String, kind: LayerKind, canvas: CGSize) -> some View {
-        let selected = session.selection == .item(item.id)
+        let selected = session.isSelected(item.id)
         let scale = max(1, displayScale)
         let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
         let transform = selected ? dragged(item.transform) : item.transform
@@ -198,7 +198,7 @@ struct PreviewCanvas: View {
                 }
                 .fixedSize()
                 .offset(x: f.minX / scale, y: f.minY / scale)
-                .onTapGesture { session.selection = .item(item.id) }
+                .onTapGesture { session.tapItem(item.id) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
         }
     }
@@ -210,7 +210,7 @@ struct PreviewCanvas: View {
         let a = TextAnimation.state(at: session.playhead - r.start, length: r.duration,
                                     in: item.animateIn, out: item.animateOut)
         // Keep a selected title visible enough to grab.
-        return session.selection == .item(item.id) ? (max(a.opacity, 0.35), a.scale, a.rise) : a
+        return session.isSelected(item.id) ? (max(a.opacity, 0.35), a.scale, a.rise) : a
     }
 
     /// Height ÷ width of a media item's picture (16:9 if unknown).
@@ -228,7 +228,7 @@ struct PreviewCanvas: View {
 
     @ViewBuilder
     private func boxOverlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
-        let selected = session.selection == .item(item.id)
+        let selected = session.isSelected(item.id)
         let origin = selected ? (dragPosition ?? CGPoint(x: item.transform.x, y: item.transform.y))
                               : CGPoint(x: item.transform.x, y: item.transform.y)
         OverlayContent(item: item, kind: kind, canvasHeight: canvas.height, aspect: mediaAspect(item))
@@ -244,7 +244,7 @@ struct PreviewCanvas: View {
             }
             .fixedSize()
             .offset(x: origin.x * canvas.width, y: origin.y * canvas.height)
-            .onTapGesture { session.selection = .item(item.id) }
+            .onTapGesture { session.tapItem(item.id) }
             .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
     }
 

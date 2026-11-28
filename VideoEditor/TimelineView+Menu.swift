@@ -2,10 +2,11 @@ import AppKit
 import EditorCore
 
 /// Right-click on a scene in the timeline (QUICK-006): Zoom straight from the menu, instead
-/// of cut → select → zoom → type an amount.
+/// of cut → select → zoom → type an amount. (On a layer item: Copy, Paste… in `itemMenu`.)
 extension TimelineView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let p = convert(event.locationInWindow, from: nil)
+        if case .clip(let id) = hit(at: p) { return itemMenu(for: id) }
         guard case .spine = hit(at: p),
               let placed = session.scenePiece(at: max(0, min(session.resolved.duration, time(for: p.x)))) else { return nil }
         let current = placed.segment.zoom

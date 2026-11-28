@@ -238,14 +238,21 @@ extension TranscriptTextView {
         }
     }
 
-    /// ⌘C with a word selection copies the words. `copy(_:)` is what Edit ▸ Copy sends to the
-    /// first responder; `performKeyEquivalent` is a fallback if no menu item handles ⌘C.
+    /// ⌘C with a word selection copies the words; with layer items selected (e.g. clicked in
+    /// the preview) it copies the items. `copy(_:)` is what Edit ▸ Copy sends to the first
+    /// responder; `performKeyEquivalent` is a fallback if no menu item handles ⌘C.
     @objc func copy(_ sender: Any?) {
+        if session.canCopyItems { session.copyItems(); return }
         guard case .words(let a, let b) = session.selection else { NSSound.beep(); return }
         let text = session.plainText(from: a, through: b)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+
+    /// ⌘X / ⌘V: copied layer items, cut or pasted at the playhead (QUICK-001). Words aren't
+    /// pasted: the transcript is what was said.
+    @objc func cut(_ sender: Any?) { session.cutItems() }
+    @objc func paste(_ sender: Any?) { session.pasteItems() }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if window?.firstResponder === self,
@@ -371,8 +378,10 @@ extension TranscriptTextView: NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(copy(_:)) {
             if case .words = session.selection { return true }
-            return false
+            return session.canCopyItems
         }
+        if item.action == #selector(cut(_:)) { return session.canCopyItems }
+        if item.action == #selector(paste(_:)) { return session.canPasteItems }
         return true
     }
 }

@@ -328,6 +328,22 @@ enum LaunchOptions {
                 app.session.seek(to: t)
                 app.session.addTitle(text: parts[1])
             }
+            // -testCopyPaste "20;30": selects every item on a layer (captions aren't copied),
+            // copies them with ⌘C and pastes them at 20 s and at 30 s (⌘V); the last paste stays
+            // selected. -testMoveSelected 1.5 then drags the selected items 1.5 s later together.
+            if let times = defaults.string(forKey: "testCopyPaste")?.split(separator: ";").compactMap({ Double($0) }) {
+                // Pasted items attach to the words spoken there: wait for the transcript.
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                app.session.select(items: Set(app.session.video.layers.flatMap(\.items).map(\.id)))
+                app.session.copyItems()
+                for t in times { app.session.seek(to: t); app.session.pasteItems() }
+            }
+            if defaults.object(forKey: "testMoveSelected") != nil {
+                let moves = app.session.selectedItemIDs.compactMap { id in
+                    app.session.video.item(id).flatMap { found in app.session.resolved.itemTimes[id].map { (found.item, $0) } }
+                }
+                app.session.moveItems(moves, by: defaults.double(forKey: "testMoveSelected"))
+            }
             // -testChaptersTo file.txt: writes the chapters (as copied) to a file, so testing
             // doesn't overwrite the clipboard.
             if let path = defaults.string(forKey: "testChaptersTo") {

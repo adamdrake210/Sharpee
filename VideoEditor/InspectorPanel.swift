@@ -9,7 +9,9 @@ struct InspectorPanel: View {
 
     var body: some View {
         Group {
-            if let (item, layer) = session.selectedItem {
+            if case .items(let ids) = session.selection {
+                MultiItemInspector(session: session, ids: ids)
+            } else if let (item, layer) = session.selectedItem {
                 switch item.content {
                 case .title:
                     TitleInspector(session: session, item: item, layer: layer)
