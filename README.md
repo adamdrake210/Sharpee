@@ -275,6 +275,21 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - Combos are kept in the app's preferences. Files they use (sounds, images) are referenced
   where they are, so keep them in the library folder.
 
+## Editing skills (Settings ▸ AI)
+
+- **Skills** are your written instructions for a kind of edit, e.g. "Shorts editing": how long,
+  what makes a good hook, captions, titles (AI-001). Each has a name, a "use when…" line and the
+  instructions (Markdown). Settings (⌘,) ▸ **AI** ▸ Editing skills: New Skill, Edit, delete
+  (to the Trash), Show in Finder. They're files in
+  `~/Library/Application Support/VideoEditor/Skills`, so any text editor (or Claude Code) can
+  edit them too; Reload picks up outside changes. A starter "Shorts editing" skill is there on
+  first launch, to rewrite in your own words.
+- The ⌘K assistant and agents over MCP are told which skills exist (name + use when) and read
+  the right one with `read_skill` before that kind of edit; New Short with AI always reads a
+  Shorts skill first if there is one. Your skill wins over the built-in advice.
+- Settings now has two tabs: **General** (library, vocabulary, zoom, loudness) and **AI** (Claude
+  API key, editing skills, agent API).
+
 ## Ask Claude (⌘K)
 
 - Click **Ask AI or run a command** in the toolbar (or press **⌘K**), type an instruction and

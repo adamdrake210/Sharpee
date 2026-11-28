@@ -1402,3 +1402,15 @@ extension Fragment.Paste {
         #expect(after.wordTimes[words[4].id].map { $0.start < 1 } == true)
     }
 }
+
+@Suite struct SkillTests {
+    @Test func skillsSurviveTheirFileAndPlainFilesWork() {
+        let skill = Skill(name: "Shorts editing", useWhen: "making a Short", body: "- Hook first\n- Under 60 s")
+        let back = Skill.parse(skill.markdown, fileName: "whatever")
+        #expect(back == skill)
+        #expect(skill.fileName == "Shorts editing.md")
+        let plain = Skill.parse("Always zoom 111% on a new topic.", fileName: "Zooms")
+        #expect(plain.name == "Zooms" && plain.useWhen.isEmpty && plain.body == "Always zoom 111% on a new topic.")
+        #expect(Skill(name: "A/B: test", useWhen: "", body: "").fileName == "A-B- test.md")
+    }
+}

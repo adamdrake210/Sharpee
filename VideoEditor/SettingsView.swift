@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import EditorCore
 
-/// The Settings window (⌘,): the media library folder (LIB-003) and the Anthropic API key
-/// used to translate subtitles (CAP-007). The key is kept in the Keychain, not in the project or the app's preferences.
+/// The Settings window (⌘,), in two tabs. General: the media library folder (LIB-003), the
+/// vocabulary, default zoom and export loudness. AI: the Anthropic API key (kept in the Keychain,
+/// not in the project or the app's preferences), the editing skills and the agent API.
 struct SettingsView: View {
     @State private var key = ""
     @State private var saved = APIKeyStore.key != nil
@@ -11,8 +12,12 @@ struct SettingsView: View {
     @State private var zoom = EditorSession.defaultZoom
     @State private var loudness = EditorSession.loudnessTarget
 
+    /// The open tab (remembered; `-SettingsTab ai` opens the AI tab, for testing).
+    @AppStorage("SettingsTab") private var tab = "general"
+
     var body: some View {
-        Form {
+        TabView(selection: $tab) {
+            Form {
             Section {
                 HStack {
                     Text(libraryPath).lineLimit(1).truncationMode(.middle)
@@ -61,7 +66,13 @@ struct SettingsView: View {
                 Text("\"Make YouTube-ready\" brings the export to this loudness. YouTube plays videos at about −14 LUFS; podcasts often use −16.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            AgentAPISettings()
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("General", systemImage: "gearshape") }
+            .tag("general")
+
+            // AI: the Anthropic key, the editing skills the AI follows (AI-001) and the agent API.
+            Form {
             Section {
                 SecureField("Anthropic API key", text: $key, prompt: Text(saved ? "Saved in the Keychain" : "sk-ant-…"))
                     .onSubmit(save)
@@ -73,15 +84,19 @@ struct SettingsView: View {
                     Button("Save", action: save).disabled(key.isEmpty)
                 }
             } header: {
-                Text("Translation")
+                Text("Claude")
             } footer: {
-                Text("Subtitles are translated by Claude (\(Translator.model)) through your Anthropic account. Only the sentences being translated are sent. Get a key at console.anthropic.com.")
+                Text("Used by the command bar (⌘K), New Short with AI and subtitle translation (Claude, \(Translator.model), through your Anthropic account). Get a key at console.anthropic.com.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
+                SkillsSettings()
+                AgentAPISettings()
+            }
+            .formStyle(.grouped)
+            .tabItem { Label("AI", systemImage: "sparkles") }
+            .tag("ai")
         }
-        .formStyle(.grouped)
-        .frame(width: 520)
-        .padding()
+        .frame(width: 620, height: 640)
     }
 
     private func chooseLibrary() {

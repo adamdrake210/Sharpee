@@ -93,7 +93,8 @@ extension EditorSession {
             Make a YouTube Short (vertical, at most \(maxSeconds) seconds) from the video "\(long.name)".
             The user's brief: \(brief.isEmpty ? "pick the most interesting, self-contained moment" : brief)
 
-            Read its transcript with get_transcript (video: "\(long.name)"). Choose whole sentences that \
+            If one of the user's skills is about Shorts, read it first with read_skill and follow it \
+            (it overrides the advice below). Read the transcript with get_transcript (video: "\(long.name)"). Choose whole sentences that \
             make sense on their own; open with a strong hook (a stretch from later in the video may go \
             first). Keep the total under \(maxSeconds) seconds (word start times show the length). Then \
             call create_short once with the stretches as word numbers, in play order, and a short name \
@@ -140,9 +141,9 @@ struct ShortBriefSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(APIKeyStore.key == nil && AssistantClient.testURL == nil)
+                .disabled(AssistantClient.testURL == nil && APIKeyStore.key == nil)
             }
-            if APIKeyStore.key == nil && AssistantClient.testURL == nil {
+            if AssistantClient.testURL == nil && APIKeyStore.key == nil {
                 Text("Add your Anthropic API key in Settings (⌘,) first.").font(.system(size: 11)).foregroundStyle(.orange)
             }
         }

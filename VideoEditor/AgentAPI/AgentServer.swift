@@ -122,7 +122,7 @@ final class AgentServer {
 
     /// Runs "New Short with AI" and waits for it to finish (up to 5 minutes).
     private func makeShort(brief: String, maxSeconds: Int, session: EditorSession) async -> LocalServer.Response {
-        guard APIKeyStore.key != nil || AssistantClient.testURL != nil else {
+        guard AssistantClient.testURL != nil || APIKeyStore.key != nil else {
             return .json(400, ["ok": false, "error": "No Anthropic API key in the video editor's Settings."])
         }
         guard !session.assistant.isRunning else { return .json(409, ["ok": false, "error": "The assistant is busy; try again shortly."]) }
@@ -218,8 +218,21 @@ final class AgentServer {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// What an agent is told when it connects.
-    static let instructions = """
+    /// What an agent is told when it connects: how the editor works, plus the user's editing
+    /// skills (AI-001), to read before the kind of edit each is for.
+    static var instructions: String {
+        let skills = SkillStore.shared.summary
+        return basics + (skills.isEmpty ? "" : """
+
+
+            The user has written editing skills: how they like particular kinds of edit done. Before \
+            an edit a skill is for, call read_skill and follow it (the user's own words win over \
+            general advice):
+            \(skills)
+            """)
+    }
+
+    private static let basics = """
         This edits the video project open in the user's video editor (a Descript-style editor for \
         talking-head videos). Start with get_overview (the video, scenes, layers and selection) and, \
         when needed, get_transcript (the spoken words with times) and list_library (reusable media, \

@@ -47,6 +47,7 @@ struct VideoEditorApp: App {
 struct EditorRootView: View {
     @Bindable var session: EditorSession
     @Environment(AppState.self) private var app
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         EditorSplitView(session: session)
@@ -60,6 +61,8 @@ struct EditorRootView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     LaunchOptions.apply(to: NSApp.windows.first { $0.isVisible })
                     LaunchOptions.applyMedia(app)
+                    // -testSettings YES: opens the Settings window (for screenshots).
+                    if UserDefaults.standard.bool(forKey: "testSettings") { openSettings() }
                 }
             }
             .alert("Export finished", isPresented: Binding(get: { session.exportedFile != nil },

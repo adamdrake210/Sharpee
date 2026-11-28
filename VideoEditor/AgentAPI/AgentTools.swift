@@ -64,6 +64,12 @@ enum AgentTools {
             Tool(name: "switch_video",
                  description: "Opens another video of the project (the long-form or a Short, by name) so the other tools work on it.",
                  properties: ["name": string("Video name")], required: ["name"]),
+            Tool(name: "list_skills",
+                 description: "The user's editing skills: written instructions for kinds of edit (e.g. \"Shorts editing\"), each with when to use it.",
+                 properties: [:]),
+            Tool(name: "read_skill",
+                 description: "Reads one of the user's editing skills in full. Read the matching skill before that kind of edit and follow it.",
+                 properties: ["name": string("Skill name")], required: ["name"]),
             Tool(name: "list_library",
                  description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.",
                  properties: [:]),
@@ -171,6 +177,13 @@ enum AgentTools {
             s.switchVideo(video.id)
             return ["open": video.name, "duration": round(s.resolved.duration)]
         case "list_library": return library()
+        case "list_skills":
+            return SkillStore.shared.skills.map { ["name": $0.name, "use_when": $0.useWhen] }
+        case "read_skill":
+            guard let skill = SkillStore.shared.skill(named: args["name"] as? String ?? "") else {
+                throw Failure("No skill called \"\(args["name"] ?? "")\". The skills are: \(SkillStore.shared.skills.map(\.name).joined(separator: ", ")).")
+            }
+            return "# \(skill.name)\n\(skill.body)"
         case "add_media": return try await addMedia(args, session: s)
         case "add_title": return try addTitle(args, session: s)
         case "update_item": return try updateItem(args, session: s)

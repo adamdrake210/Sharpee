@@ -160,6 +160,8 @@ final class AssistantRun {
         case "add_captions": "Adding captions…"
         case "seek": "Moving the playhead…"
         case "create_short": "Making the Short…"
+        case "read_skill": "Reading the skill \(input["name"] as? String ?? "")…"
+        case "list_skills": "Looking at the skills…"
         case "insert_clips": "Copying the moments…"
         case "copy_items": "Copying items…"
         case "switch_video": "Opening \(input["name"] as? String ?? "a video")…"
@@ -175,7 +177,7 @@ final class AssistantRun {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static let system = AgentServer.instructions + """
+    static var system: String { AgentServer.instructions + """
 
 
         You are the editor's command bar: the user typed a short instruction while editing. Carry \
@@ -183,7 +185,7 @@ final class AssistantRun {
         The project overview is in the first message, so you often don't need get_overview. When \
         you're done, reply in one or two short, plain sentences saying what you did (or what you \
         couldn't do and why). No markdown.
-        """
+        """ }
 }
 
 /// One request to the Messages API (`POST /v1/messages`). There's no official Anthropic SDK
