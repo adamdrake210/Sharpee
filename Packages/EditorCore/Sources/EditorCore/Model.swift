@@ -439,6 +439,11 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// "Lower under speech" (ducking): while someone is speaking in the scenes, this item
     /// plays at this level (0…1, e.g. 0.3) instead of its normal level. nil = off.
     public var duck: Double?
+    /// A screen share recorded along to playback (REC-010): which part of the recording was
+    /// made while which bit of the scene played. The item then follows that speech: each part
+    /// is shown wherever its speech now is, so cutting a sentence under it cuts the matching
+    /// screen footage too (design doc §3.8). nil = an ordinary item placed by `start`/`end`.
+    public var speechSync: [SyncSpan]?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {
@@ -454,6 +459,20 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
         case .image(let name), .sound(let name): return name
         case .media(let source, _): return source.description
         }
+    }
+}
+
+/// One stretch of a recording made along to playback, and the bit of a scene's recording that
+/// was playing meanwhile (same length).
+public struct SyncSpan: Codable, Sendable, Hashable {
+    /// Inside the screen recording.
+    public var recording: TimeRange
+    /// The scene's recording that was heard…
+    public var source: SourceID
+    /// …and which part of it.
+    public var sourceRange: TimeRange
+    public init(recording: TimeRange, source: SourceID, sourceRange: TimeRange) {
+        self.recording = recording; self.source = source; self.sourceRange = sourceRange
     }
 }
 

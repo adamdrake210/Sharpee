@@ -164,3 +164,72 @@ public enum Recordings {
         }
     }
 }
+
+
+// MARK: - Recording a screen share along to playback (REC-010)
+
+extension Recordings {
+    /// The sync map for a recording made while the video played from timeline time `start`
+    /// for `duration` seconds (file time 0 = playback at `start`; paused time is in neither).
+    public static func overPlaybackSync(_ resolved: ResolvedVideo, start: Double, duration: Double) -> [SyncSpan] {
+        let end = start + duration
+        return resolved.segments.compactMap { placed in
+            let a = max(start, placed.timeline.start), b = min(end, placed.timeline.end)
+            guard b - a > 0.01 else { return nil }
+            let from = placed.segment.range.start + (a - placed.timeline.start)
+            return SyncSpan(recording: TimeRange(a - start, b - start), source: placed.segment.source,
+                            sourceRange: TimeRange(from, from + (b - a)))
+        }
+    }
+
+    /// The edit that puts a screen share recorded along to playback over the video: a full-frame
+    /// layer locked to the speech it was recorded against, silent (the scene's sound carries on)
+    /// unless the microphone was on.
+    public static func placeOverPlayback(_ source: SourceMedia, start: Double, withSound: Bool,
+                                         video videoID: VideoID, project: Project) -> [EditOperation] {
+        guard let video = project.video(videoID) else { return [] }
+        let resolved = ResolvedVideo(project: project, video: video)
+        let sync = overPlaybackSync(resolved, start: start, duration: source.duration)
+        var ops: [EditOperation] = project.source(source.id) == nil ? [.addSource(source)] : []
+        let span = TimeRange(start, start + source.duration)
+        var item = Item(start: resolved.anchor(at: start), end: .absolute(0), content: .media(source.id, speechLocked: true),
+                        transform: Transform(x: 0, y: 0, scale: 1))
+        item.end = switch item.start {
+        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
+        case .absolute(let t): .absolute(t + span.duration)
+        }
+        item.speechSync = sync
+        if !withSound { item.volume = 0 }
+        let free = video.layers.last { layer in
+            layer.kind == .screen && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
+        }
+        let layerID: LayerID
+        if let free { layerID = free.id } else {
+            let layer = Layer(name: "Screen shares", kind: .screen)
+            ops.append(.addLayer(videoID, layer))
+            layerID = layer.id
+        }
+        ops.append(.insertItem(videoID, layerID, item))
+        return ops
+    }
+
+    /// "Unlock from speech": the item as an ordinary layer item where it is now (it no longer
+    /// follows edits under it; it can be moved freely).
+    public static func unlocked(_ item: Item, resolved: ResolvedVideo) -> Item {
+        var free = item
+        guard let pieces = resolved.lockedPieces[item.id], let first = pieces.first, let time = resolved.itemTimes[item.id] else {
+            free.speechSync = nil
+            return free
+        }
+        free.speechSync = nil
+        if case .media(let id, _) = item.content { free.content = .media(id, speechLocked: false) }
+        free.mediaOffset = first.recordingStart > 0.001 ? first.recordingStart : nil
+        free.start = resolved.anchor(at: time.start)
+        let length = time.duration
+        free.end = switch free.start {
+        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + length)
+        case .absolute(let t): .absolute(t + length)
+        }
+        return free
+    }
+}

@@ -335,8 +335,24 @@ struct RecordingPlacementSection: View {
     let session: EditorSession
     let source: SourceMedia
     let isScene: Bool
+    /// The layer item, when it's a layer.
+    var item: Item? = nil
 
     var body: some View {
+        if let item, item.speechSync != nil {
+            // Recorded along to playback (REC-010).
+            InspectorSection(title: "Locked to speech") {
+                Text("Recorded while the video played, so it stays with those words: cutting or restoring words under it cuts or restores the matching screen footage.")
+                    .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel)).fixedSize(horizontal: false, vertical: true)
+                Button("Unlock from Speech") { session.unlockFromSpeech(item) }
+                    .help("Make it an ordinary layer you can move and trim (it won't follow edits under it any more)")
+            }
+        } else {
+            placement
+        }
+    }
+
+    private var placement: some View {
         InspectorSection(title: "Recording") {
             Text(isScene ? "Recorded in the app, in the scene." : "Recorded in the app, as a layer.")
                 .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))

@@ -44,7 +44,7 @@ struct MediaInspector: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if let source, case .recorded = source.location {
-                        RecordingPlacementSection(session: session, source: source, isScene: false)
+                        RecordingPlacementSection(session: session, source: source, isScene: false, item: item)
                     }
                     if hasSound { volumeSection; fadeSection; duckSection }
                     if isVisual {

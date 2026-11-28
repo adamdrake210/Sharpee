@@ -148,6 +148,26 @@ final class PlaybackEngine {
         player.play()
     }
 
+    /// Starts playing from `time` at exactly host-clock time `hostTime` (seconds), so a screen
+    /// recording started at the same instant lines up with the playback (REC-010).
+    func play(from time: Double, atHostTime hostTime: Double) async {
+        guard player.currentItem != nil else { return }
+        await player.seek(to: CMTime(seconds: time, preferredTimescale: 600_000), toleranceBefore: .zero, toleranceAfter: .zero)
+        isPlaying = true
+        player.setRate(1, time: CMTime(seconds: time, preferredTimescale: 600_000),
+                       atHostTime: CMTime(seconds: hostTime, preferredTimescale: 1_000_000_000))
+    }
+
+    /// Carries on playing from where it is, at host time `hostTime` (after a pause in recording).
+    func resume(atHostTime hostTime: Double) {
+        guard player.currentItem != nil else { return }
+        isPlaying = true
+        player.setRate(1, time: player.currentTime(), atHostTime: CMTime(seconds: hostTime, preferredTimescale: 1_000_000_000))
+    }
+
+    /// Where the playback is now, by its own clock (to check it's in step with a recording).
+    var currentSeconds: Double { player.currentTime().seconds }
+
     func pause() {
         player.pause()
         isPlaying = false

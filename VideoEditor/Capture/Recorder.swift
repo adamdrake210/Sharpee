@@ -57,6 +57,19 @@ final class Recorder {
     var sound: RecordingSound = RecordingSound(rawValue: UserDefaults.standard.string(forKey: "RecorderSound") ?? "") ?? .keepScene {
         didSet { UserDefaults.standard.set(sound.rawValue, forKey: "RecorderSound") }
     }
+    /// Recording the screen along to playback (REC-010): from where, and (with a selection) to where.
+    struct OverPlayback: Equatable { var start: Double; var end: Double? }
+    var overPlayback: OverPlayback?
+    /// The microphone while recording over playback: off unless switched on (it would pick up
+    /// the playback from the speakers; headphones help).
+    var overPlaybackMic: Bool = UserDefaults.standard.bool(forKey: "RecorderOverPlaybackMic") {
+        didSet { UserDefaults.standard.set(overPlaybackMic, forKey: "RecorderOverPlaybackMic"); restartPreview() }
+    }
+    /// When playback and the take started (host-clock seconds), recording over playback.
+    @ObservationIgnored private(set) var playbackHostStart: Double = 0
+    /// For testing: (playback position, host time) while recording over playback.
+    @ObservationIgnored var syncLog: [(player: Double, host: Double)] = []
+
     /// Hide the editor while recording the screen (REC-008).
     var hideWindow: Bool = UserDefaults.standard.object(forKey: "RecorderHideWindow") as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideWindow, forKey: "RecorderHideWindow") }
@@ -96,12 +109,13 @@ final class Recorder {
         self.session = session
         problem = nil
         guard session.packageURL != nil else { problem = "Open or create a project to record into."; return }
+        if overPlayback != nil, mode != .screenOnly { mode = .screenOnly }
         devices.refresh()
         if mode.usesCamera, !(await Self.allowed(.video)) {
             problem = "Video Editor isn't allowed to use the camera. Turn it on in System Settings ▸ Privacy & Security ▸ Camera."
             return
         }
-        if micID != nil || mode.usesCamera, !(await Self.allowed(.audio)) {
+        if (overPlayback == nil || overPlaybackMic) && (micID != nil || mode.usesCamera), !(await Self.allowed(.audio)) {
             problem = "Video Editor isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone."
             return
         }
@@ -135,6 +149,7 @@ final class Recorder {
         guard !isRecording else { return }
         ticker?.invalidate(); ticker = nil
         capture?.stop(); capture = nil
+        overPlayback = nil
         let screen = self.screen
         Task { await screen?.stop() }
         self.screen = nil
@@ -161,9 +176,11 @@ final class Recorder {
         do {
             // The camera and/or microphone (screen only with a microphone: just the microphone).
             let cam = mode.usesCamera ? cameraID : nil
-            if cam != nil || micID != nil {
+            let mic = overPlayback != nil && !overPlaybackMic ? nil : micID
+            if cam == nil, mic == nil { capture?.stop(); capture = nil }
+            if cam != nil || mic != nil {
                 let capture = self.capture ?? CameraCapture()
-                try capture.start(camera: cam, microphone: micID)
+                try capture.start(camera: cam, microphone: mic)
                 self.capture = capture
             }
             if mode.usesScreen, let displayID, screen == nil {
@@ -212,7 +229,16 @@ final class Recorder {
     /// Starts writing the take: one file per track, all starting at this moment.
     private func begin() {
         guard let base = newTakeName() else { phase = .previewing; return }
-        let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        var now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        if let over = overPlayback, let session {
+            // The take and the playback start at the same instant, a moment from now (time to
+            // seek), so the recording lines up exactly with what's heard (REC-010).
+            now += 0.4
+            playbackHostStart = now
+            syncLog = []
+            let start = now
+            Task { await session.playback?.play(from: over.start, atHostTime: start) }
+        }
         writers = []
         switch mode {
         case .camera:
@@ -226,7 +252,8 @@ final class Recorder {
             screen?.writer = screenFile
             capture?.writer = cameraFile
         case .screenOnly:
-            let writer = RecordingWriter(url: base.appending(""), expectsAudio: micID != nil || testSources.count > 1, sharedStart: now)
+            let withMic = overPlayback == nil ? micID != nil : (overPlaybackMic && micID != nil)
+            let writer = RecordingWriter(url: base.appending(""), expectsAudio: withMic || testSources.count > 1, sharedStart: now)
             writers = [writer]
             screen?.writer = writer
             capture?.writer = writer          // just the microphone's sound
@@ -241,15 +268,26 @@ final class Recorder {
     func cancelCountdown() { if case .countdown = phase { phase = .previewing } }
 
     func pauseOrResume() {
-        let now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
-        if phase == .recording { writers.forEach { $0.pause(at: now) }; phase = .paused }
-        else if phase == .paused { writers.forEach { $0.resume(at: now) }; phase = .recording }
+        var now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        if phase == .recording {
+            writers.forEach { $0.pause(at: now) }
+            if overPlayback != nil { session?.playback?.pause() }        // the scene pauses too
+            phase = .paused
+        } else if phase == .paused {
+            if overPlayback != nil {
+                now += 0.15                                               // both carry on together
+                session?.playback?.resume(atHostTime: now)
+            }
+            writers.forEach { $0.resume(at: now) }
+            phase = .recording
+        }
     }
 
     /// Stops, finishes the files and places the take (one undo step); transcription follows.
     func stop() async {
         guard phase == .recording || phase == .paused, !writers.isEmpty else { return }
         phase = .finishing
+        if overPlayback != nil { session?.playback?.pause() }
         capture?.writer = nil
         screen?.writer = nil
         testSources.forEach { $0.stop() }
@@ -258,7 +296,9 @@ final class Recorder {
         let wrote = writers
         writers = []
         showEditor()
-        if let session, finished.count == wrote.count {
+        if let session, finished.count == wrote.count, let over = overPlayback, let url = finished.first {
+            await session.placeOverPlayback(url, start: over.start, withSound: overPlaybackMic && micID != nil)
+        } else if let session, finished.count == wrote.count {
             await session.placeTake(finished, mode: mode, placement: placement, sound: sound, at: startTime)
         } else {
             problem = wrote.compactMap(\.failure).first?.localizedDescription ?? "Nothing was recorded (no picture arrived)."
@@ -323,7 +363,14 @@ final class Recorder {
     private var ticks = 0
     private func tick() {
         level = capture?.level ?? -120
-        if let writer = writers.first { elapsed = writer.recorded(at: CMClockGetTime(CMClockGetHostTimeClock()).seconds) }
+        let host = CMClockGetTime(CMClockGetHostTimeClock()).seconds
+        if let writer = writers.first { elapsed = writer.recorded(at: host) }
+        // Recording over playback: stop at the end of the selection (or of the video).
+        if let over = overPlayback, phase == .recording, host > playbackHostStart + 0.5, let session {
+            if let player = session.playback { syncLog.append((player.currentSeconds, host)) }
+            if let end = over.end, session.playhead >= end - 0.03 { Task { await stop() } }
+            else if session.playback?.isPlaying == false { Task { await stop() } }
+        }
         ticks += 1
         if ticks % 50 == 0 { checkDisk() }              // every 5 s
     }
@@ -362,7 +409,10 @@ final class Recorder {
         startTicker()
         for (i, seconds) in steps.enumerated() {
             if i > 0 { pauseOrResume() }
-            try? await Task.sleep(for: .seconds(seconds))
+            // (Ends early if the recording stops by itself, e.g. at the end of the selection.)
+            for _ in 0..<Int(seconds * 10) where phase == .recording || phase == .paused {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
         }
         if phase == .paused { pauseOrResume() }
         await stop()
@@ -405,5 +455,42 @@ extension EditorSession {
               let now = Recordings.placement(of: source, in: video) else { return }
         perform(Recordings.switchOperations(media, sound: recorder.sound, video: videoID, project: project),
                 label: now == .scene ? "Make recording a layer" : "Put recording into the scene")
+    }
+}
+
+extension EditorSession {
+    /// "Unlock from Speech": the screen share becomes an ordinary layer where it is now.
+    func unlockFromSpeech(_ item: Item) {
+        updateItem(Recordings.unlocked(item, resolved: resolved), label: "Unlock from speech")
+    }
+}
+
+
+extension EditorSession {
+    /// Record ▸ Screen over This… / transcript ▸ Record Screen over This (REC-010): opens the
+    /// recorder to record the screen while the video plays from the selected words (to their
+    /// end) or from the playhead.
+    func recordScreenOverSelection() {
+        let range = selectedTimeRange
+        recorder.overPlayback = Recorder.OverPlayback(start: range?.start ?? playhead, end: range?.end)
+        recorder.mode = .screenOnly
+        recorderShown = true
+    }
+
+    /// Puts a screen share recorded along to playback over the video, locked to the speech.
+    func placeOverPlayback(_ url: URL, start: Double, withSound: Bool) async {
+        guard let packageURL else { return }
+        do {
+            var source = try await MediaFiles.probe(url)
+            let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
+            source.location = .recorded(relativePath: relative)
+            source.name = url.deletingPathExtension().lastPathComponent
+            source.kind = .screen
+            perform(Recordings.placeOverPlayback(source, start: start, withSound: withSound, video: videoID, project: project),
+                    label: "Record screen over \(Timecode.string(start, decimals: 1))")
+            seek(to: start + 0.01)
+        } catch {
+            lastError = "The screen recording was saved (in the project's recordings folder) but couldn't be added: \(error.localizedDescription)"
+        }
     }
 }

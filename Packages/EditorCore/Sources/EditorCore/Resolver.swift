@@ -21,6 +21,15 @@ public struct ResolvedVideo: Sendable {
     public private(set) var keptWords: [WordID] = []
     /// Timeline range of every layer item.
     public private(set) var itemTimes: [ItemID: TimeRange] = [:]
+    /// For items locked to speech (REC-010): the parts of their recording that play, and where.
+    public private(set) var lockedPieces: [ItemID: [LockedPiece]] = [:]
+
+    /// A part of a speech-locked recording on the timeline.
+    public struct LockedPiece: Sendable, Hashable {
+        public var timeline: TimeRange
+        /// Where it starts inside the recording.
+        public var recordingStart: Double
+    }
     /// Spine indices where a scene begins (EDIT-007), in order.
     public private(set) var sceneStarts: [Int] = []
 
@@ -100,14 +109,39 @@ public struct ResolvedVideo: Sendable {
                                                 window: TimeRange(cut - before, cut + after)))
         }
 
-        // 4. Resolve every item's anchors.
+        // 4. Resolve every item's anchors. A speech-locked item instead goes wherever the speech
+        //    it was recorded against now is (each bit of it, in play order).
         for layer in video.layers {
             for item in layer.items {
+                if let sync = item.speechSync, !sync.isEmpty {
+                    let pieces = locate(sync)
+                    lockedPieces[item.id] = pieces
+                    if let first = pieces.map(\.timeline.start).min(), let last = pieces.map(\.timeline.end).max() {
+                        itemTimes[item.id] = TimeRange(first, last)
+                        continue
+                    }
+                }
                 let s = resolve(item.start)
                 let e = max(s, resolve(item.end))
                 itemTimes[item.id] = TimeRange(s, e)
             }
         }
+    }
+
+    /// Where the speech of each sync span plays now: its source range intersected with every
+    /// (non-repeat) piece of that recording on the timeline.
+    private func locate(_ sync: [SyncSpan]) -> [LockedPiece] {
+        var pieces: [LockedPiece] = []
+        for span in sync {
+            for placed in segments where placed.segment.source == span.source && placed.segment.isRepeat != true {
+                let a = max(span.sourceRange.start, placed.segment.range.start)
+                let b = min(span.sourceRange.end, placed.segment.range.end)
+                guard b - a > 0.01 else { continue }
+                pieces.append(LockedPiece(timeline: TimeRange(placed.timelineTime(forSource: a), placed.timelineTime(forSource: b)),
+                                          recordingStart: span.recording.start + (a - span.sourceRange.start)))
+            }
+        }
+        return pieces.sorted { $0.timeline.start < $1.timeline.start }
     }
 
     /// Timeline time of an anchor. If the anchored word has been cut, the anchor moves to the

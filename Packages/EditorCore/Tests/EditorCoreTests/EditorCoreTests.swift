@@ -1520,3 +1520,31 @@ extension Fragment.Paste {
         #expect(layers.allSatisfy { $0.items[0].volume == 0 })          // the scene's sound is kept
     }
 }
+
+@Suite struct OverPlaybackTests {
+    @Test func aScreenShareFollowsTheSpeechItWasRecordedAgainst() throws {
+        var (p, vid, words) = makeSimpleProject()
+        // Recorded over 3–9 s of the video (words 2–5), 6 s long.
+        let share = SourceMedia(name: "Take 1", location: .recorded(relativePath: "recordings/Take 1.mov"),
+                                kind: .screen, duration: 6, fps: 30, pixelWidth: 2880, pixelHeight: 1800)
+        for op in Recordings.placeOverPlayback(share, start: 3, withSound: false, video: vid, project: p) { try p.apply(op) }
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        let item = try #require(p.videos[0].layers.flatMap(\.items).first)
+        #expect(item.speechSync?.count == 1 && item.volume == 0 && item.transform.scale == 1)
+        #expect(r.itemTimes[item.id] == TimeRange(3, 9))
+        #expect(r.lockedPieces[item.id]?.map(\.recordingStart) == [0])
+
+        // Cut word 3 (4.5–5.5 s, plus its pause) under it: the matching screen footage goes too.
+        try p.apply(.deleteWords(vid, from: words[3].id, through: words[3].id))
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        let pieces = try #require(r.lockedPieces[item.id])
+        #expect(pieces.count == 2)
+        let shown = pieces.reduce(0) { $0 + $1.timeline.duration }
+        #expect(shown < 6 && abs(pieces[1].timeline.start - pieces[0].timeline.end) < 1e-9)   // no gap
+        #expect(pieces[1].recordingStart > pieces[0].recordingStart + pieces[0].timeline.duration)  // skips the cut footage
+
+        // Unlocked: an ordinary item where it is, starting at the same frame of the recording.
+        let free = Recordings.unlocked(item, resolved: r)
+        #expect(free.speechSync == nil && free.mediaOffset == nil)
+    }
+}

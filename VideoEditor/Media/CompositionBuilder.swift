@@ -251,7 +251,7 @@ nonisolated enum CompositionBuilder {
                 span = TimeRange(span.start, min(span.end, resolved.duration))
                 guard span.duration > 0.01 else { continue }
                 let start = time(span.start)
-                var length = CMTimeMinimum(time(span.duration), pictureEnd - start)
+                let length = CMTimeMinimum(time(span.duration), pictureEnd - start)
                 guard length > .zero else { continue }
 
                 if let still = file.still {
@@ -260,34 +260,49 @@ nonisolated enum CompositionBuilder {
                                           still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey))
                     continue
                 }
-                // A video or sound plays from its in-point (the start of the file unless its
-                // start was trimmed), for as long as the item lasts or the file has left.
-                let offset = time(max(0, item.mediaOffset ?? 0))
-                if file.duration > .zero {
-                    guard file.duration > offset else { continue }
-                    length = CMTimeMinimum(length, file.duration - offset)
-                }
-                let range = CMTimeRange(start: offset, duration: length)
-                var trackID = kCMPersistentTrackID_Invalid
-                if let v = file.video, !layer.kind.isAudio, let track = lane(&videoLanes, type: .video, at: start) {
-                    try track.insertTimeRange(range, of: v, at: start)
-                    markUsed(&videoLanes, track, until: start + length)
-                    trackID = track.trackID
-                }
-                if let a = file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
-                    try track.insertTimeRange(range, of: a, at: start)
-                    markUsed(&audioLanes, track, until: start + length)
-                    // The item's own level, fades and ducking (only tracks that need them).
-                    let volume = item.volume ?? 1
-                    if volume != 1 || AudioEnvelope.varies(item) {
-                        let playing = TimeRange(start.seconds, (start + length).seconds)
-                        let points = AudioEnvelope.varies(item) ? AudioEnvelope.points(span: playing, item: item, speech: speech) : []
-                        shaped[track.trackID, default: (track, [])].items.append((CMTimeRange(start: start, duration: length), volume, points))
+                // What plays when: normally one stretch from the item's in-point (the start of the
+                // file unless its start was trimmed); a screen share locked to speech (REC-010)
+                // plays each part of its recording wherever that speech now is.
+                var plays: [(start: CMTime, offset: CMTime, length: CMTime)] = []
+                if let pieces = resolved.lockedPieces[item.id] {
+                    for piece in pieces {
+                        let pieceStart = time(piece.timeline.start)
+                        let pieceLength = CMTimeMinimum(time(piece.timeline.duration), pictureEnd - pieceStart)
+                        if pieceLength > .zero { plays.append((pieceStart, time(piece.recordingStart), pieceLength)) }
                     }
+                } else {
+                    plays = [(start, time(max(0, item.mediaOffset ?? 0)), length)]
                 }
-                if trackID != kCMPersistentTrackID_Invalid {
-                    overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: trackID, still: nil,
-                                          orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey))
+                for play in plays {
+                    let start = play.start, offset = play.offset
+                    var length = play.length
+                    if file.duration > .zero {
+                        guard file.duration > offset else { continue }
+                        length = CMTimeMinimum(length, file.duration - offset)
+                    }
+                    let range = CMTimeRange(start: offset, duration: length)
+                    var trackID = kCMPersistentTrackID_Invalid
+                    if let v = file.video, !layer.kind.isAudio, let track = lane(&videoLanes, type: .video, at: start) {
+                        try track.insertTimeRange(range, of: v, at: start)
+                        markUsed(&videoLanes, track, until: start + length)
+                        trackID = track.trackID
+                    }
+                    if let a = file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
+                        try track.insertTimeRange(range, of: a, at: start)
+                        markUsed(&audioLanes, track, until: start + length)
+                        // The item's own level, fades and ducking (only tracks that need them).
+                        let volume = item.volume ?? 1
+                        let varies = AudioEnvelope.varies(item) && item.speechSync == nil
+                        if volume != 1 || varies {
+                            let playing = TimeRange(start.seconds, (start + length).seconds)
+                            let points = varies ? AudioEnvelope.points(span: playing, item: item, speech: speech) : []
+                            shaped[track.trackID, default: (track, [])].items.append((CMTimeRange(start: start, duration: length), volume, points))
+                        }
+                    }
+                    if trackID != kCMPersistentTrackID_Invalid {
+                        overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: trackID, still: nil,
+                                              orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey))
+                    }
                 }
             }
         }

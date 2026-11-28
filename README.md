@@ -234,7 +234,15 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - While recording the screen the editor can **hide itself** (on by default); a small control
   floats on top (time, Pause, Stop; it's not in the recording), and **⌘⇧R works anywhere** on the
   Mac while the recorder is open (record / stop).
-- Recording along to playback (a screen share over part of an existing scene, REC-010) comes next.
+- **Record your screen over part of the video (REC-010):** select words in the transcript and
+  right-click ▸ **Record Screen over This…** (or Record ▾ ▸ Screen over This…, from the playhead
+  without a selection). The video plays from there (you hear yourself) while your screen is
+  recorded; it stops by itself at the end of the selection (or press Stop / ⌘⇧R). Playback and
+  recording start at the same scheduled instant (measured in step to within 0.2 ms). The mic is
+  off unless switched on (use headphones then). Pause pauses the video too.
+- The result is a full-frame **screen share layer locked to the speech**: cut words under it and
+  the matching screen footage goes too; restore them and it comes back. It can't be dragged or
+  trimmed while locked; the inspector's **Unlock from Speech** makes it an ordinary layer.
 
 ## Shorts (several videos in a project)
 

@@ -454,6 +454,22 @@ enum LaunchOptions {
                     + "\nmicrophones:\n" + d.microphones.map { "  " + $0.name }.joined(separator: "\n")
                 try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
             }
+            // -testRecordOver "3,9" -testSyncLog file: records a test pattern as the screen while the
+            // video plays from 3 s to 9 s (muted), stops by itself, places it locked to speech,
+            // and writes how far playback was from the recording clock while recording.
+            if let spec = defaults.string(forKey: "testRecordOver")?.split(separator: ",").compactMap({ Double($0) }), let start = spec.first {
+                for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+                app.session.playback?.player.isMuted = true
+                let recorder = app.session.recorder
+                recorder.mode = .screenOnly
+                recorder.overPlayback = Recorder.OverPlayback(start: start, end: spec.count > 1 ? spec[1] : nil)
+                await recorder.testRecord([60], session: app.session)
+                if let path = defaults.string(forKey: "testSyncLog") {
+                    let lines = [String(format: "start %.4f %.4f", start, recorder.playbackHostStart)]
+                        + recorder.syncLog.map { String(format: "%.4f %.4f", $0.player, $0.host) }
+                    try? lines.joined(separator: "\n").write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
+                }
+            }
             // -testRecordFake "3,2,3": records a test pattern and tone (no camera or microphone):
             // 3 s, pause 2 s, 3 s more, then stops and places it (-RecorderPlacement scene|layer).
             if let spec = defaults.string(forKey: "testRecordFake") {

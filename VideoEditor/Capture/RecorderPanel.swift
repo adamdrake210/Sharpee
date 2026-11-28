@@ -10,7 +10,11 @@ struct RecorderPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            modePicker
+            if let over = recorder.overPlayback {
+                overPlaybackHeader(over)
+            } else {
+                modePicker
+            }
             preview
             if let problem = recorder.problem {
                 Text(problem).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -19,7 +23,7 @@ struct RecorderPanel: View {
                 Label(warning, systemImage: "externaldrive.badge.exclamationmark").font(.system(size: 12)).foregroundStyle(.orange)
             }
             devicePickers
-            placementPicker
+            if recorder.overPlayback == nil { placementPicker }
             controls
         }
         .padding(16)
@@ -78,6 +82,26 @@ struct RecorderPanel: View {
         recorder.displays.first { $0.id == recorder.displayID }.map { "\($0.name), \($0.pixelWidth)×\($0.pixelHeight)" } ?? "the screen"
     }
 
+    // MARK: Recording over playback (REC-010)
+
+    private func overPlaybackHeader(_ over: Recorder.OverPlayback) -> some View {
+        @Bindable var recorder = recorder
+        let from = Timecode.string(over.start, decimals: 1)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Record your screen over this").font(.system(size: 15, weight: .semibold))
+            Text(over.end.map { "The video plays from \(from) to \(Timecode.string($0, decimals: 1)) while your screen is recorded; it stops by itself at the end. The recording goes over that stretch, locked to what you're saying." }
+                 ?? "The video plays from \(from) while your screen is recorded; press Stop (⌘⇧R) when you're done. The recording goes over it, locked to what you're saying.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Record the microphone too", isOn: $recorder.overPlaybackMic)
+                .font(.system(size: 12))
+                .disabled(recorder.isRecording)
+            if recorder.overPlaybackMic {
+                Text("Use headphones, or the microphone will pick up the video playing from the speakers.")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+            }
+        }
+    }
+
     // MARK: Mode
 
     private var modePicker: some View {
@@ -107,6 +131,7 @@ struct RecorderPanel: View {
                     if recorder.devices.cameras.isEmpty { Text("No camera found").tag(String?.none) }
                 }
             }
+            if recorder.overPlayback == nil || recorder.overPlaybackMic {
             HStack {
                 Picker("Microphone", selection: $recorder.micID) {
                     ForEach(recorder.devices.microphones) { Text($0.name).tag(Optional($0.id)) }
@@ -115,6 +140,7 @@ struct RecorderPanel: View {
                 LevelMeter(level: recorder.level).frame(width: 90, height: 8)
             }
             .disabled(recorder.isRecording)
+            }
             if recorder.mode.usesCamera {
                 Text("An iPhone shows up when it's near this Mac, on the same Apple Account, with Continuity Camera on (iPhone Settings ▸ General ▸ AirPlay & Continuity).")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

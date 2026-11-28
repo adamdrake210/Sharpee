@@ -396,7 +396,7 @@ final class TimelineView: NSView {
         guard let i = rects.firstIndex(where: { $0.minY <= p.y && p.y < $0.maxY }), data.rows[i].kind != .scene else { return nil }
         let reach: CGFloat = 5
         var best: (TimelineData.Clip, Bool, CGFloat)?
-        for clip in data.rows[i].clips {
+        for clip in data.rows[i].clips where clip.item.speechSync == nil {     // (locked to speech: no trimming)
             let x0 = x(for: clip.time.start), x1 = x(for: clip.time.end)
             guard x1 - x0 >= 14 else { continue }
             for (atStart, x) in [(true, x0), (false, x1)] {
@@ -478,7 +478,7 @@ final class TimelineView: NSView {
     /// Whether an item can be dragged along the timeline (everything but captions).
     static func isMovable(_ item: Item) -> Bool {
         if case .captions = item.content { return false }
-        return true
+        return item.speechSync == nil            // a screen share locked to speech follows the speech
     }
 
     /// Where a moved item starts: shifted by how far the pointer has gone, never before 0:00.

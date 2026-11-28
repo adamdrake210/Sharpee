@@ -124,9 +124,13 @@ struct RecordMenu: View {
     var body: some View {
         Menu {
             ForEach(Recorder.Mode.allCases, id: \.self) { mode in
-                Button(mode.name + "…") { session.recorder.mode = mode; session.recorderShown = true }
+                Button(mode.name + "…") { session.recorder.overPlayback = nil; session.recorder.mode = mode; session.recorderShown = true }
                     .disabled(session.packageURL == nil)
             }
+            Divider()
+            Button("Screen over This…") { session.recordScreenOverSelection() }
+                .disabled(session.packageURL == nil || session.duration <= 0)
+                .help("Record your screen while the video plays from the selected words (or the playhead), locked to what you say")
         } label: {
             Label { Text("Record") } icon: { Image(nsImage: Self.redDot) }
                 .labelStyle(.titleAndIcon)

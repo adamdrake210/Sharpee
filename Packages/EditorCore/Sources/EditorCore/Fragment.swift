@@ -67,8 +67,10 @@ public struct Fragment: Codable, Sendable, Hashable {
         let wanted = Set(ids)
         var found: [(part: Part, layer: Int, time: TimeRange)] = []
         for (l, layer) in resolved.video.layers.enumerated() {
-            for item in layer.items where wanted.contains(item.id) {
+            for var item in layer.items where wanted.contains(item.id) {
                 if case .captions = item.content { continue }
+                // A copy of a screen share locked to speech isn't tied to that speech: unlock it.
+                if item.speechSync != nil { item = Recordings.unlocked(item, resolved: resolved) }
                 guard let time = resolved.itemTimes[item.id] else { continue }
                 var source: SourceMedia?
                 if case .media(let id, _) = item.content { source = project.source(id) }
