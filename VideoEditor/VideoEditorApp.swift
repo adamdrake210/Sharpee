@@ -278,6 +278,13 @@ enum LaunchOptions {
                 app.session.moveItemEdge(item, atStart: true, to: app.session.resolved.anchor(at: start), from: original,
                                          newTime: TimeRange(start, original.end))
             }
+            // -testMoveItem 5: drags the first item on a sound or music layer 5 s later (negative:
+            // earlier), as the timeline does.
+            if defaults.object(forKey: "testMoveItem") != nil,
+               let item = app.session.video.layers.first(where: { $0.kind.isAudio })?.items.first,
+               let original = app.session.resolved.itemTimes[item.id] {
+                app.session.moveItem(item, from: original, toStart: original.start + defaults.double(forKey: "testMoveItem"))
+            }
             // -testItemVolume 0.25: that level on every item on a sound or music layer.
             if defaults.object(forKey: "testItemVolume") != nil {
                 for layer in app.session.video.layers where layer.kind.isAudio {

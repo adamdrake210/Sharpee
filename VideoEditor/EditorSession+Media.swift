@@ -80,6 +80,27 @@ extension EditorSession {
         updateItem(item, label: atStart ? "Change start of \(item.label)" : "Change end of \(item.label)")
     }
 
+    /// Moves a whole item (music, a sound, an overlay, a title…) so it starts at `start`,
+    /// keeping its length. Like a drop, it's attached to the word spoken there, so it still
+    /// follows the speech when earlier parts are cut; an item that wasn't attached to speech
+    /// (a music bed from 0:00) stays at a fixed time.
+    func moveItem(_ item: Item, from original: TimeRange, toStart start: Double) {
+        let start = max(0, start)
+        let length = original.duration
+        var item = item
+        if case .absolute = item.start {
+            item.start = .absolute(start)
+            item.end = .absolute(start + length)
+        } else {
+            item.start = resolved.anchor(at: start)
+            item.end = switch item.start {
+            case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + length)
+            case .absolute(let t): .absolute(t + length)
+            }
+        }
+        updateItem(item, label: "Move \(item.label)")
+    }
+
     /// An item for a dropped file on a suitable layer with room for it, or on a new layer.
     private func layerItemOps(source: SourceMedia, kind: MediaLibrary.Kind, at time: Double, length: Double,
                               chromaKey: ChromaKey?, preferred: LayerID?, project: inout Project) -> [EditOperation] {

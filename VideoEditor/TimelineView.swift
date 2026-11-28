@@ -19,10 +19,10 @@ struct TimelineMetrics {
     // The scene row is taller than the mockup's, with a bigger waveform and a words strip
     // (Adam's feedback, modelled on Descript), so pauses and speech are easy to see.
     static let laptop = TimelineMetrics(rowHeaderWidth: 128, rulerHeight: 22, layerRow: 24, sceneRow: 104,
-                                        audioRow: 22, waveformHeight: 32, wordsHeight: 15,
+                                        audioRow: 46, waveformHeight: 32, wordsHeight: 15,
                                         clipLabelHeight: 16, zoomMarkerHeight: 12)
     static let external = TimelineMetrics(rowHeaderWidth: 168, rulerHeight: 24, layerRow: 30, sceneRow: 144,
-                                          audioRow: 28, waveformHeight: 46, wordsHeight: 17,
+                                          audioRow: 62, waveformHeight: 46, wordsHeight: 17,
                                           clipLabelHeight: 18, zoomMarkerHeight: 14)
 
     /// The external sizes kick in when the pane is about as wide as a 2560-px window *and* tall
@@ -78,6 +78,17 @@ final class TimelineView: NSView {
         /// Dragging the start or end edge of a layer item (captions, title…) to cover more or
         /// fewer words.
         case resizeItem(ItemResize)
+        /// Dragging a whole layer item (music, a title…) left or right.
+        case moveItem(ItemMove)
+    }
+    struct ItemMove {
+        let item: Item
+        let original: TimeRange
+        /// The timeline time where the mouse went down.
+        let grab: Double
+        var start: Double
+        /// False until the mouse has moved a few points (a plain click only selects).
+        var dragged = false
     }
     struct ItemResize {
         let item: Item
@@ -87,8 +98,9 @@ final class TimelineView: NSView {
         var anchor: Anchor
         var time: TimeRange
     }
-    /// While resizing an item: its new time range, drawn instead of the old one.
-    private(set) var itemResizePreview: (id: ItemID, time: TimeRange)?
+    /// While resizing or moving an item: its new time range (and, for media whose start was
+    /// trimmed, how far into its file it now starts), drawn instead of the old ones.
+    private(set) var itemResizePreview: (id: ItemID, time: TimeRange, mediaOffset: Double?)?
     struct Trim {
         let segment: ResolvedVideo.PlacedSegment
         let atStart: Bool
@@ -312,7 +324,7 @@ final class TimelineView: NSView {
     }
 
     /// With snapping on, a scrub lands on a nearby cut, gap edge or clip edge (within 6 pt).
-    private func snapped(_ t: Double) -> Double {
+    private func snapped(_ t: Double, excluding excluded: ItemID? = nil) -> Double {
         guard viewport.snapping else { return t }
         let reach = Double(6 / pixelsPerSecond)
         var best = t, bestDistance = reach
@@ -324,7 +336,8 @@ final class TimelineView: NSView {
         data.boundaries.forEach { consider($0.time) }
         for g in data.gaps { consider(g.start); consider(g.end) }
         for r in data.runs { consider(r.time.start); consider(r.time.end) }
-        for row in data.rows { for c in row.clips { consider(c.time.start); consider(c.time.end) } }
+        for row in data.rows { for c in row.clips where c.item.id != excluded { consider(c.time.start); consider(c.time.end) } }
+        if excluded != nil { consider(session.playhead) }
         // Word edges, so a selection starts and ends between words rather than inside one.
         for w in data.words where abs(w.time.start - t) < reach || abs(w.time.end - t) < reach {
             consider(w.time.start); consider(w.time.end)
@@ -408,6 +421,33 @@ final class TimelineView: NSView {
         return (.word(id, edge: resize.atStart ? .start : .end, offset: 0), edge)
     }
 
+    /// Whether an item can be dragged along the timeline (everything but captions).
+    static func isMovable(_ item: Item) -> Bool {
+        if case .captions = item.content { return false }
+        return true
+    }
+
+    /// Where a moved item starts: shifted by how far the pointer has gone, never before 0:00.
+    /// With snapping on, its start, or else its end, lands on a nearby edge or the playhead.
+    private func movedStart(_ move: ItemMove, pointer t: Double) -> Double {
+        let length = move.original.duration
+        let start = max(0, move.original.start + t - move.grab)
+        if viewport.snapping {
+            let s = snapped(start, excluding: move.item.id)
+            if s != start { return max(0, s) }
+            let e = snapped(start + length, excluding: move.item.id)
+            if e != start + length { return max(0, e - length) }
+        }
+        return start
+    }
+
+    /// While dragging a media item's start: how far into its file it would start.
+    private func mediaOffset(_ resize: ItemResize) -> Double? {
+        guard resize.atStart, case .media(let id, _) = resize.item.content,
+              session.project.source(id)?.kind != .image else { return resize.item.mediaOffset }
+        return max(0, (resize.item.mediaOffset ?? 0) + resize.time.start - resize.original.start)
+    }
+
     /// The timeline time under the pointer, kept inside the lanes.
     private func pointerTime(_ p: NSPoint) -> Double {
         time(for: min(max(p.x, lanesX), bounds.maxX))
@@ -443,7 +483,13 @@ final class TimelineView: NSView {
                                                   anchor: atStart ? clip.item.start : clip.item.end, time: clip.time))
             } else {
                 session.selection = .item(id)
-                // Dragging a whole clip to move it isn't built yet.
+                // Dragging the middle moves the whole item left or right (not captions,
+                // which follow the whole script).
+                if let clip = data.rows.lazy.flatMap(\.clips).first(where: { $0.item.id == id }),
+                   Self.isMovable(clip.item) {
+                    dragMode = .moveItem(ItemMove(item: clip.item, original: clip.time,
+                                                  grab: pointerTime(p), start: clip.time.start))
+                }
             }
         case .spine:
             if let (segment, atStart) = clipEdge(at: p) {
@@ -522,7 +568,17 @@ final class TimelineView: NSView {
             resize.anchor = anchor
             resize.time = resize.atStart ? TimeRange(edge, resize.original.end) : TimeRange(resize.original.start, edge)
             dragMode = .resizeItem(resize)
-            itemResizePreview = (resize.item.id, resize.time)
+            itemResizePreview = (resize.item.id, resize.time, mediaOffset(resize))
+            needsDisplay = true
+        case .moveItem(var move):
+            let t = pointerTime(p)
+            guard move.dragged || abs(x(for: t) - x(for: move.grab)) > 3 else { return }
+            move.dragged = true
+            move.start = movedStart(move, pointer: t)
+            dragMode = .moveItem(move)
+            itemResizePreview = (move.item.id, TimeRange(move.start, move.start + move.original.duration),
+                                 move.item.mediaOffset)
+            NSCursor.closedHand.set()
             needsDisplay = true
         case .none:
             break
@@ -536,6 +592,9 @@ final class TimelineView: NSView {
         if case .resizeItem(let resize) = dragMode, resize.time != resize.original {
             session.moveItemEdge(resize.item, atStart: resize.atStart, to: resize.anchor,
                                  from: resize.original, newTime: resize.time)
+        }
+        if case .moveItem(let move) = dragMode, move.dragged, abs(move.start - move.original.start) > 0.0001 {
+            session.moveItem(move.item, from: move.original, toStart: move.start)
         }
         trimPreview = nil
         itemResizePreview = nil
@@ -572,7 +631,14 @@ final class TimelineView: NSView {
         }
         hoveredBoundary = nil
         toolTip = nil
-        (clipEdge(at: p) != nil || itemEdge(at: p) != nil ? NSCursor.resizeLeftRight : NSCursor.arrow).set()
+        if clipEdge(at: p) != nil || itemEdge(at: p) != nil {
+            NSCursor.resizeLeftRight.set()
+        } else if case .clip(let id) = hit(at: p),
+                  data.rows.lazy.flatMap(\.clips).first(where: { $0.item.id == id }).map({ Self.isMovable($0.item) }) == true {
+            NSCursor.openHand.set()      // the middle of an item: drag to move it
+        } else {
+            NSCursor.arrow.set()
+        }
     }
 
     override func cursorUpdate(with event: NSEvent) { mouseMoved(with: event) }

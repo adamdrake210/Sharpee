@@ -44,19 +44,23 @@ extension TimelineView {
                 drawSpine(in: rect)
             } else if let kind = row.layerKind {
                 let colors = Theme.layer(kind)
-                // An item being resized draws at its new size.
+                // An item being resized or moved draws at its new place.
                 let clips = row.clips.map { c -> TimelineData.Clip in
                     guard let r = itemResizePreview, r.id == c.item.id else { return c }
-                    return TimelineData.Clip(item: c.item, time: r.time, label: c.label,
+                    var item = c.item
+                    item.mediaOffset = r.mediaOffset
+                    return TimelineData.Clip(item: item, time: r.time, label: c.label,
                                              speechLocked: c.speechLocked, anchoredToWord: c.anchoredToWord)
                 }
+                // Sound and music rows are taller and show each clip's waveform.
+                let showWave: Bool = { if case .audio = row.kind { true } else { false } }()
                 for clip in clips where isVisible(clip.time) && clip.item.id != selectedID {
                     let sibling = selectedGroup != nil && clip.item.groupID == selectedGroup
-                    drawClip(clip, in: rect, colors: colors, selected: false, sibling: sibling)
+                    drawClip(clip, in: rect, colors: colors, selected: false, sibling: sibling, waveform: showWave)
                 }
                 // The selected clip last, so its ring sits above its neighbours.
                 if let clip = clips.first(where: { $0.item.id == selectedID }), isVisible(clip.time) {
-                    drawClip(clip, in: rect, colors: colors, selected: true, sibling: false)
+                    drawClip(clip, in: rect, colors: colors, selected: true, sibling: false, waveform: showWave)
                 }
             }
             // Row divider.
@@ -73,7 +77,7 @@ extension TimelineView {
 
     /// A layer clip: radius 4, inset 3 pt top and bottom, 1 pt border, 11 pt label.
     private func drawClip(_ clip: TimelineData.Clip, in row: NSRect, colors: Theme.LayerColors,
-                          selected: Bool, sibling: Bool) {
+                          selected: Bool, sibling: Bool, waveform: Bool = false) {
         let x0 = x(for: clip.time.start)
         let x1 = max(x(for: clip.time.end), x0 + 4)
         var r = NSRect(x: x0, y: row.minY + 3, width: x1 - x0, height: row.height - 6)
@@ -110,8 +114,16 @@ extension TimelineView {
             ring.stroke()
         }
 
+        // The label sits at the top of a waveform clip, centred otherwise.
+        let labelBand: CGFloat = 16
+        if waveform {
+            let wave = NSRect(x: r.minX, y: r.minY + labelBand, width: r.width, height: r.height - labelBand - 2)
+            drawItemWaveform(clip, in: wave, color: selected ? colors.onSolid.withAlphaComponent(0.75) : colors.stroke)
+        }
+
         // Label, kept in view when the clip starts off the left edge.
         guard r.width > 12 else { return }
+        let labelMidY = waveform ? r.minY + labelBand / 2 + 1 : r.midY
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: r.insetBy(dx: selected ? 4 : 1, dy: 0)).addClip()
         var tx = max(r.minX, lanesX) + (selected ? 8 : 7)
@@ -121,13 +133,41 @@ extension TimelineView {
             let iconColor = selected ? colors.onSolid : colors.stroke
             if let icon = Self.linkIcon(color: iconColor) {
                 let s = icon.size
-                icon.draw(in: NSRect(x: tx, y: r.midY - s.height / 2, width: s.width, height: s.height))
+                icon.draw(in: NSRect(x: tx, y: labelMidY - s.height / 2, width: s.width, height: s.height))
                 tx += s.width + 4
             }
         }
         let font = NSFont.systemFont(ofSize: metrics.layerRow > 24 ? 12 : 11, weight: selected ? .semibold : .regular)
-        drawText(clip.label, x: tx, midY: r.midY, font: font, color: textColor)
+        drawText(clip.label, x: tx, midY: labelMidY, font: font, color: textColor)
         NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// The loudness of a sound or music clip's file, as bars like the scene's waveform. The
+    /// clip plays its file from `mediaOffset`, so the bars start there too. Bars are quieter
+    /// (shorter) where the clip's volume is turned down, and flat when it's muted.
+    private func drawItemWaveform(_ clip: TimelineData.Clip, in rect: NSRect, color: NSColor) {
+        guard case .media(let id, _) = clip.item.content, rect.height > 4,
+              let waveform = session.waveforms[id] else { return }
+        let fileLength = session.project.source(id)?.duration ?? .infinity
+        let offset = clip.item.mediaOffset ?? 0
+        let volume = min(1, clip.item.volume ?? 1)
+        let step: CGFloat = 2
+        let secondsPerBar = Double(step / pixelsPerSecond)
+        let left = max(rect.minX, lanesX), right = min(rect.maxX, bounds.maxX)
+        guard right > left else { return }
+        let bars = NSBezierPath()
+        // Bars sit on a fixed grid in timeline time, so they don't shimmer while panning.
+        var t = (time(for: left) / secondsPerBar).rounded(.down) * secondsPerBar
+        while x(for: t) <= right {
+            defer { t += secondsPerBar }
+            let fileTime = offset + (t - clip.time.start)
+            guard t >= clip.time.start, fileTime < fileLength else { continue }
+            let level = volume == 0 ? 0 : (0.04 + 0.96 * waveform.level(from: fileTime, to: fileTime + secondsPerBar)) * (0.3 + 0.7 * volume)
+            let h = max(1, (rect.height - 2) * CGFloat(min(level, 1)))
+            bars.append(NSBezierPath(rect: NSRect(x: x(for: t).rounded(), y: rect.midY - h / 2, width: 1, height: h)))
+        }
+        color.setFill()
+        bars.fill()
     }
 
     /// SF Symbol "link", tinted.

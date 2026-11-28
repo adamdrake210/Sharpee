@@ -147,6 +147,11 @@ on layers are exported too.
 - **Trimming sounds, music and videos on layers:** drag either end of the item. Dragging the
   **start** to the right cuts off the beginning of the file (the rest stays where it was);
   dragging it back brings it back, up to the file's start. The end can't go past the file's end.
+- **Moving items along the timeline:** click and drag the middle of any layer item (music, a
+  sound, an overlay, an image, a title) left or right; it keeps its length. With snapping on,
+  its start or end snaps to nearby edges, words and the playhead. Captions don't move this way.
+- **Waveforms on sound and music rows:** those rows are taller and show each clip's own
+  waveform, starting where the clip starts in its file and smaller when its volume is down.
 - **Sounds, music and videos on layers:** select the item; the inspector has a Volume slider
   and mute button. Muting the scene under a music bed leaves the music playing.
 - Levels go from 0 to **200%**, so a quiet take can be made louder (Selection Volume ▸ 150% /
