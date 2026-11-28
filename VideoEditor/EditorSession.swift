@@ -188,6 +188,8 @@ final class EditorSession {
 
     /// Studio Sound copies being made, per recording (0…1).
     var cleaningVoice: [SourceID: Double] = [:]
+    /// "Even out scenes" is measuring.
+    var levellingScenes = false
     /// Studio Sound copies that failed this session; not tried again until the project reopens.
     @ObservationIgnored var failedVoiceCopies: Set<URL> = []
 

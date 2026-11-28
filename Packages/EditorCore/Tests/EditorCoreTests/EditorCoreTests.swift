@@ -1025,3 +1025,25 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(after.peakDB <= -1.5 + 0.001)
     }
 }
+
+@Suite struct SceneLevelTests {
+    @Test func bringsScenesToTheMiddleOne() {
+        // −20, −26, −23 twice (the middle), −40 (only turned up as far as allowed), silent.
+        let v = SceneLevels.volumes(loudness: [-20, -26, -23, -40, -23, nil])
+        #expect(v[0] == 0.71)        // −3 dB
+        #expect(v[1] == 1.41)        // +3 dB
+        #expect(v[2] == 1)
+        #expect(v[3] == 2)           // capped at +6 dB
+        #expect(v[4] == 1)
+        #expect(v[5] == nil)
+    }
+
+    @Test func measuresOnlyTheSceneParts() {
+        // 10 s at one level then 10 s 6 dB quieter, as 100 ms steps.
+        let loud = [Double](repeating: 0.01, count: 100), quiet = [Double](repeating: 0.0025, count: 100)
+        let steps = loud + quiet
+        let a = SceneLevels.loudness(steps: steps, ranges: [TimeRange(0, 10)])!
+        let b = SceneLevels.loudness(steps: steps, ranges: [TimeRange(10, 20)])!
+        #expect(abs((a - b) - 6.02) < 0.01)
+    }
+}

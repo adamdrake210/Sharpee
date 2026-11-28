@@ -77,11 +77,13 @@ public struct LoudnessAnalyzer: Sendable {
     /// rest don't count (pauses don't drag the number down).
     public var integrated: Double? { Self.integrated(allSteps) }
 
-    private var allSteps: [Double] {
+    /// K-weighted energy of every 100 ms (step i covers i·0.1 s to (i+1)·0.1 s of what was fed).
+    public var allSteps: [Double] {
         stepCount > 0 ? steps + [stepSum] : steps      // (the last, partial step)
     }
 
-    static func integrated(_ all: [Double]) -> Double? {
+    /// Integrated loudness of some 100 ms steps (see `allSteps`), gated as above.
+    public static func integrated(_ all: [Double]) -> Double? {
         guard all.count >= 4 else { return nil }
         let blockFrames = Double(4 * Self.stepFrames)
         let blocks = (0...(all.count - 4)).map { i in (all[i] + all[i+1] + all[i+2] + all[i+3]) / blockFrames }

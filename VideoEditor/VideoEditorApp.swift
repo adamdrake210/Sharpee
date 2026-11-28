@@ -146,6 +146,8 @@ struct EditorCommands: Commands {
                 }
             }
             .disabled(!session.canSetSelectionVolume)
+            Button("Even Out Scene Loudness") { session.evenOutScenes() }
+                .disabled(session.levellingScenes || session.resolved.sceneStarts.isEmpty)
             // Z is handled by the transcript and timeline views, like T and C.
             Button("Zoom Scene at Playhead (Z)") { session.toggleZoomAtPlayhead() }
                 .disabled(session.sceneAtPlayhead == nil)
@@ -361,6 +363,11 @@ enum LaunchOptions {
             if let v = defaults.string(forKey: "testVoice")?.split(separator: ",").compactMap({ Double($0) }), v.count == 2,
                let source = app.session.project.sources.first(where: { !$0.isBlank }) {
                 app.session.setVoiceCleanup(source.id, VoiceCleanup(studioSound: v[0], compress: v[1] > 0))
+            }
+            // -testEvenOut YES: Even Out Scene Loudness (after the scene changes above).
+            if defaults.bool(forKey: "testEvenOut") {
+                app.session.evenOutScenes()
+                for _ in 0..<120 where app.session.levellingScenes { try? await Task.sleep(for: .seconds(0.5)) }
             }
             if let path = defaults.string(forKey: "exportTo") {
                 try? await Task.sleep(for: .seconds(1))

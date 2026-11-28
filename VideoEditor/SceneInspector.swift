@@ -154,6 +154,14 @@ struct SceneInspector: View {
             Text("The recording's sound in this scene. Sounds and music on layers keep their own level.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
+            if session.resolved.sceneStarts.count > 0 {
+                HStack(spacing: 6) {
+                    Button("Even Out All Scenes") { session.evenOutScenes() }
+                        .disabled(session.levellingScenes)
+                        .help("Sets each scene's volume so all scenes are about as loud as each other")
+                    if session.levellingScenes { ProgressView().controlSize(.small); Text("Measuring…").font(.system(size: 11)) }
+                }
+            }
         }
     }
 

@@ -36,9 +36,30 @@ nonisolated enum LoudnessCheck {
         return analyzer
     }
 
+    /// Measures a whole file's sound (a recording or its Studio Sound copy), mixed to mono so
+    /// mono and stereo recordings compare fairly. For "Even out scenes" (AUD-005).
+    @concurrent
+    static func measureFile(_ url: URL) async throws -> LoudnessAnalyzer {
+        var analyzer = LoudnessAnalyzer(channels: 1)
+        let asset = AVURLAsset(url: url)
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first else { return analyzer }
+        let reader = try AVAssetReader(asset: asset)
+        var mono = settings
+        mono[AVNumberOfChannelsKey] = 1
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: mono)
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? CancellationError() }
+        while let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            withSamples(sample, channels: 1) { pointer, frames in analyzer.add(pointer, frames: frames) }
+        }
+        if reader.status == .failed { throw reader.error ?? CancellationError() }
+        return analyzer
+    }
+
     /// Calls `body` with the interleaved float samples of an audio sample buffer (in place, so
     /// changes go into the buffer). Skipped if its memory isn't in one piece.
-    static func withSamples(_ sample: CMSampleBuffer, _ body: (UnsafeMutablePointer<Float>, Int) -> Void) {
+    static func withSamples(_ sample: CMSampleBuffer, channels: Int = 2, _ body: (UnsafeMutablePointer<Float>, Int) -> Void) {
         guard let block = CMSampleBufferGetDataBuffer(sample) else { return }
         var length = 0, total = 0
         var pointer: UnsafeMutablePointer<CChar>?
@@ -46,8 +67,8 @@ nonisolated enum LoudnessCheck {
                                           totalLengthOut: &total, dataPointerOut: &pointer) == kCMBlockBufferNoErr,
               let pointer, length == total else { return }
         let frames = CMSampleBufferGetNumSamples(sample)
-        guard frames * 2 * MemoryLayout<Float>.size <= total else { return }
-        pointer.withMemoryRebound(to: Float.self, capacity: frames * 2) { body($0, frames) }
+        guard frames * channels * MemoryLayout<Float>.size <= total else { return }
+        pointer.withMemoryRebound(to: Float.self, capacity: frames * channels) { body($0, frames) }
     }
 }
 

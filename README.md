@@ -200,7 +200,10 @@ undoable.
   inspector has the exact amount (101–200%) and ease length. The zoom eases in from the start
   of the scene, so cuts inside the scene don't make it zoom in again.
 - **Audio:** the recording's volume in this scene, 0–200%, and a mute button. Sounds and music
-  on layers keep their own level.
+  on layers keep their own level. **Even Out All Scenes** (also Edit Video ▸ Even Out Scene
+  Loudness, AUD-005) measures every scene (from its Studio Sound copy if it has one) and sets
+  scene volumes so each is as loud as the middle one (at most −12 / +6 dB; muted stretches stay
+  muted). One undoable edit. Test: two halves 8.2 LU apart → 0.2 LU.
 - **Voice ▸ Studio Sound** (AUD-002): removes background noise and room echo and keeps your
   voice, with a strength (default 90%; less keeps a little of the room). **Even out loud and
   quiet words** (AUD-003) is a gentle compressor that also keeps pauses quiet. Both belong to
