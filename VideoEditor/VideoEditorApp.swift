@@ -357,8 +357,15 @@ enum LaunchOptions {
                 app.session.addCaptionsToSelection(translateTo: translate ? .en : nil)
                 if let t = app.session.resolved.wordTimes[words[a]]?.start { app.session.seek(to: t + 1.5) }
             }
+            // -testVoice "0.9,1": Studio Sound at 90% and the compressor on for the first recording.
+            if let v = defaults.string(forKey: "testVoice")?.split(separator: ",").compactMap({ Double($0) }), v.count == 2,
+               let source = app.session.project.sources.first(where: { !$0.isBlank }) {
+                app.session.setVoiceCleanup(source.id, VoiceCleanup(studioSound: v[0], compress: v[1] > 0))
+            }
             if let path = defaults.string(forKey: "exportTo") {
                 try? await Task.sleep(for: .seconds(1))
+                // Wait for Studio Sound copies to be ready.
+                for _ in 0..<300 where !app.session.cleaningVoice.isEmpty { try? await Task.sleep(for: .seconds(1)) }
                 let codec = ExportCodec(rawValue: defaults.string(forKey: "exportCodec") ?? "") ?? .h264
                 app.session.export(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
                                    codec: codec, subtitles: true)

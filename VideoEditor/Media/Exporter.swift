@@ -25,6 +25,8 @@ nonisolated struct Exporter {
     let destination: URL
     /// Captions to draw into the picture.
     var captions: CaptionOverlays? = nil
+    /// Cleaned-up sound to use instead of a recording's own (Studio Sound, compressor).
+    var voices: [SourceID: URL] = [:]
 
     enum Failure: LocalizedError {
         case nothingToExport, failed(String)
@@ -47,7 +49,12 @@ nonisolated struct Exporter {
         guard resolved.duration > 0 else { throw Failure.nothingToExport }
         var sources: [SourceID: LoadedSource] = [:]
         for (id, url) in files { sources[id] = try await LoadedSource.load(url) }
-        let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: sources,
+        // Kept for the whole export (see `VoiceProcessor.load`).
+        var voiceFiles: [SourceID: LoadedSource] = [:]
+        for (id, url) in voices { voiceFiles[id] = await VoiceProcessor.load(url) }
+        let voiceTracks = voiceFiles.compactMapValues(\.audio)
+        defer { _ = voiceFiles }
+        let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: sources, voices: voiceTracks,
                                                                              captions: captions?.isEmpty == false ? captions : nil)
         try? FileManager.default.removeItem(at: destination)
 

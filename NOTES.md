@@ -215,3 +215,24 @@ Running log of surprises and decisions made while building. Newest at the bottom
   `timeRange` is composition time, so the boost schedule uses timeline seconds directly.
   Gain glides across each ~20 ms block; a tanh soft limit above 0.8 keeps peaks under 0 dBFS
   (a 200% test stretch peaked at −0.3 dB).
+
+## Studio Sound (AUD-002/003)
+
+- Apple ships its Voice Isolation model as an Audio Unit: `kAudioUnitSubType_AUSoundIsolation`
+  (parameter 0 = wet/dry %, 1 = sound to isolate). It works in `AVAudioEngine` offline manual
+  rendering: about 0.7 s per minute of mono 48 kHz on this Mac. Quietest moments of the test
+  take went from −52 dB to below −100 dB at 100%.
+- **It delays the sound by ~54 ms but reports `latency` 0.** The compressor (~5 ms) and peak
+  limiter (~2 ms) add more. The renderer measures the total delay itself (cross-correlation
+  of 8 s of the loudest speech, coarse at 12 kHz then sample-exact) and cuts it off the start.
+  Export vs original: 63.6 ms off before, 0.00 ms after.
+- 90% strength leaves 10% of the original: pause noise −68 dB instead of −94 dB. The
+  compressor's +8 dB makeup lifts pauses to −60 dB; a 2:1 expander below −50 dB brings them to
+  −74 dB without changing speech level.
+- An `AVAssetTrack` whose `AVURLAsset` has been released can't be inserted into a composition
+  ("The operation could not be completed"): keep the asset (we keep the `LoadedSource`).
+- `insertTimeRange` fails if the range runs past the end of the *asset*. The recording's own
+  sound is shorter than its picture but fine (asset duration = picture); the cleaned copy is
+  padded with silence to the recording's full duration.
+- `AVAudioFile.read` can return a few hundred frames fewer than asked for.
+- Copies are Apple Lossless `.caf` (no encoder delay, unlike AAC), ~2 MB per minute mono.

@@ -194,6 +194,13 @@ undoable.
   of the scene, so cuts inside the scene don't make it zoom in again.
 - **Audio:** the recording's volume in this scene, 0–200%, and a mute button. Sounds and music
   on layers keep their own level.
+- **Voice ▸ Studio Sound** (AUD-002): removes background noise and room echo and keeps your
+  voice, with a strength (default 90%; less keeps a little of the room). **Even out loud and
+  quiet words** (AUD-003) is a gentle compressor that also keeps pauses quiet. Both belong to
+  the recording, so they apply to every scene cut from it. Switching them on makes a cleaned
+  copy of the recording's sound in the background (Jobs shows "Studio Sound"; about a second
+  per minute of sound, plus decoding), kept in the package's `cache/voice` (about 2 MB per
+  minute); until it's ready the recording plays its own sound, and export waits for it.
 - **Animation ▸ Ken Burns:** a slow zoom in or out, or a pan left, right, up or down, across the
   whole scene, with how far it zooms (105–160%). Mostly for photos, but works on video too.
   Cuts inside the scene don't restart it.

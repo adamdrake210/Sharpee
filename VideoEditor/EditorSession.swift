@@ -99,6 +99,7 @@ final class EditorSession {
         catch { lastError = "Couldn't save the project: \(error.localizedDescription)" }
         playback?.update(resolved: resolved, project: project, package: packageURL, playhead: playhead)
         loadWaveforms()
+        prepareVoiceCopies()
         startNextTranscription()
     }
 
@@ -129,6 +130,7 @@ final class EditorSession {
         if packageURL == nil { return "Open or create a project to export." }
         if resolved.duration <= 0 { return "The video is empty." }
         if exportProgress != nil { return "An export is already running." }
+        if !cleaningVoice.isEmpty { return "Studio Sound is still being prepared (see Jobs)." }
         if let missing = playback?.missingFiles, !missing.isEmpty {
             return "Some recordings can't be found: \(missing.joined(separator: ", "))."
         }
@@ -146,6 +148,7 @@ final class EditorSession {
             }
         }
         var exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
+        exporter.voices = VoiceProcessor.readyCopies(project: project, package: packageURL, used: resolved.usedSources)
         exporter.captions = CaptionOverlays(project: project, resolved: resolved)
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil
         // English subtitles from translated captions (CAP-006: one file per language).
@@ -181,6 +184,11 @@ final class EditorSession {
         exportTask = nil
         exportProgress = nil
     }
+
+    /// Studio Sound copies being made, per recording (0…1).
+    var cleaningVoice: [SourceID: Double] = [:]
+    /// Studio Sound copies that failed this session; not tried again until the project reopens.
+    @ObservationIgnored var failedVoiceCopies: Set<URL> = []
 
     // MARK: Waveforms (background)
 

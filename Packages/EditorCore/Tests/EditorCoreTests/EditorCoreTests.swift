@@ -965,3 +965,19 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(!AudioEnvelope.varies(back))
     }
 }
+
+@MainActor @Suite struct VoiceCleanupTests {
+    @Test func switchingOnAndOffIsUndoable() throws {
+        let (p, _, _) = makeSimpleProject()
+        let editor = Editor(project: p)
+        let id = p.sources[0].id
+        try editor.apply(.setVoiceCleanup(id, VoiceCleanup(studioSound: 0.9)), label: "Studio Sound")
+        #expect(editor.project.source(id)?.voice?.cacheKey == "s90")
+        // Nothing switched on is stored as off.
+        try editor.apply(.setVoiceCleanup(id, VoiceCleanup()), label: "Off")
+        #expect(editor.project.source(id)?.voice == nil)
+        editor.undo()
+        #expect(editor.project.source(id)?.voice?.studioSound == 0.9)
+        #expect(VoiceCleanup(studioSound: 0.5, compress: true).cacheKey == "s50-c")
+    }
+}

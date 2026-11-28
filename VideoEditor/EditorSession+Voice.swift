@@ -1,0 +1,48 @@
+import Foundation
+import EditorCore
+
+/// Studio Sound and the voice compressor (AUD-002/003), set per recording in the scene
+/// inspector. Switching them on makes a cleaned copy of the recording's sound in the
+/// background (a "job"); until it's ready, the recording plays its own sound.
+extension EditorSession {
+    /// Changes a recording's voice clean-up. One undoable edit.
+    func setVoiceCleanup(_ source: SourceID, _ cleanup: VoiceCleanup) {
+        let old = project.source(source)?.voice ?? VoiceCleanup()
+        let label: String = {
+            if cleanup.compress != old.compress { return cleanup.compress ? "Even out voice" : "Don't even out voice" }
+            if (cleanup.studioSound > 0) != (old.studioSound > 0) { return cleanup.studioSound > 0 ? "Studio Sound" : "Studio Sound off" }
+            return "Studio Sound strength"
+        }()
+        perform(.setVoiceCleanup(source, cleanup), label: label)
+    }
+
+    /// Starts making the cleaned copy for every recording that needs one and doesn't have it.
+    /// Called after every change; finished copies are kept (one per combination of settings),
+    /// so switching back and forth or undoing is instant.
+    func prepareVoiceCopies() {
+        guard let packageURL else { return }
+        for source in project.sources where resolved.usedSources.contains(source.id) {
+            guard let cleanup = source.voice, cleanup.isOn, cleaningVoice[source.id] == nil,
+                  let media = MediaFiles.url(for: source, package: packageURL) else { continue }
+            let output = VoiceProcessor.cacheURL(package: packageURL, source: source.id, cleanup: cleanup)
+            guard !FileManager.default.fileExists(atPath: output.path), !failedVoiceCopies.contains(output) else { continue }
+            let id = source.id
+            cleaningVoice[id] = 0
+            Task { [weak self] in
+                do {
+                    try await VoiceProcessor.render(mediaURL: media, cleanup: cleanup, to: output) { p in
+                        Task { @MainActor in if self?.cleaningVoice[id] != nil { self?.cleaningVoice[id] = p } }
+                    }
+                } catch {
+                    self?.failedVoiceCopies.insert(output)
+                    self?.lastError = "Studio Sound for \(source.name) failed: \(error.localizedDescription)"
+                }
+                guard let self else { return }
+                self.cleaningVoice[id] = nil
+                // Play the new copy (or make the next one, if the settings changed meanwhile).
+                self.playback?.update(resolved: self.resolved, project: self.project, package: self.packageURL, playhead: self.playhead)
+                self.prepareVoiceCopies()
+            }
+        }
+    }
+}

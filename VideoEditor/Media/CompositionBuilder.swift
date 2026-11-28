@@ -64,8 +64,9 @@ nonisolated enum CompositionBuilder {
     /// Segments whose file is missing play as black silence, so the timing still matches.
     /// `captions` are drawn into the picture (for export). The audio mix sets each scene's
     /// volume (nil when every scene is at 100%).
+    /// `voices`: cleaned-up sound (Studio Sound, compressor) to play instead of a recording's own.
     static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
-                      captions: CaptionOverlays? = nil) throws
+                      voices: [SourceID: AVAssetTrack] = [:], captions: CaptionOverlays? = nil) throws
         -> (AVMutableComposition, AVMutableVideoComposition, AVAudioMix?)
     {
         let composition = AVMutableComposition()
@@ -126,7 +127,7 @@ nonisolated enum CompositionBuilder {
             // comes from that part of the file".
             let range = CMTimeRange(start: start, duration: duration)
             volumes?.set(seg.volume ?? 1, over: CMTimeRange(start: cursor, duration: duration))
-            if let a = file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
+            if let a = voices[seg.source] ?? file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
             else { audioTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, duration: duration)) }
 
             // The picture: shifted by any fades (its first part belongs to the previous fade,

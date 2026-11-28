@@ -22,6 +22,9 @@ final class PlaybackEngine {
     @ObservationIgnored var onFinished: (() -> Void)?
 
     @ObservationIgnored private var loaded: [SourceID: LoadedSource] = [:]
+    /// Cleaned-up voice copies (Studio Sound), opened once each.
+    @ObservationIgnored private var voiceFiles: [URL: LoadedSource] = [:]
+    @ObservationIgnored private var voices: [SourceID: AVAssetTrack] = [:]
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var buildTask: Task<Void, Never>?
@@ -61,7 +64,14 @@ final class PlaybackEngine {
                 do { loaded[source.id] = try await LoadedSource.load(url) }
                 catch { missing.append(source.name) }
             }
+            // Recordings with Studio Sound play their cleaned copy, once it's ready.
+            var voices: [SourceID: AVAssetTrack] = [:]
+            for (id, url) in VoiceProcessor.readyCopies(project: project, package: package, used: resolved.usedSources) {
+                if voiceFiles[url] == nil { voiceFiles[url] = await VoiceProcessor.load(url) }
+                voices[id] = voiceFiles[url]?.audio
+            }
             guard !Task.isCancelled else { return }
+            self.voices = voices
             missingFiles = missing
             install(resolved, at: playhead)
         }
@@ -76,7 +86,7 @@ final class PlaybackEngine {
             return
         }
         do {
-            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded)
+            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded, voices: voices)
             let item = AVPlayerItem(asset: composition)
             item.videoComposition = videoComposition
             item.audioMix = audioMix

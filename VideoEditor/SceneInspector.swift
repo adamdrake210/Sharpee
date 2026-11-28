@@ -14,6 +14,7 @@ struct SceneInspector: View {
     @State private var amountDraft: Double?
     @State private var zoomDraft: Double?
     @State private var easeDraft: Double?
+    @State private var strengthDraft: Double?
 
     private var segment: Segment { placed.segment }
     private var source: SourceMedia? { session.project.source(segment.source) }
@@ -34,6 +35,7 @@ struct SceneInspector: View {
                 VStack(spacing: 0) {
                     zoomSection
                     audioSection
+                    if let source, !source.isBlank, source.kind != .image { voiceSection(source) }
                     animationSection
                 }
             }
@@ -150,6 +152,59 @@ struct SceneInspector: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("The recording's sound in this scene. Sounds and music on layers keep their own level.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Voice (AUD-002/003)
+
+    /// Studio Sound and the compressor. They belong to the recording, so they apply to every
+    /// scene cut from it.
+    private func voiceSection(_ source: SourceMedia) -> some View {
+        let cleanup = source.voice ?? VoiceCleanup()
+        let strength = strengthDraft ?? cleanup.studioSound
+        return InspectorSection(title: "Voice") {
+            Toggle("Studio Sound", isOn: Binding(get: { cleanup.studioSound > 0 }, set: { on in
+                var c = cleanup
+                c.studioSound = on ? VoiceCleanup.defaultStrength : 0
+                session.setVoiceCleanup(source.id, c)
+            }))
+            .font(.system(size: 12))
+            .help("Removes background noise and room echo, keeping your voice")
+            if cleanup.studioSound > 0 {
+                HStack(spacing: 8) {
+                    Text("Strength").font(.system(size: 11))
+                    Slider(value: Binding(get: { strength }, set: { strengthDraft = max(0.1, ($0 * 10).rounded() / 10) }),
+                           in: 0.1...1) { editing in
+                        if !editing, let v = strengthDraft {
+                            strengthDraft = nil
+                            var c = cleanup
+                            c.studioSound = v
+                            if c != cleanup { session.setVoiceCleanup(source.id, c) }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text("\(Int((strength * 100).rounded()))%")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color(Theme.secondaryLabel))
+                        .frame(width: 36, alignment: .trailing)
+                }
+            }
+            Toggle("Even out loud and quiet words", isOn: Binding(get: { cleanup.compress }, set: { on in
+                var c = cleanup
+                c.compress = on
+                session.setVoiceCleanup(source.id, c)
+            }))
+            .font(.system(size: 12))
+            .help("A compressor: quiet words come up, loud ones go down")
+            if let p = session.cleaningVoice[source.id] {
+                HStack(spacing: 6) {
+                    ProgressView(value: p).controlSize(.small)
+                    Text("Preparing… \(Int(p * 100))%").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
+            }
+            Text("Applies to \(source.name) wherever it's used. Lower strength keeps a little of the room, which can sound more natural.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
         }

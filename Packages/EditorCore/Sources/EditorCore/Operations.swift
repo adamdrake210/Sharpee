@@ -28,6 +28,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
     case insertBlankScene(VideoID, at: Double, duration: Double)    // EDIT-008: "+" on a split
     case addSource(SourceMedia)                                     // LIB-001: a library file used in the project
+    case setVoiceCleanup(SourceID, VoiceCleanup?)                   // AUD-002/003: Studio Sound, compressor; nil = off
     case insertScene(VideoID, Segment, at: Double)                  // LIB-001: media dropped between scenes
     case replaceScene(VideoID, SegmentID, Segment)                  // LIB-001: media dropped onto a blank scene
     /// Adds a recording to the project (if it isn't there yet) and places the whole of it at
@@ -190,6 +191,10 @@ extension Project {
         case .addSource(let media):
             guard media.duration > 0 else { throw EditError.emptyMedia }
             if source(media.id) == nil { sources.append(media) }
+
+        case .setVoiceCleanup(let id, let cleanup):
+            guard let i = sources.firstIndex(where: { $0.id == id }) else { throw EditError.unknownSource }
+            sources[i].voice = cleanup?.isOn == true ? cleanup : nil
 
         case .insertScene(let videoID, let segment, let time):
             guard source(segment.source) != nil else { throw EditError.unknownSource }

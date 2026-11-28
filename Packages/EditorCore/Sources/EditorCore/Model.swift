@@ -60,6 +60,8 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
     public var pixelWidth: Int
     public var pixelHeight: Int
     public var proxy: ProxyState = .notNeeded
+    /// Voice clean-up for this recording's sound (AUD-002/003), wherever it's used as a scene.
+    public var voice: VoiceCleanup?
 
     public init(name: String, location: MediaLocation, kind: SourceKind, duration: Double,
                 fps: Double, pixelWidth: Int, pixelHeight: Int) {
@@ -79,6 +81,33 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
 
     /// Sources above 1080p get a 1080p preview copy (spike: HEVC proxy, design doc §6.2).
     public var needsProxy: Bool { max(pixelWidth, pixelHeight) > 1920 }
+}
+
+/// How a recording's voice is cleaned up (AUD-002 Studio Sound, AUD-003 compressor). The app
+/// makes a cleaned copy of the recording's sound once, in the background, and plays and
+/// exports that copy in its place.
+public struct VoiceCleanup: Codable, Sendable, Hashable {
+    /// Studio Sound: removes background noise and room echo, keeping the voice. How much of
+    /// the cleaned sound is used, 0…1 (0 = off). Below 1 some of the original is mixed back
+    /// in, which can sound more natural.
+    public var studioSound: Double
+    /// Compressor: evens out quiet and loud words.
+    public var compress: Bool
+
+    public init(studioSound: Double = 0, compress: Bool = false) {
+        self.studioSound = studioSound; self.compress = compress
+    }
+
+    /// Studio Sound's usual strength when switched on.
+    public static let defaultStrength = 0.9
+
+    /// Whether anything is switched on.
+    public var isOn: Bool { studioSound > 0.001 || compress }
+
+    /// Names the cleaned copy, so each combination of settings has its own file, e.g. "s90-c".
+    public var cacheKey: String {
+        "s\(Int((max(0, min(1, studioSound)) * 100).rounded()))" + (compress ? "-c" : "")
+    }
 }
 
 public enum SourceKind: String, Codable, Sendable {
