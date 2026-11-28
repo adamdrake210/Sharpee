@@ -52,8 +52,9 @@ directly from a terminal may not open a window):
   ⇧⌘H). Every project in the projects folder plus ones opened from elsewhere; projects on an
   unplugged drive show as **Offline**. Switch between a **grid** of thumbnails (sorted by
   Recent or Name) and a **list** (sortable by name, length, last edited, location). Search by
-  name. Click (list: double-click) to open; hover a card for its **⋯** menu. **New Project** (or drop videos onto the home
-  screen) starts one from recordings; **Open Other…** opens one from anywhere. Right-click:
+  name. Click (list: double-click) to open; hover a card for its **⋯** menu. **New Project** (⌘N) asks for a name and opens a new,
+  empty project (then drop videos in, Add Video… ⌘I, or record); its arrow, or File ▸ New
+  Project from Video… (⌥⌘N), or dropping videos onto the home screen, starts one from recordings; **Open Other…** opens one from anywhere. Right-click:
   Show in Finder, Rename…, Duplicate, Move to Trash… (asks first; recordings it only refers
   to are untouched).
 - **Rename a project** from inside it: click the project name at the top left of the toolbar ▸

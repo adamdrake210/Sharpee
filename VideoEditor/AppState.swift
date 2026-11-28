@@ -13,6 +13,8 @@ final class AppState {
     private(set) var importing = false
     /// The home screen (all projects) is showing instead of the editor.
     var showingHome = false
+    /// The "New Project" name prompt is showing.
+    var namingNewProject = false
 
     /// New projects go here by default (design doc §3.1; a setting later, PROJ-004).
     /// (`-projectsFolder <path>` overrides it, for testing.)
@@ -98,7 +100,32 @@ final class AppState {
 
     // MARK: Menu actions
 
-    /// File ▸ New Project from Video… (⌘N): pick a recording; a new project is made around it.
+    /// File ▸ New Project… (⌘N) and Home ▸ New Project: an empty project with this name, opened
+    /// straight away (then drop videos in, Add Video…, or record).
+    func newEmptyProject(named name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
+        let project = Project.empty(name: clean.isEmpty ? "Untitled Project" : clean)
+        do {
+            let package = try Self.newPackageURL(named: project.name)
+            try ProjectStore.save(project, to: package)
+            show(EditorSession(project: project, package: package))
+        } catch {
+            session.lastError = "Couldn't make the project: \(error.localizedDescription)"
+        }
+    }
+
+    /// "Untitled Project", or "Untitled Project 2" etc. if that's taken.
+    var suggestedProjectName: String {
+        var n = 1
+        while true {
+            let name = n == 1 ? "Untitled Project" : "Untitled Project \(n)"
+            let url = Self.projectsFolder.appending(path: name + "." + ProjectStore.fileExtension)
+            if !FileManager.default.fileExists(atPath: url.path) { return name }
+            n += 1
+        }
+    }
+
+    /// File ▸ New Project from Video… (⌥⌘N): pick recordings; a new project is made around them.
     func newProjectFromVideo() {
         guard let urls = chooseMedia(multiple: true), !urls.isEmpty else { return }
         Task { await createProject(from: urls) }

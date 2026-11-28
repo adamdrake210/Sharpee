@@ -23,6 +23,7 @@ struct VideoEditorApp: App {
             }
                 .frame(minWidth: 1200, minHeight: 760)
                 .environment(app)
+                .modifier(NewProjectPrompt(app: app))
                 // Drop recordings anywhere on the window to add them (or start a project).
                 .dropDestination(for: URL.self) { urls, _ in
                     let media = urls.filter { url in
@@ -107,8 +108,10 @@ struct FileCommands: Commands {
             Button("Projects") { app.goHome() }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
             Divider()
-            Button("New Project from Video…") { app.newProjectFromVideo() }
+            Button("New Project…") { app.namingNewProject = true }
                 .keyboardShortcut("n", modifiers: .command)
+            Button("New Project from Video…") { app.newProjectFromVideo() }
+                .keyboardShortcut("n", modifiers: [.command, .option])
             Button("Add Video…") { app.addVideo() }
                 .keyboardShortcut("i", modifiers: .command)
             Divider()
@@ -457,6 +460,14 @@ enum LaunchOptions {
                 let steps = spec.split(separator: ",").compactMap { Double($0) }
                 await app.session.recorder.testRecord(steps, session: app.session)
             }
+            // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
+            // then adds a video to it (as Add Video… would).
+            if let name = defaults.string(forKey: "testNewEmptyProject") {
+                app.newEmptyProject(named: name)
+                if let path = defaults.string(forKey: "testAddVideo") {
+                    await app.add([URL(fileURLWithPath: (path as NSString).expandingTildeInPath)])
+                }
+            }
             // -testCommandBar YES: opens the command bar (⌘K).
             if defaults.bool(forKey: "testCommandBar") { app.session.commandBarShown = true }
             // -testAsk "put logo512 in the bottom right…": types that into the command bar (⌘K).
@@ -586,5 +597,24 @@ struct RenameProjectPrompt: ViewModifier {
                 Text("Its folder in Finder gets the new name too.")
             }
             .onChange(of: session.renamingProject) { if session.renamingProject { name = session.project.name } }
+    }
+}
+
+
+/// New Project: asks for a name, then makes the empty project and opens it.
+struct NewProjectPrompt: ViewModifier {
+    @Bindable var app: AppState
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert("New Project", isPresented: $app.namingNewProject) {
+                TextField("Name", text: $name)
+                Button("Create") { app.newEmptyProject(named: name) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Then drop videos in, choose Add Video… (⌘I), or record with your camera.")
+            }
+            .onChange(of: app.namingNewProject) { if app.namingNewProject { name = app.suggestedProjectName } }
     }
 }

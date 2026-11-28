@@ -11,6 +11,7 @@ struct TranscriptPane: View {
             TranscriptHeader(session: session)
             if session.findBarShown { FindBar(session: session) }
             TranscriptBody(session: session)
+                .overlay { if session.video.spine.isEmpty && session.packageURL != nil { EmptyProjectGuide(session: session) } }
         }
         .background(Color(Theme.contentBackground))
     }
@@ -143,4 +144,32 @@ struct TranscriptBody: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {}
+}
+
+
+/// An empty project (just made with New Project): how to put something in it.
+struct EmptyProjectGuide: View {
+    let session: EditorSession
+    @Environment(AppState.self) private var app
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "film.stack").font(.system(size: 38)).foregroundStyle(Color(Theme.secondaryLabel))
+            Text("This project is empty").font(.system(size: 16, weight: .semibold))
+            Text("Drop videos anywhere in the window, add them from a folder, or record yourself.")
+                .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
+                .multilineTextAlignment(.center)
+            HStack {
+                Button { app.addVideo() } label: { Label("Add Video…", systemImage: "plus") }
+                    .help("⌘I")
+                Button { session.recorderShown = true } label: { Label("Record with Camera…", systemImage: "record.circle") }
+            }
+            .controlSize(.large)
+            Text("Library videos and images can also be dragged onto the timeline.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(Theme.contentBackground))
+    }
 }

@@ -119,11 +119,19 @@ struct HomeView: View {
         }
         .sharedBackgroundVisibility(.hidden)   // macOS 26: no shared glass capsule behind these
         ToolbarItem(placement: .primaryAction) {
-            Button { app.newProjectFromVideo() } label: { Label("New Project", systemImage: "plus") }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.glassProminent)        // macOS 26's highlighted toolbar button
-                .tint(Color(Theme.accent))
-                .help("Start a project from one or more recordings (⌘N). You can also drop videos here.")
+            // New Project makes an empty one (⌘N); the arrow offers starting from recordings.
+            Menu {
+                Button("New Project from Video…") { app.newProjectFromVideo() }
+            } label: {
+                Label("New Project", systemImage: "plus")
+            } primaryAction: {
+                app.namingNewProject = true
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.glassProminent)        // macOS 26's highlighted toolbar button
+            .tint(Color(Theme.accent))
+            .fixedSize()
+            .help("Start a new, empty project (⌘N). The arrow: start from recordings. You can also drop videos here.")
         }
         .sharedBackgroundVisibility(.hidden)
     }
@@ -186,8 +194,12 @@ struct HomeView: View {
             Text("No projects yet").font(.system(size: 17, weight: .semibold))
             Text("Start one from a recording, or drop videos here.")
                 .foregroundStyle(Color(Theme.secondaryLabel))
-            Button { app.newProjectFromVideo() } label: { Label("New Project from Video…", systemImage: "plus") }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+            HStack {
+                Button { app.namingNewProject = true } label: { Label("New Project", systemImage: "plus") }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                Button("New Project from Video…") { app.newProjectFromVideo() }
+                    .controlSize(.large)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
