@@ -69,8 +69,10 @@ struct ProjectSwitcherButton: View {
 
     var body: some View {
         Menu {
-            Button(session.video.name) { }
+            Button("Rename Project…") { session.renamingProject = true }
+                .disabled(session.packageURL == nil)
             Divider()
+            Button(session.video.name) { }
             Button("New Short…") { }.disabled(true)
         } label: {
             VStack(alignment: .leading, spacing: 0) {

@@ -134,7 +134,7 @@ struct HomeView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 22)], spacing: 26) {
                 ForEach(shown) { project in
-                    ProjectCard(project: project, isOpen: isOpen(project))
+                    ProjectCard(project: project, isOpen: isOpen(project)) { menu(for: project) }
                         .onTapGesture { open(project) }
                         .contextMenu { menu(for: project) }
                 }
@@ -221,11 +221,9 @@ struct HomeView: View {
     private func rename() {
         guard let project = renaming else { return }
         renaming = nil
-        let wasOpen = isOpen(project)
         act {
-            let moved = try index.rename(project, to: newName)
-            // The open project moved: open it from its new place (so it saves there).
-            if wasOpen, moved != project.url { app.open(moved); app.showingHome = true }
+            try app.renameProject(at: project.url, to: newName)
+            index.refresh()
         }
     }
 
@@ -245,9 +243,11 @@ struct HomeView: View {
 }
 
 /// A project in the grid: its thumbnail, name, length and when it was last edited.
-struct ProjectCard: View {
+struct ProjectCard<Actions: View>: View {
     let project: ProjectSummary
     let isOpen: Bool
+    /// The project's actions (Rename…, Duplicate…), in a ⋯ menu shown on hover.
+    @ViewBuilder let actions: () -> Actions
     @State private var hovering = false
 
     var body: some View {
@@ -273,6 +273,11 @@ struct ProjectCard: View {
                 HStack(spacing: 6) {
                     Text(project.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     if project.offline { OfflineBadge() }
+                    Spacer(minLength: 4)
+                    Menu { actions() } label: { Image(systemName: "ellipsis.circle") }
+                        .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+                        .opacity(hovering ? 1 : 0)
+                        .help("Rename, duplicate, show in Finder…")
                 }
                 Text(subtitle).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
             }

@@ -44,7 +44,8 @@ final class EditorSession {
     @ObservationIgnored private var playTimer: Timer?
 
     /// The project's folder on disk (`My Video.vedproj`). Nil for the sample, which isn't saved.
-    let packageURL: URL?
+    /// (Changes when the project is renamed: its folder moves.)
+    private(set) var packageURL: URL?
 
     // MARK: Selection and UI state
     var selection: Selection = .none
@@ -89,9 +90,12 @@ final class EditorSession {
         playback = package == nil ? nil : PlaybackEngine()
         self.transcribing = transcribing
 
-        if let package {
-            // Every edit is appended to the project's audit log (FLOW-004).
-            editor.onApply = { tx, _ in try? ProjectStore.appendToLog(tx, in: package) }
+        if package != nil {
+            // Every edit is appended to the project's audit log (FLOW-004), wherever the
+            // project is now.
+            editor.onApply = { [weak self] tx, _ in
+                if let package = self?.packageURL { try? ProjectStore.appendToLog(tx, in: package) }
+            }
         }
         playback?.onTime = { [weak self] t in self?.playhead = t }
         playback?.onFinished = { [weak self] in guard let self else { return }; self.playhead = self.duration }
@@ -558,6 +562,28 @@ final class EditorSession {
     }
 
     func updateItem(_ item: Item, label: String) { perform(.updateItem(videoID, item), label: label) }
+
+    // MARK: Renaming the project
+
+    /// Something is writing into the project folder right now (transcription, export, Studio
+    /// Sound, translation), so it can't be moved yet.
+    var busyWithFiles: String? {
+        if !transcribing.isEmpty { return "a transcription" }
+        if exportProgress != nil { return "an export" }
+        if !cleaningVoice.isEmpty { return "Studio Sound" }
+        if !translating.isEmpty { return "a translation" }
+        return nil
+    }
+
+    /// The project's folder was moved (renamed): carry on from there, with the new name.
+    /// Not an edit: the name isn't undone with ⌘Z, and the undo history stays.
+    func projectMoved(to package: URL, name: String) {
+        packageURL = package
+        editor.addAnalysis { $0.name = name }       // saves the project at its new place
+    }
+
+    /// The Rename Project prompt is showing (toolbar ▸ project name, or File ▸ Rename Project…).
+    var renamingProject = false
 
     func undo() { editor.undo(); clampAfterEdit() }
     func redo() { editor.redo(); clampAfterEdit() }

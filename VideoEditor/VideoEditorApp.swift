@@ -53,6 +53,7 @@ struct EditorRootView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             .toolbar { EditorToolbar(session: session) }
             .comboPrompt(session)
+            .modifier(RenameProjectPrompt(session: session))
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -102,6 +103,9 @@ struct FileCommands: Commands {
             Button("Open Project…") { app.openProjectPanel() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Open Sample Project") { app.openSample() }
+            Divider()
+            Button("Rename Project…") { app.session.renamingProject = true }
+                .disabled(!app.hasRealProject || app.showingHome)
         }
     }
 }
@@ -393,6 +397,14 @@ enum LaunchOptions {
                 }
             }
             if defaults.bool(forKey: "testComboPalette") { app.session.comboPaletteShown = true }
+            // -testRename "Why I live in Czechia": renames the open project (once nothing is
+            // writing into it), then adds a title, which must be saved in the renamed folder.
+            if let name = defaults.string(forKey: "testRename"), let url = app.session.packageURL {
+                for _ in 0..<120 where app.session.busyWithFiles != nil { try? await Task.sleep(for: .seconds(1)) }
+                do { try app.renameProject(at: url, to: name) } catch { app.session.lastError = error.localizedDescription }
+                app.session.seek(to: 5)
+                app.session.addTitle(text: "After rename")
+            }
             // -testHome grid|list: two copies of the project ("Another talk", "Shorts ideas"), a
             // project on a drive that isn't there (offline), then the home screen in that view.
             if let mode = defaults.string(forKey: "testHome"), let package = app.session.packageURL {
@@ -504,5 +516,30 @@ enum LaunchOptions {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
         }
+    }
+}
+
+
+/// The Rename Project prompt in the editor (toolbar ▸ project name ▸ Rename Project…, or
+/// File ▸ Rename Project…). The project's folder is renamed too; it stays open.
+struct RenameProjectPrompt: ViewModifier {
+    @Bindable var session: EditorSession
+    @Environment(AppState.self) private var app
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Rename Project", isPresented: $session.renamingProject) {
+                TextField("Name", text: $name)
+                Button("Rename") {
+                    guard let url = session.packageURL else { return }
+                    do { try app.renameProject(at: url, to: name) }
+                    catch { session.lastError = error.localizedDescription }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Its folder in Finder gets the new name too.")
+            }
+            .onChange(of: session.renamingProject) { if session.renamingProject { name = session.project.name } }
     }
 }

@@ -128,25 +128,6 @@ final class ProjectIndex {
 
     // MARK: Changing projects
 
-    /// Renames the project folder (and the project's own name). Returns the new location.
-    func rename(_ project: ProjectSummary, to newName: String) throws -> URL {
-        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
-        guard !clean.isEmpty else { return project.url }
-        let target = project.url.deletingLastPathComponent().appending(path: clean + "." + ProjectStore.fileExtension)
-        guard target != project.url else { return project.url }
-        if FileManager.default.fileExists(atPath: target.path) {
-            throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey: "There's already a project called \"\(clean)\"."])
-        }
-        try FileManager.default.moveItem(at: project.url, to: target)
-        if var p = try? ProjectStore.load(from: target) {
-            p.name = clean
-            try? ProjectStore.save(p, to: target)
-        }
-        Self.recents = Self.recents.map { $0 == project.url.path ? target.path : $0 }
-        refresh()
-        return target
-    }
-
     /// A copy next to it, "<name> copy".
     func duplicate(_ project: ProjectSummary) throws {
         let folder = project.url.deletingLastPathComponent()

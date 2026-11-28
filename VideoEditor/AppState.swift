@@ -50,6 +50,44 @@ final class AppState {
         showingHome = true
     }
 
+    /// Renames a project: its folder ("<name>.vedproj") and the name inside it. The open
+    /// project can be renamed too; it stays open, with its undo history. Returns the new place.
+    @discardableResult
+    func renameProject(at url: URL, to newName: String) throws -> URL {
+        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard !clean.isEmpty else { return url }
+        let isOpen = session.packageURL?.standardizedFileURL.path == url.standardizedFileURL.path
+        if isOpen, let busy = session.busyWithFiles {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey:
+                "The project can't be renamed while \(busy) is running. Try again when it's finished (see Jobs)."])
+        }
+        let target = url.deletingLastPathComponent().appending(path: clean + "." + ProjectStore.fileExtension)
+        if target.standardizedFileURL.path != url.standardizedFileURL.path {
+            // (A change of capitals only is a move to the same folder name on macOS.)
+            if FileManager.default.fileExists(atPath: target.path), target.path.lowercased() != url.path.lowercased() {
+                throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey: "There's already a project called \"\(clean)\"."])
+            }
+            if target.path.lowercased() == url.path.lowercased() {
+                // Only capitals change: the disk sees the same name, so go via a temporary one.
+                let temp = url.deletingLastPathComponent().appending(path: UUID().uuidString)
+                try FileManager.default.moveItem(at: url, to: temp)
+                try FileManager.default.moveItem(at: temp, to: target)
+            } else {
+                try FileManager.default.moveItem(at: url, to: target)
+            }
+        }
+        if isOpen {
+            session.projectMoved(to: target, name: clean)
+            UserDefaults.standard.set(target.path, forKey: Self.lastProjectKey)
+        } else if var project = try? ProjectStore.load(from: target) {
+            project.name = clean
+            try? ProjectStore.save(project, to: target)
+        }
+        ProjectIndex.recents = ProjectIndex.recents.map { $0 == url.path ? target.path : $0 }
+        return target
+    }
+
     /// After the open project was moved to the Trash: nothing real is open any more.
     func closeProject() {
         UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
