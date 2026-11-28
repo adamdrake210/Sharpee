@@ -43,6 +43,9 @@ struct MediaInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
+                    if let source, case .recorded = source.location {
+                        RecordingPlacementSection(session: session, source: source, isScene: false)
+                    }
                     if hasSound { volumeSection; fadeSection; duckSection }
                     if isVisual {
                     InspectorSection(title: "Green screen") {

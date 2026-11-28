@@ -67,6 +67,10 @@ final class EditorSession {
     /// The last agent that edited, and when (the toolbar shows "editing" for a moment).
     var lastAgentEdit: (name: String, time: Date)?
 
+    /// The recorder (Record ▸ Camera, REC-001) and whether its panel is open.
+    let recorder = Recorder()
+    var recorderShown = false
+
     /// The command bar (⌘K) is open, and its assistant (QUICK-008).
     var commandBarShown = false
     let assistant = AssistantRun()
@@ -101,6 +105,29 @@ final class EditorSession {
         playback?.onFinished = { [weak self] in guard let self else { return }; self.playhead = self.duration }
         watchForEdits()
         projectChanged()
+        findUnplacedRecordings()
+    }
+
+    /// Takes in the project's recordings folder that aren't in the project: a recording that
+    /// was interrupted (the app crashed or the Mac lost power). The file is playable up to the
+    /// last couple of seconds (REC-009); the window offers to add it.
+    var unplacedRecordings: [URL] = []
+
+    private func findUnplacedRecordings() {
+        guard let packageURL else { return }
+        let folder = packageURL.appending(path: "recordings")
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let used = Set(project.sources.map(\.location.path))
+        unplacedRecordings = files.filter { $0.pathExtension.lowercased() == "mov" && !used.contains("recordings/" + $0.lastPathComponent) }
+    }
+
+    /// Adds the interrupted takes at the end of the video.
+    func addUnplacedRecordings() {
+        let files = unplacedRecordings
+        unplacedRecordings = []
+        Task {
+            for url in files { await placeRecording(url, placement: .scene, sound: .keepScene, at: duration) }
+        }
     }
 
     /// Runs `projectChanged` after every change to the project, whatever caused it (an edit,

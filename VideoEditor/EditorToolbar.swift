@@ -31,7 +31,7 @@ struct EditorToolbar: ToolbarContent {
         // One principal item holding both views, so the toolbar keeps them together and centred.
         ToolbarItem(placement: .principal) {
             HStack(spacing: 10) {
-                RecordMenu()
+                RecordMenu(session: session)
                 CommandField(session: session)
             }
         }
@@ -108,6 +108,7 @@ struct ProjectSwitcherButton: View {
 }
 
 struct RecordMenu: View {
+    @Bindable var session: EditorSession
     /// Toolbar menus draw label images as one-colour templates. An `NSImage` with
     /// `isTemplate = false` keeps its own colour, so the dot stays red.
     private static let redDot: NSImage = {
@@ -122,9 +123,10 @@ struct RecordMenu: View {
 
     var body: some View {
         Menu {
-            Button("Camera") { }
-            Button("Screen & Camera") { }
-            Button("Screen only") { }
+            Button("Camera…") { session.recorderShown = true }
+                .disabled(session.packageURL == nil)
+            Button("Screen & Camera (coming next)") { }.disabled(true)
+            Button("Screen only (coming next)") { }.disabled(true)
         } label: {
             Label { Text("Record") } icon: { Image(nsImage: Self.redDot) }
                 .labelStyle(.titleAndIcon)
@@ -132,7 +134,8 @@ struct RecordMenu: View {
         .menuStyle(.button)
         .buttonStyle(.bordered)
         .fixedSize()
-        .help("Record (⌘⇧R) — not built yet")
+        .help("Record yourself with your iPhone or webcam (Camera…); screen recording comes next")
+        .sheet(isPresented: $session.recorderShown) { RecorderPanel(session: session) }
     }
 }
 

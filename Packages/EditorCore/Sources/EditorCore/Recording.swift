@@ -1,0 +1,140 @@
+import Foundation
+
+/// Where a new recording goes (REC-003/004/005), chosen before recording and switchable after.
+public enum RecordingPlacement: String, Codable, Sendable, CaseIterable {
+    /// Into the main video at the playhead: the scene is split there and the rest moves later.
+    case scene
+    /// Over the video as a layer, from the playhead, without changing the video's timing.
+    case layer
+}
+
+/// Whose sound plays when a recording is a layer (REC-004).
+public enum RecordingSound: String, Codable, Sendable, CaseIterable {
+    /// The scene's sound; the layer is picture only. The usual case.
+    case keepScene
+    /// The recording's sound; the scene under it is muted.
+    case recording
+    /// Both together.
+    case both
+}
+
+/// Timestamps for a recording that can be paused (REC-008): the file contains only what was
+/// recorded, with no gap where it was paused. Feed it each sample's capture time (seconds on
+/// the host clock); it gives the time to write it at, or nil while paused or before the start.
+public struct RecordingClock: Sendable {
+    private var start: Double?
+    private var pausedTotal = 0.0
+    private var pausedAt: Double?
+
+    public init() {}
+
+    public var isPaused: Bool { pausedAt != nil }
+
+    /// Starts the clock at the first sample (time 0 in the file).
+    public mutating func begin(at time: Double) { if start == nil { start = time } }
+
+    public mutating func pause(at time: Double) { if pausedAt == nil, start != nil { pausedAt = time } }
+
+    public mutating func resume(at time: Double) {
+        guard let p = pausedAt else { return }
+        pausedTotal += max(0, time - p)
+        pausedAt = nil
+    }
+
+    /// Where a sample captured at `time` goes in the file.
+    public func fileTime(for time: Double) -> Double? {
+        guard let start, pausedAt == nil, time >= start else { return nil }
+        return time - start - pausedTotal
+    }
+
+    /// How long has been recorded at host time `now` (the timer in the recorder).
+    public func recorded(at now: Double) -> Double {
+        guard let start else { return 0 }
+        return max(0, (pausedAt ?? now) - start - pausedTotal)
+    }
+}
+
+public enum Recordings {
+    /// The edit that puts a finished recording into a video at `time`.
+    public static func placeOperations(_ source: SourceMedia, placement: RecordingPlacement, sound: RecordingSound,
+                                       at time: Double, video videoID: VideoID, project: Project) -> [EditOperation] {
+        guard let video = project.video(videoID) else { return [] }
+        let resolved = ResolvedVideo(project: project, video: video)
+        let at = max(0, min(time, resolved.duration))
+        var ops: [EditOperation] = project.source(source.id) == nil ? [.addSource(source)] : []
+        switch placement {
+        case .scene:
+            ops.append(.insertScene(videoID, Segment(source: source.id, range: TimeRange(0, source.duration)), at: at))
+        case .layer:
+            ops += layerOperations(source, sound: sound, span: TimeRange(at, at + source.duration),
+                                   video: video, resolved: resolved)
+        }
+        return ops
+    }
+
+    /// A recording as a layer item over `span`: a camera bubble in the bottom-right corner
+    /// (REC-006's default layout), on a free "Recordings" layer.
+    static func layerOperations(_ source: SourceMedia, sound: RecordingSound, span: TimeRange,
+                                video: Video, resolved: ResolvedVideo) -> [EditOperation] {
+        var ops: [EditOperation] = []
+        let aspect = source.pixelWidth > 0 ? Double(source.pixelHeight) / Double(source.pixelWidth) : 9.0 / 16
+        let bubble = source.kind == .screen ? Placement.fullScreen : Placement.bottomRight
+        var item = Item(start: resolved.anchor(at: span.start), end: .absolute(0), content: .media(source.id, speechLocked: false),
+                        transform: bubble.transform(scale: 0.3, aspect: aspect, canvas: video.canvas))
+        item.end = switch item.start {
+        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
+        case .absolute(let t): .absolute(t + span.duration)
+        }
+        if sound == .keepScene { item.volume = 0 }
+        let free = video.layers.last { layer in
+            layer.kind == .video && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
+        }
+        let layerID: LayerID
+        if let free {
+            layerID = free.id
+        } else {
+            let layer = Layer(name: "Recordings", kind: .video)
+            ops.append(.addLayer(video.id, layer))
+            layerID = layer.id
+        }
+        ops.append(.insertItem(video.id, layerID, item))
+        if sound == .recording {
+            ops.append(.setRangeVolume(video.id, TimeRange(span.start, min(span.end, resolved.duration)), 0))
+        }
+        return ops
+    }
+
+    /// Where a recording is now: as scene pieces, or as a layer item.
+    public static func placement(of source: SourceID, in video: Video) -> RecordingPlacement? {
+        if video.spine.contains(where: { $0.source == source }) { return .scene }
+        if video.layers.contains(where: { $0.items.contains { if case .media(source, _) = $0.content { true } else { false } } }) { return .layer }
+        return nil
+    }
+
+    /// The edit that moves a recording from the scene into a layer at the same time, or from a
+    /// layer into the scene at its start (REC-005: picked the wrong one before recording).
+    public static func switchOperations(_ source: SourceMedia, sound: RecordingSound, video videoID: VideoID,
+                                        project: Project) -> [EditOperation] {
+        guard let video = project.video(videoID), let now = placement(of: source.id, in: video) else { return [] }
+        let resolved = ResolvedVideo(project: project, video: video)
+        switch now {
+        case .scene:
+            // Its pieces' stretch of the timeline (first to last) comes out; a layer goes over
+            // the same time in the video that's left.
+            let pieces = resolved.segments.filter { $0.segment.source == source.id }
+            guard let first = pieces.first, let last = pieces.last else { return [] }
+            let span = TimeRange(first.timeline.start, last.timeline.end)
+            var after = project
+            guard (try? after.apply(.deleteRange(videoID, span))) != nil, let left = after.video(videoID) else { return [] }
+            let start = min(span.start, ResolvedVideo(project: after, video: left).duration)
+            return [.deleteRange(videoID, span)]
+                + layerOperations(source, sound: sound, span: TimeRange(start, start + span.duration),
+                                  video: left, resolved: ResolvedVideo(project: after, video: left))
+        case .layer:
+            let items = video.layers.flatMap(\.items).filter { if case .media(source.id, _) = $0.content { true } else { false } }
+            guard let start = items.compactMap({ resolved.itemTimes[$0.id]?.start }).min() else { return [] }
+            return [.deleteItems(videoID, items.map(\.id)),
+                    .insertScene(videoID, Segment(source: source.id, range: TimeRange(0, source.duration)), at: start)]
+        }
+    }
+}

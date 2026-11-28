@@ -82,6 +82,13 @@ struct EditorRootView: View {
             } message: {
                 Text(session.notice?.text ?? "")
             }
+            .alert("A recording didn't finish", isPresented: Binding(get: { !session.unplacedRecordings.isEmpty },
+                                                                  set: { if !$0 { session.unplacedRecordings = [] } })) {
+                Button("Add It at the End") { session.addUnplacedRecordings() }
+                Button("Leave It in the Folder", role: .cancel) { session.unplacedRecordings = [] }
+            } message: {
+                Text("\(session.unplacedRecordings.map { $0.deletingPathExtension().lastPathComponent }.joined(separator: ", ")) was being recorded when the app stopped. Everything up to the last couple of seconds is saved.")
+            }
             .alert("Can't do that", isPresented: Binding(get: { session.lastError != nil },
                                                          set: { if !$0 { session.lastError = nil } })) {
                 Button("OK") { session.lastError = nil }
@@ -435,6 +442,20 @@ enum LaunchOptions {
                 ProjectIndex.noteOpened(URL(fileURLWithPath: "/Volumes/Old Drive/Prague walk.vedproj"))
                 UserDefaults.standard.set(mode, forKey: "HomeViewMode")
                 app.goHome()
+            }
+            // -testListDevices file.txt: writes the cameras and microphones the recorder offers
+            // (listing doesn't open them, so no permission is needed).
+            if let path = defaults.string(forKey: "testListDevices") {
+                let d = CaptureDevices()
+                let text = "cameras:\n" + d.cameras.map { "  " + $0.name }.joined(separator: "\n")
+                    + "\nmicrophones:\n" + d.microphones.map { "  " + $0.name }.joined(separator: "\n")
+                try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
+            }
+            // -testRecordFake "3,2,3": records a test pattern and tone (no camera or microphone):
+            // 3 s, pause 2 s, 3 s more, then stops and places it (-RecorderPlacement scene|layer).
+            if let spec = defaults.string(forKey: "testRecordFake") {
+                let steps = spec.split(separator: ",").compactMap { Double($0) }
+                await app.session.recorder.testRecord(steps, session: app.session)
             }
             // -testCommandBar YES: opens the command bar (⌘K).
             if defaults.bool(forKey: "testCommandBar") { app.session.commandBarShown = true }

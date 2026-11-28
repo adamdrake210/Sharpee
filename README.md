@@ -205,6 +205,26 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   bounce) or Slide (rises into place); 0.35 s each. New titles get the ones chosen last
   (Pop in, Fade out at first).
 
+## Recording (camera)
+
+- **Record ▾ ▸ Camera…** opens the recorder: pick the **camera** (your iPhone via Continuity
+  Camera, the built-in camera or a USB webcam) and the **microphone** (every input macOS
+  offers: built-in, the iPhone's, USB mics, audio interfaces), with a live preview and a level
+  meter. The first time, macOS asks for camera and microphone permission.
+- Choose where it goes before recording: **Into the scene** at the playhead (the rest moves
+  later) or **As a layer** from the playhead (a camera bubble bottom-right you can move and
+  resize), with the sound: keep the scene's (default), the recording's, or both. The choices
+  are remembered. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It
+  into the Scene**.
+- **Record** (⌘⇧R) counts down 3-2-1; **Pause** / **Resume** leave no gap in the take; **Stop**
+  (⌘⇧R) saves it into the project's `recordings` folder ("Take 1.mov": HEVC at the camera's
+  own size up to 4K 30 fps, AAC sound), places it (one undo step) and transcribes it.
+- **Safe:** the take is written in 2-second pieces, so a crash or power cut keeps everything up
+  to the last couple of seconds; opening the project then offers to add it. A warning shows
+  when the disk is getting full, and recording stops by itself (keeping what's recorded) when
+  it's nearly full.
+- Screen recording (Screen only, Screen & Camera, recording along to playback) comes next.
+
 ## Shorts (several videos in a project)
 
 - A project holds the long-form video plus any number of **Shorts** (vertical, 1080×1920).

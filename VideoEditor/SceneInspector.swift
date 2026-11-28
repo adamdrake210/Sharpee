@@ -34,6 +34,9 @@ struct SceneInspector: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if session.video.canvas.height > session.video.canvas.width { FramingSection(session: session, placed: placed) }
+                    if let source, case .recorded = source.location {
+                        RecordingPlacementSection(session: session, source: source, isScene: true)
+                    }
                     zoomSection
                     audioSection
                     if let source, !source.isBlank, source.kind != .image { voiceSection(source) }
@@ -321,6 +324,25 @@ struct FramingSection: View {
             Text("Move the slider (or drag the picture sideways in the preview) to choose what this scene shows.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+
+/// A recording made in the app (REC-005): switch it between the scene and a layer, in case the
+/// wrong one was picked before recording.
+struct RecordingPlacementSection: View {
+    let session: EditorSession
+    let source: SourceMedia
+    let isScene: Bool
+
+    var body: some View {
+        InspectorSection(title: "Recording") {
+            Text(isScene ? "Recorded in the app, in the scene." : "Recorded in the app, as a layer.")
+                .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
+            Button(isScene ? "Make It a Layer" : "Put It into the Scene") { session.switchRecordingPlacement(source.id) }
+                .help(isScene ? "Take it out of the video and lay it over the same moment instead (the video gets shorter again)"
+                              : "Insert it into the video where it starts (the rest moves later)")
         }
     }
 }

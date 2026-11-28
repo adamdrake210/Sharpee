@@ -139,8 +139,11 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "VideoEditor-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Video Editor";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Video Editor records you with your camera (an iPhone or a webcam) when you choose Record.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Video Editor records your voice with the microphone you choose when you record.";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -160,8 +163,11 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "VideoEditor-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Video Editor";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Video Editor records you with your camera (an iPhone or a webcam) when you choose Record.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Video Editor records your voice with the microphone you choose when you record.";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditor;
 				PRODUCT_NAME = "$(TARGET_NAME)";

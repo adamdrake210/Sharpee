@@ -1434,3 +1434,54 @@ extension Fragment.Paste {
         #expect(card.fileName(width: 1080, height: 1920) == EndCard().fileName(width: 1080, height: 1920))
     }
 }
+
+@Suite struct RecordingTests {
+    @Test func pausedTimeIsLeftOutOfTheFile() {
+        var clock = RecordingClock()
+        #expect(clock.fileTime(for: 100) == nil)            // not started
+        clock.begin(at: 100)
+        #expect(clock.fileTime(for: 103) == 3)
+        clock.pause(at: 103)
+        #expect(clock.fileTime(for: 104) == nil)            // paused: dropped
+        #expect(clock.recorded(at: 105) == 3)
+        clock.resume(at: 106)
+        #expect(clock.fileTime(for: 106.5) == 3.5)          // carries straight on
+        #expect(clock.recorded(at: 108) == 5)
+    }
+
+    func take(_ seconds: Double) -> SourceMedia {
+        SourceMedia(name: "Take 1.mov", location: .recorded(relativePath: "recordings/Take 1.mov"),
+                    kind: .camera, duration: seconds, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+    }
+
+    @Test func intoTheSceneOrAsALayerAndSwitchedAfterwards() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let rec = take(4)
+        for op in Recordings.placeOperations(rec, placement: .scene, sound: .keepScene, at: 6, video: vid, project: p) { try p.apply(op) }
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 19 && Recordings.placement(of: rec.id, in: p.videos[0]) == .scene)
+        #expect(r.segments.first { $0.segment.source == rec.id }?.timeline == TimeRange(6, 10))
+
+        // Wrong choice: make it a layer at the same time. The video is 15 s again.
+        for op in Recordings.switchOperations(rec, sound: .keepScene, video: vid, project: p) { try p.apply(op) }
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 15 && Recordings.placement(of: rec.id, in: p.videos[0]) == .layer)
+        let item = try #require(p.videos[0].layers.flatMap(\.items).first)
+        #expect(r.itemTimes[item.id].map { abs($0.start - 6) < 1e-9 && abs($0.duration - 4) < 1e-9 } == true)
+        #expect(item.volume == 0)                                         // keeps the scene's sound
+        #expect(item.transform.x > 0.6 && item.transform.y > 0.6)         // a bubble, bottom right
+
+        // And back into the scene.
+        for op in Recordings.switchOperations(rec, sound: .keepScene, video: vid, project: p) { try p.apply(op) }
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).duration == 19)
+        #expect(p.videos[0].layers.flatMap(\.items).isEmpty)
+    }
+
+    @Test func aLayerWithTheRecordingsSoundMutesTheScene() throws {
+        var (p, vid, _) = makeSimpleProject()
+        for op in Recordings.placeOperations(take(3), placement: .layer, sound: .recording, at: 2, video: vid, project: p) { try p.apply(op) }
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 15)
+        #expect(r.segments.contains { $0.segment.volume == 0 && $0.timeline == TimeRange(2, 5) })
+    }
+}
