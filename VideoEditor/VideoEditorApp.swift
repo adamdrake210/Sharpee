@@ -277,6 +277,10 @@ enum LaunchOptions {
             if defaults.object(forKey: "testInsertScene") != nil {
                 app.session.insertBlankScene(at: defaults.double(forKey: "testInsertScene"))
             }
+            // -testDeleteSceneAt 21: right-click ▸ Delete Scene at 21 s (as a click on the scene, then Delete).
+            if defaults.object(forKey: "testDeleteSceneAt") != nil {
+                app.session.deleteScene(at: defaults.double(forKey: "testDeleteSceneAt"))
+            }
             // -testDrop "a.mp4@replace;b.mp4@layer,3;c.jpg@scene,0": drop files as if dragged
             // from the library (onto the first blank scene, a layer at 3 s, a new scene at 0 s).
             for spec in (defaults.string(forKey: "testDrop") ?? "").split(separator: ";") {

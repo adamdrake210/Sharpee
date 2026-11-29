@@ -96,7 +96,8 @@ directly from a terminal may not open a window):
   audio is removed, so speech is never clipped). Click a pause (pill in the transcript, or the
   hatched gap on the timeline) to select all of it; Delete removes it, sounds included.
 - **Timeline:** real thumbnails, the waveform, the spoken words and each pause's length.
-  On the scene row: click moves the playhead, **drag selects a range** (snaps to word edges)
+  On the scene row: click moves the playhead and **selects the whole scene** (Delete or
+  Backspace removes it; right-click ▸ **Delete Scene** does the same), **drag selects a range** (snaps to word edges)
   and Delete cuts it, whatever is in it; **double-click selects a whole clip**; **drag a
   clip's edge** to trim it (or drag outwards to bring cut material back). The ruler scrubs.
 

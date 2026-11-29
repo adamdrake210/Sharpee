@@ -9,7 +9,11 @@ struct InspectorPanel: View {
 
     var body: some View {
         Group {
-            if case .items(let ids, let scenes) = session.selection {
+            if case .items(let ids, let scenes) = session.selection, ids.isEmpty, scenes.count == 1,
+               let placed = session.sceneAtPlayhead, session.sceneStart(of: placed.segment.id) == scenes.first {
+                // Just the scene that was clicked: its own inspector (zoom, volume…), as before.
+                SceneInspector(session: session, placed: placed)
+            } else if case .items(let ids, let scenes) = session.selection {
                 MultiItemInspector(session: session, ids: ids, scenes: scenes)
             } else if let (item, layer) = session.selectedItem {
                 switch item.content {

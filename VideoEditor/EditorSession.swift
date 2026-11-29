@@ -463,6 +463,19 @@ final class EditorSession {
         select(items: selectedItemIDs, scenes: scenes)
     }
 
+    /// A click on the scene row: selects that whole scene (Delete then removes it).
+    func selectScene(at time: Double) {
+        guard let placed = resolved.segment(at: time), let id = sceneStart(of: placed.segment.id) else { return }
+        select(items: [], scenes: [id])
+    }
+
+    /// Right-click ▸ Delete Scene: removes the whole scene there, with its words.
+    func deleteScene(at time: Double) {
+        selectScene(at: time)
+        guard !selectedSceneIDs.isEmpty else { return }
+        deleteSelection()
+    }
+
     // MARK: Actions
 
     /// Applies an edit through the Editor (so it can be undone). Refused edits show an alert.
@@ -522,7 +535,9 @@ final class EditorSession {
                 video.spine.firstIndex { $0.id == id }.map { resolved.sceneTime(of: $0) }
             }
             ops += ranges.sorted { $0.start > $1.start }.map { .deleteRange(videoID, $0) }
-            perform(ops, label: "Delete \(ids.count + scenes.count) items")
+            let label = ids.isEmpty ? (scenes.count == 1 ? "Delete scene" : "Delete \(scenes.count) scenes")
+                : "Delete \(ids.count + scenes.count) items"
+            perform(ops, label: label)
             selection = .none
         case .gap:
             // Delete on a selected pause removes all of it, from the end of one word to the

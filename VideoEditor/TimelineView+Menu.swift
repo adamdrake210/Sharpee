@@ -18,6 +18,10 @@ extension TimelineView {
             addVolumeItems(to: menu, target: self, action: #selector(volumeFromMenu(_:)))
             menu.addItem(.separator())
         }
+        let delete = NSMenuItem(title: "Delete Scene", action: #selector(deleteSceneFromMenu(_:)), keyEquivalent: "")
+        delete.representedObject = time(for: p.x)
+        menu.addItem(delete)
+        menu.addItem(.separator())
         let header = NSMenuItem(title: "Zoom Scene", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
@@ -51,6 +55,11 @@ extension TimelineView {
         }
         for item in menu.items { item.target = self }
         return menu
+    }
+
+    @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {
+        guard let t = sender.representedObject as? Double else { return }
+        session.deleteScene(at: t)
     }
 
     @objc func volumeFromMenu(_ sender: NSMenuItem) {

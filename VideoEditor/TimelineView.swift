@@ -699,6 +699,11 @@ final class TimelineView: NSView {
                 session.selection = .item(move.item.id)
             }
         }
+        // A click (no drag) on a scene, not on a pause: selects the whole scene, so Delete
+        // removes it.
+        if case .select(let anchor, false) = dragMode {
+            if case .gap = session.selection {} else { session.selectScene(at: anchor) }
+        }
         if case .fade(let drag) = dragMode {
             var item = drag.item
             let v: Double? = drag.seconds < 0.05 ? nil : drag.seconds
