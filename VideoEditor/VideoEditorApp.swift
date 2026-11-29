@@ -487,6 +487,13 @@ enum LaunchOptions {
             }
             // -testRecordFake "3,2,3": records a test pattern and tone (no camera or microphone):
             // 3 s, pause 2 s, 3 s more, then stops and places it (-RecorderPlacement scene|layer).
+            // -testSyncCheck <movie>: measures the picture delay of a clap movie, printed to ~/tmp/synccheck.txt.
+            if let path = defaults.string(forKey: "testSyncCheck") {
+                let text: String
+                do { text = String(format: "%.3f", try await CameraCapture().testSyncCheck(URL(fileURLWithPath: path))) }
+                catch { text = "error \(error)" }
+                try? text.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/tmp/synccheck.txt"), atomically: true, encoding: .utf8)
+            }
             if let spec = defaults.string(forKey: "testRecordFake") {
                 let steps = spec.split(separator: ",").compactMap { Double($0) }
                 await app.session.recorder.testRecord(steps, session: app.session)

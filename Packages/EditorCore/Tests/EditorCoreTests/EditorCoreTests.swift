@@ -1609,3 +1609,40 @@ extension Fragment.Paste {
         #expect(abs(ResolvedVideo(project: p, video: p.videos[0]).duration - 11.4) < 1e-6)
     }
 }
+
+@Suite struct SyncCheckTests {
+    /// A clap at 2.0 s heard at once; pictures 30 a second, late by `delay`, with the hands
+    /// moving faster and faster until they meet at the clap, then still.
+    func clap(delay: Double, noise: Double = 0.01) -> (sound: [SyncCheck.Level], motion: [SyncCheck.Level]) {
+        var sound: [SyncCheck.Level] = []
+        for i in 0..<1000 {                                     // a reading every 5 ms for 5 s
+            let t = Double(i) * 0.005
+            let v = t >= 2.0 && t < 2.06 ? 0.8 : noise * Double((i * 7) % 5 + 1)
+            sound.append(.init(time: t, value: v))
+        }
+        var motion: [SyncCheck.Level] = []
+        for f in 0..<150 {
+            let taken = Double(f) / 30 + 0.004                 // when the iPhone took it
+            // Movement between this picture and the one before: hands closing in the last 0.4 s.
+            let v = taken < 1.6 || taken > 2.0 + 1.0 / 30 ? 1.0 : 1 + 40 * (taken - 1.6)
+            motion.append(.init(time: taken + delay, value: v))  // timed when it arrived
+        }
+        return (sound, motion)
+    }
+
+    @Test func measuresHowLateThePictureIs() throws {
+        for delay in [0.0, 0.12, 0.35, 0.6] {
+            let (s, m) = clap(delay: delay)
+            let measured = try SyncCheck.pictureDelay(sound: s, motion: m)
+            #expect(abs(measured - delay) < 0.035, "delay \(delay) measured \(measured)")   // within a frame
+        }
+    }
+
+    @Test func noClapIsReported() {
+        let quiet = (0..<500).map { SyncCheck.Level(time: Double($0) * 0.01, value: 0.02) }
+        let still = (0..<150).map { SyncCheck.Level(time: Double($0) / 30, value: 1) }
+        #expect(throws: SyncCheck.Failure.noClapHeard) { try SyncCheck.pictureDelay(sound: quiet, motion: still) }
+        let (s, _) = clap(delay: 0.3)
+        #expect(throws: SyncCheck.Failure.noClapSeen) { try SyncCheck.pictureDelay(sound: s, motion: still) }
+    }
+}

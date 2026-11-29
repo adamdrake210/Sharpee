@@ -78,6 +78,26 @@ final class Recorder {
     /// The computer's sound level in dB (for its meter).
     private(set) var computerLevel: Float = -120
 
+    /// How late each camera's pictures arrive (seconds, by camera ID), measured with a clap:
+    /// an iPhone over Continuity Camera is a few hundred milliseconds behind a USB microphone.
+    private(set) var pictureDelays: [String: Double] =
+        UserDefaults.standard.dictionary(forKey: "RecorderPictureDelays") as? [String: Double] ?? [:]
+
+    /// The chosen camera's delay; recordings from it have their pictures moved this much earlier.
+    var pictureDelay: Double {
+        get { cameraID.flatMap { pictureDelays[$0] } ?? 0 }
+        set {
+            guard let cameraID else { return }
+            pictureDelays[cameraID] = (newValue * 100).rounded() / 100
+            UserDefaults.standard.set(pictureDelays, forKey: "RecorderPictureDelays")
+            capture?.pictureDelay = mode.usesCamera ? pictureDelay : 0
+        }
+    }
+
+    enum SyncCheckState: Equatable { case idle, listening, done(String), failed(String) }
+    /// The clap check: listening, or what it found.
+    private(set) var syncCheck: SyncCheckState = .idle
+
     /// Hide the editor while recording the screen (REC-008).
     var hideWindow: Bool = UserDefaults.standard.object(forKey: "RecorderHideWindow") as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideWindow, forKey: "RecorderHideWindow") }
@@ -194,6 +214,7 @@ final class Recorder {
             if cam != nil || mic != nil {
                 let capture = self.capture ?? CameraCapture()
                 try capture.start(camera: cam, microphone: mic)
+                capture.pictureDelay = cam == nil ? 0 : pictureDelay
                 self.capture = capture
             }
             if mode.usesScreen, let displayID, screen == nil {
@@ -227,7 +248,7 @@ final class Recorder {
     // MARK: Recording
 
     var canRecord: Bool {
-        phase == .previewing && problem == nil && (mode.usesScreen ? screen != nil : capture != nil)
+        phase == .previewing && problem == nil && syncCheck != .listening && (mode.usesScreen ? screen != nil : capture != nil)
     }
 
     /// Record (⌘⇧R): 3-2-1, then records.
@@ -288,6 +309,33 @@ final class Recorder {
         elapsed = 0
         phase = .recording
         if mode.usesScreen && hideWindow { hideEditor() }
+    }
+
+    /// "Check sync with a clap": listens for 4 seconds while you clap once in front of the
+    /// camera, then measures how late its pictures arrive and remembers it for this camera.
+    func checkSync() {
+        guard phase == .previewing, mode.usesCamera, let capture, micID != nil, syncCheck != .listening else { return }
+        syncCheck = .listening
+        capture.beginSyncCheck()
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            do {
+                let delay = try await capture.endSyncCheck()
+                guard delay > -0.25, delay < 1.5 else {
+                    syncCheck = .failed("That didn't look right (\(String(format: "%.2f", delay)) s). Try again: one sharp clap, hands in the picture.")
+                    return
+                }
+                pictureDelay = max(0, delay)
+                let name = devices.cameras.first { $0.id == cameraID }?.name ?? "this camera"
+                syncCheck = .done(pictureDelay < 0.02
+                    ? "The picture and sound are in sync with \(name)."
+                    : "The picture arrives \(String(format: "%.2f", pictureDelay)) s late: corrected for every recording with \(name).")
+            } catch SyncCheck.Failure.noClapHeard {
+                syncCheck = .failed("No clap heard. Clap once, sharply, near the microphone.")
+            } catch {
+                syncCheck = .failed("No clap seen. Clap with your hands in the picture.")
+            }
+        }
     }
 
     func cancelCountdown() { if case .countdown = phase { phase = .previewing } }

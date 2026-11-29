@@ -231,6 +231,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
   Screen only can record the microphone too. The first time, macOS asks for Screen Recording
   permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording).
+- **Picture/sound sync per camera:** an iPhone used as a camera sends its pictures over the air,
+  so they reach the Mac a few hundred milliseconds after a USB microphone's sound (the sound
+  is ahead). Under the camera, **Check with a clap** listens for 4 s while you clap once with
+  your hands in the picture, measures how late the picture is, and remembers it for that
+  camera; every recording from it then has its pictures moved that much earlier (also lining
+  up with the screen in Screen & Camera). The **Picture delay** slider sets it by hand.
 - **Record computer sound** (a switch in the recorder, any mode): the sound the Mac is playing
   (a video in the browser, music, another app; not this editor) is recorded as its own file
   ("Take 2 computer sound.m4a", stereo AAC) starting at the same moment as the take, and placed

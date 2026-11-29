@@ -131,6 +131,9 @@ struct RecorderPanel: View {
                     if recorder.devices.cameras.isEmpty { Text("No camera found").tag(String?.none) }
                 }
             }
+            if recorder.mode.usesCamera {
+                syncRow
+            }
             if recorder.overPlayback == nil || recorder.overPlaybackMic {
             HStack {
                 Picker("Microphone", selection: $recorder.micID) {
@@ -162,7 +165,37 @@ struct RecorderPanel: View {
         .disabled(recorder.isRecording)
     }
 
-    // MARK: Where it goes
+    // MARK: Picture/sound sync
+
+    /// How late the camera's pictures are (an iPhone is a few hundred ms behind the mic),
+    /// set by a clap check or by hand.
+    private var syncRow: some View {
+        @Bindable var recorder = recorder
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Picture delay").font(.system(size: 12))
+                Slider(value: $recorder.pictureDelay, in: 0...1, step: 0.01).frame(width: 140)
+                Text(String(format: "%.2f s", recorder.pictureDelay))
+                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 44, alignment: .leading)
+                Button(recorder.syncCheck == .listening ? "Clap now…" : "Check with a clap") { recorder.checkSync() }
+                    .disabled(recorder.syncCheck == .listening || recorder.micID == nil)
+            }
+            switch recorder.syncCheck {
+            case .idle:
+                Text("If the sound is ahead of the picture (usual with an iPhone), click Check with a clap, then clap once with your hands in the picture.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            case .listening:
+                Text("Listening… clap once, sharply, with your hands in the picture.")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.orange)
+            case .done(let text):
+                Text(text).font(.system(size: 11)).foregroundStyle(.green).fixedSize(horizontal: false, vertical: true)
+            case .failed(let text):
+                Text(text).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: Where it goes    // MARK: Where it goes
 
     private var placementPicker: some View {
         @Bindable var recorder = recorder

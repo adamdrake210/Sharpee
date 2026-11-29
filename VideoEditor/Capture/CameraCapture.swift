@@ -1,4 +1,5 @@
 import AVFoundation
+import EditorCore
 
 /// The live camera and microphone (REC-001 Camera mode): an `AVCaptureSession` with the chosen
 /// devices, showing a preview, and handing every picture and sound sample to the writer while
@@ -16,6 +17,20 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         get { lock.lock(); defer { lock.unlock() }; return _writer }
         set { lock.lock(); _writer = newValue; lock.unlock() }
     }
+
+    private var _pictureDelay = 0.0
+    /// How late this camera's pictures arrive (seconds), measured with a clap (`SyncCheck`).
+    /// Pictures are timed this much earlier, so they line up with the microphone (and the screen).
+    var pictureDelay: Double {
+        get { lock.lock(); defer { lock.unlock() }; return _pictureDelay }
+        set { lock.lock(); _pictureDelay = newValue; lock.unlock() }
+    }
+
+    // Readings collected during a sync check (on `queue`).
+    private var checking = false
+    private var checkSound: [SyncCheck.Level] = []
+    private var checkMotion: [SyncCheck.Level] = []
+    private var lastLuma: [UInt8] = []
 
     enum Failure: LocalizedError {
         case noCamera, cantUse(String)
@@ -86,18 +101,135 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let video = output === videoOut
+        if checking { note(sampleBuffer, video: video) }
         guard let writer else { return }
-        // Times on the host clock, like the screen's, so a Screen & Camera take lines up.
-        let sample = Self.onHostClock(sampleBuffer, from: session.synchronizationClock) ?? sampleBuffer
-        if output === videoOut { writer.appendVideo(sample) } else { writer.appendAudio(sample) }
+        // Times on the host clock, like the screen's, so a Screen & Camera take lines up;
+        // pictures moved earlier by the camera's delay.
+        let delay = video ? pictureDelay : 0
+        let sample = Self.onHostClock(sampleBuffer, from: session.synchronizationClock, minus: delay) ?? sampleBuffer
+        if video { writer.appendVideo(sample) } else { writer.appendAudio(sample) }
+    }
+
+    // MARK: Sync check (clap in front of the camera)
+
+    /// Starts collecting sound levels and picture movement.
+    func beginSyncCheck() {
+        queue.async { self.checkSound = []; self.checkMotion = []; self.lastLuma = []; self.checking = true }
+    }
+
+    /// For testing (`-testSyncCheck <movie>`): feeds a movie's pictures and sound through the
+    /// same readings as a live check, as if the camera and microphone had sent them.
+    func testSyncCheck(_ url: URL) async throws -> Double {
+        let asset = AVURLAsset(url: url)
+        let reader = try AVAssetReader(asset: asset)
+        guard let v = try await asset.loadTracks(withMediaType: .video).first,
+              let a = try await asset.loadTracks(withMediaType: .audio).first else { throw CocoaError(.fileReadCorruptFile) }
+        let vOut = AVAssetReaderTrackOutput(track: v, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        let aOut = AVAssetReaderTrackOutput(track: a, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
+                                                                       AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false])
+        reader.add(vOut); reader.add(aOut)
+        reader.startReading()
+        beginSyncCheck()
+        // (Sound first, then pictures: each list stays in time order.)
+        while let sample = aOut.copyNextSampleBuffer() { queue.sync { note(sample, video: false) } }
+        while let sample = vOut.copyNextSampleBuffer() { queue.sync { note(sample, video: true) } }
+        return try await endSyncCheck()
+    }
+
+    /// Stops collecting and measures the picture's delay from the clap.
+    func endSyncCheck() async throws -> Double {
+        let (sound, motion) = await withCheckedContinuation { done in
+            queue.async {
+                self.checking = false
+                done.resume(returning: (self.checkSound, self.checkMotion))
+            }
+        }
+        return try SyncCheck.pictureDelay(sound: sound, motion: motion)
+    }
+
+    /// One sample's readings, timed on the host clock as the camera gave them (no delay taken off).
+    private func note(_ raw: CMSampleBuffer, video: Bool) {
+        guard let sample = Self.onHostClock(raw, from: session.synchronizationClock, minus: 0) else { return }
+        let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
+        if video {
+            guard let pixels = CMSampleBufferGetImageBuffer(sample) else { return }
+            let luma = Self.luma(pixels)
+            if lastLuma.count == luma.count {
+                var change = 0
+                for i in luma.indices { change += abs(Int(luma[i]) - Int(lastLuma[i])) }
+                checkMotion.append(.init(time: time, value: Double(change) / Double(luma.count)))
+            }
+            lastLuma = luma
+        } else {
+            checkSound += Self.levels(sample, from: time)
+        }
+    }
+
+    /// The picture's brightness on a 48×27 grid (enough to see hands moving).
+    private static func luma(_ pixels: CVPixelBuffer) -> [UInt8] {
+        CVPixelBufferLockBaseAddress(pixels, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
+        let planar = CVPixelBufferIsPlanar(pixels)
+        guard let base = planar ? CVPixelBufferGetBaseAddressOfPlane(pixels, 0) : CVPixelBufferGetBaseAddress(pixels) else { return [] }
+        let width = planar ? CVPixelBufferGetWidthOfPlane(pixels, 0) : CVPixelBufferGetWidth(pixels)
+        let height = planar ? CVPixelBufferGetHeightOfPlane(pixels, 0) : CVPixelBufferGetHeight(pixels)
+        let rowBytes = planar ? CVPixelBufferGetBytesPerRowOfPlane(pixels, 0) : CVPixelBufferGetBytesPerRow(pixels)
+        // Bytes per pixel in the brightness plane: 1 (8-bit), 2 (10-bit), or 4 (BGRA: green is near enough).
+        let step = planar ? max(1, rowBytes / max(1, width)) : 4
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        var out: [UInt8] = []
+        out.reserveCapacity(48 * 27)
+        for gy in 0..<27 {
+            for gx in 0..<48 {
+                let x = (gx * width) / 48 + width / 96, y = (gy * height) / 27 + height / 54
+                let offset = y * rowBytes + x * step
+                // 10-bit: the high byte (little-endian, second byte); BGRA: green (second byte).
+                out.append(step == 1 ? bytes[offset] : bytes[offset + 1])
+            }
+        }
+        return out
+    }
+
+    /// Sound levels every 5 ms through the buffer (loudest sample, 0…1).
+    private static func levels(_ sample: CMSampleBuffer, from time: Double) -> [SyncCheck.Level] {
+        guard let format = CMSampleBufferGetFormatDescription(sample),
+              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else { return [] }
+        let isFloat = asbd.mFormatFlags & kAudioFormatFlagIsFloat != 0
+        let bits = Int(asbd.mBitsPerChannel)
+        let rate = asbd.mSampleRate > 0 ? asbd.mSampleRate : 48_000
+        var out: [SyncCheck.Level] = []
+        try? sample.withAudioBufferList { list, _ in
+            guard let buffer = list.first, let data = buffer.mData else { return }
+            let channels = max(1, Int(buffer.mNumberChannels))
+            let count = Int(buffer.mDataByteSize) / max(1, bits / 8)
+            func value(_ i: Int) -> Double {
+                if isFloat && bits == 32 { return Double(abs(data.assumingMemoryBound(to: Float.self)[i])) }
+                if bits == 16 { return Double(abs(Int(data.assumingMemoryBound(to: Int16.self)[i]))) / 32768 }
+                if bits == 32 { return Double(abs(Int(data.assumingMemoryBound(to: Int32.self)[i]))) / 2_147_483_648 }
+                return 0
+            }
+            let chunk = max(channels, Int(rate * 0.005) * channels)
+            var i = 0
+            while i < count {
+                var peak = 0.0
+                for j in i..<min(count, i + chunk) { peak = max(peak, value(j)) }
+                out.append(.init(time: time + Double(i / channels) / rate, value: peak))
+                i += chunk
+            }
+        }
+        return out
     }
 
     /// The sample re-timed from the capture session's clock to the host clock (usually the same
     /// clock already, in which case it's returned as it is).
-    static func onHostClock(_ sample: CMSampleBuffer, from clock: CMClock?) -> CMSampleBuffer? {
+    /// `minus`: seconds to take off (a late camera's delay).
+    static func onHostClock(_ sample: CMSampleBuffer, from clock: CMClock?, minus delay: Double) -> CMSampleBuffer? {
         let host = CMClockGetHostTimeClock()
-        guard let clock, clock != host else { return sample }
-        let pts = CMSyncConvertTime(CMSampleBufferGetPresentationTimeStamp(sample), from: clock, to: host)
+        if (clock == nil || clock == host) && delay == 0 { return sample }
+        var pts = CMSampleBufferGetPresentationTimeStamp(sample)
+        if let clock, clock != host { pts = CMSyncConvertTime(pts, from: clock, to: host) }
+        if delay != 0 { pts = pts - CMTime(seconds: delay, preferredTimescale: 1_000_000) }
         var timing = CMSampleTimingInfo(duration: CMSampleBufferGetDuration(sample), presentationTimeStamp: pts, decodeTimeStamp: .invalid)
         var out: CMSampleBuffer?
         CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: 1,
