@@ -20,13 +20,17 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     private var clock = RecordingClock()
     private var finished = false
     private var expectsAudio: Bool
+    /// A sound-only file (the computer's sound): no picture; it starts with the first sound.
+    let audioOnly: Bool
     private(set) var failure: Error?
 
     /// `sharedStart` (host-clock seconds): the file's time 0 for a take recorded as several
     /// files at once (screen + camera, REC-006), so they all line up; nil: the first picture.
-    init(url: URL, expectsAudio: Bool, sharedStart: Double? = nil) {
+    /// `audioOnly`: an `.m4a` of sound alone (it needs a `sharedStart` to line up).
+    init(url: URL, expectsAudio: Bool, sharedStart: Double? = nil, audioOnly: Bool = false) {
         self.url = url
-        self.expectsAudio = expectsAudio
+        self.expectsAudio = expectsAudio || audioOnly
+        self.audioOnly = audioOnly
         if let sharedStart { clock.begin(at: sharedStart) }
     }
 
@@ -48,11 +52,13 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
 
     private func write(_ sample: CMSampleBuffer, video: Bool) {
         guard !finished, failure == nil else { return }
+        if audioOnly && video { return }                    // a sound file has no picture
         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
         if writer == nil {
-            // The file starts with the first picture (sound before it is dropped).
-            guard video else { return }
-            do { try start(with: sample) } catch { failure = error; return }
+            // The file starts with the first picture (sound before it is dropped); a sound
+            // file with the first sound.
+            guard video || audioOnly else { return }
+            do { try audioOnly ? startAudioOnly(with: sample) : start(with: sample) } catch { failure = error; return }
             clock.begin(at: time)
         }
         guard let writer, writer.status == .writing, let fileTime = clock.fileTime(for: time),
@@ -94,6 +100,28 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         videoIn = video
     }
 
+    /// Makes a sound-only writer (AAC in an `.m4a`), stereo if the sound is.
+    private func startAudioOnly(with sample: CMSampleBuffer) throws {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let writer = try AVAssetWriter(outputURL: url, fileType: .m4a)
+        writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)   // crash-safe
+        var channels = 2
+        if let format = CMSampleBufferGetFormatDescription(sample),
+           let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee {
+            channels = max(1, min(2, Int(asbd.mChannelsPerFrame)))
+        }
+        let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000,
+            AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: channels == 2 ? 256_000 : 160_000,
+        ])
+        audio.expectsMediaDataInRealTime = true
+        writer.add(audio)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        self.writer = writer
+        audioIn = audio
+    }
+
     /// A copy of the sample at a new time in the file.
     private static func retime(_ sample: CMSampleBuffer, to seconds: Double) -> CMSampleBuffer? {
         var timing = CMSampleTimingInfo(duration: CMSampleBufferGetDuration(sample),
@@ -105,7 +133,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         return out
     }
 
-    /// Ends the file. Returns false if nothing was recorded (no picture arrived).
+    /// Ends the file. Returns false if nothing was recorded (no picture, or for a sound file no sound, arrived).
     func finish() async -> Bool {
         let writer: AVAssetWriter? = queue.sync {
             finished = true

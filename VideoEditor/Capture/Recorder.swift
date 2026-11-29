@@ -70,6 +70,14 @@ final class Recorder {
     /// For testing: (playback position, host time) while recording over playback.
     @ObservationIgnored var syncLog: [(player: Double, host: Double)] = []
 
+    /// Also record the sound the Mac is playing (a video in the browser, music, another app), as
+    /// a separate sound file placed on a "Computer sound" layer, in any mode.
+    var computerSound: Bool = UserDefaults.standard.bool(forKey: "RecorderComputerSound") {
+        didSet { UserDefaults.standard.set(computerSound, forKey: "RecorderComputerSound"); if oldValue != computerSound { reopen() } }
+    }
+    /// The computer's sound level in dB (for its meter).
+    private(set) var computerLevel: Float = -120
+
     /// Hide the editor while recording the screen (REC-008).
     var hideWindow: Bool = UserDefaults.standard.object(forKey: "RecorderHideWindow") as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideWindow, forKey: "RecorderHideWindow") }
@@ -78,6 +86,10 @@ final class Recorder {
     /// The live camera (for the preview) and the screen capture.
     private(set) var capture: CameraCapture?
     @ObservationIgnored private var screen: ScreenCapture?
+    @ObservationIgnored private var soundCapture: ComputerSoundCapture?
+    /// The computer's sound for the take being recorded (kept apart from `writers`: a take
+    /// with a silent computer is still a take).
+    @ObservationIgnored private var soundWriter: RecordingWriter?
     /// The files of the take being recorded: the main one (camera, or screen) and, with Screen &
     /// Camera, the camera's.
     @ObservationIgnored private var writers: [RecordingWriter] = []
@@ -119,12 +131,12 @@ final class Recorder {
             problem = "Video Editor isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone."
             return
         }
-        if mode.usesScreen {
+        if mode.usesScreen || computerSound {
             guard ScreenCapture.allowed() else {
                 problem = "Video Editor isn't allowed to record the screen. Turn it on in System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, then reopen the recorder."
                 return
             }
-            displays = (try? await ScreenCapture.displays()) ?? []
+            if mode.usesScreen { displays = (try? await ScreenCapture.displays()) ?? [] }
         }
         restarting = true
         if mode.usesCamera, cameraID == nil || !devices.cameras.contains(where: { $0.id == cameraID }) {
@@ -150,9 +162,10 @@ final class Recorder {
         ticker?.invalidate(); ticker = nil
         capture?.stop(); capture = nil
         overPlayback = nil
-        let screen = self.screen
-        Task { await screen?.stop() }
+        let screen = self.screen, sound = soundCapture
+        Task { await screen?.stop(); await sound?.stop() }
         self.screen = nil
+        soundCapture = nil
         hotKey = nil
         phase = .idle
     }
@@ -187,6 +200,11 @@ final class Recorder {
                 let screen = ScreenCapture()
                 try await screen.start(display: displayID)
                 self.screen = screen
+            }
+            if computerSound, soundCapture == nil {
+                let sound = ComputerSoundCapture()
+                try await sound.start(display: displayID)
+                soundCapture = sound
             }
             problem = nil
         } catch {
@@ -242,7 +260,9 @@ final class Recorder {
         writers = []
         switch mode {
         case .camera:
-            let writer = RecordingWriter(url: base.appending(""), expectsAudio: micID != nil || !testSources.isEmpty)
+            // (With the computer's sound, both files start now, so they line up.)
+            let writer = RecordingWriter(url: base.appending(""), expectsAudio: micID != nil || !testSources.isEmpty,
+                                         sharedStart: computerSound ? now : nil)
             writers = [writer]
             capture?.writer = writer
         case .screenAndCamera:
@@ -258,6 +278,11 @@ final class Recorder {
             screen?.writer = writer
             capture?.writer = writer          // just the microphone's sound
         }
+        if computerSound {
+            soundWriter = RecordingWriter(url: base.url(" computer sound", ext: "m4a"), expectsAudio: true,
+                                          sharedStart: now, audioOnly: true)
+            soundCapture?.writer = soundWriter
+        }
         // Test pattern instead of devices: the first is the screen (or camera), the second the camera.
         for (source, writer) in zip(testSources, writers + writers) { source.writer = writer }
         elapsed = 0
@@ -271,6 +296,7 @@ final class Recorder {
         var now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
         if phase == .recording {
             writers.forEach { $0.pause(at: now) }
+            soundWriter?.pause(at: now)
             if overPlayback != nil { session?.playback?.pause() }        // the scene pauses too
             phase = .paused
         } else if phase == .paused {
@@ -279,6 +305,7 @@ final class Recorder {
                 session?.playback?.resume(atHostTime: now)
             }
             writers.forEach { $0.resume(at: now) }
+            soundWriter?.resume(at: now)
             phase = .recording
         }
     }
@@ -290,16 +317,23 @@ final class Recorder {
         if overPlayback != nil { session?.playback?.pause() }
         capture?.writer = nil
         screen?.writer = nil
+        soundCapture?.writer = nil
         testSources.forEach { $0.stop() }
         var finished: [URL] = []
         for writer in writers where await writer.finish() { finished.append(writer.url) }
+        // The computer's sound (none if nothing played a sound the whole time).
+        var computerSoundFile: URL?
+        if let soundWriter, await soundWriter.finish() { computerSoundFile = soundWriter.url }
+        soundWriter = nil
         let wrote = writers
         writers = []
         showEditor()
         if let session, finished.count == wrote.count, let over = overPlayback, let url = finished.first {
-            await session.placeOverPlayback(url, start: over.start, withSound: overPlaybackMic && micID != nil)
+            await session.placeOverPlayback(url, start: over.start, withSound: overPlaybackMic && micID != nil,
+                                            computerSound: computerSoundFile)
         } else if let session, finished.count == wrote.count {
-            await session.placeTake(finished, mode: mode, placement: placement, sound: sound, at: startTime)
+            await session.placeTake(finished, mode: mode, placement: placement, sound: sound, at: startTime,
+                                    computerSound: computerSoundFile)
         } else {
             problem = wrote.compactMap(\.failure).first?.localizedDescription ?? "Nothing was recorded (no picture arrived)."
         }
@@ -321,7 +355,8 @@ final class Recorder {
 
     struct TakeName {
         let folder: URL, name: String
-        func appending(_ suffix: String) -> URL { folder.appending(path: name + suffix + ".mov") }
+        func appending(_ suffix: String) -> URL { url(suffix, ext: "mov") }
+        func url(_ suffix: String, ext: String) -> URL { folder.appending(path: name + suffix + "." + ext) }
     }
 
     // MARK: Hiding the editor while recording the screen
@@ -363,6 +398,7 @@ final class Recorder {
     private var ticks = 0
     private func tick() {
         level = capture?.level ?? -120
+        computerLevel = soundCapture?.level ?? -120
         let host = CMClockGetTime(CMClockGetHostTimeClock()).seconds
         if let writer = writers.first { elapsed = writer.recorded(at: host) }
         // Recording over playback: stop at the end of the selection (or of the video).
@@ -405,6 +441,13 @@ final class Recorder {
         hideWindow = false
         testSources.forEach { $0.start() }
         begin()
+        // The computer's sound: a third test tone, feeding the sound file only.
+        if computerSound, let soundWriter {
+            let tone = TestPatternSource(width: 16, height: 16, withSound: true)
+            tone.writer = soundWriter
+            tone.start()
+            testSources.append(tone)
+        }
         hideWindow = wasHide
         startTicker()
         for (i, seconds) in steps.enumerated() {
@@ -421,7 +464,9 @@ final class Recorder {
 
 extension EditorSession {
     /// Adds a finished take (its files) to the project and puts it into the video (REC-002…006).
-    func placeTake(_ files: [URL], mode: Recorder.Mode, placement: RecordingPlacement, sound: RecordingSound, at time: Double) async {
+    /// With `computerSound`, the computer's sound file goes on its own layer over the take.
+    func placeTake(_ files: [URL], mode: Recorder.Mode, placement: RecordingPlacement, sound: RecordingSound, at time: Double,
+                   computerSound: URL? = nil) async {
         guard let packageURL else { return }
         do {
             var sources: [SourceMedia] = []
@@ -434,13 +479,14 @@ extension EditorSession {
                 if mode.usesScreen && i == 0 { source.kind = .screen }
                 sources.append(source)
             }
-            let ops: [EditOperation]
+            var ops: [EditOperation]
             if mode == .screenAndCamera, sources.count == 2 {
                 ops = Recordings.placeScreenAndCamera(screen: sources[0], camera: sources[1], placement: placement,
                                                       sound: sound, at: time, video: videoID, project: project)
             } else if let take = sources.first {
                 ops = Recordings.placeOperations(take, placement: placement, sound: sound, at: time, video: videoID, project: project)
             } else { return }
+            ops += try await computerSoundOperations(computerSound, at: time, after: ops)
             let name = sources.first.map { $0.name.replacingOccurrences(of: " screen", with: "") } ?? "Take"
             perform(ops, label: "Record \"\(name)\"")
             seek(to: time + 0.01)
@@ -478,7 +524,7 @@ extension EditorSession {
     }
 
     /// Puts a screen share recorded along to playback over the video, locked to the speech.
-    func placeOverPlayback(_ url: URL, start: Double, withSound: Bool) async {
+    func placeOverPlayback(_ url: URL, start: Double, withSound: Bool, computerSound: URL? = nil) async {
         guard let packageURL else { return }
         do {
             var source = try await MediaFiles.probe(url)
@@ -486,11 +532,28 @@ extension EditorSession {
             source.location = .recorded(relativePath: relative)
             source.name = url.deletingPathExtension().lastPathComponent
             source.kind = .screen
-            perform(Recordings.placeOverPlayback(source, start: start, withSound: withSound, video: videoID, project: project),
-                    label: "Record screen over \(Timecode.string(start, decimals: 1))")
+            var ops = Recordings.placeOverPlayback(source, start: start, withSound: withSound, video: videoID, project: project)
+            ops += try await computerSoundOperations(computerSound, at: start, after: ops)
+            perform(ops, label: "Record screen over \(Timecode.string(start, decimals: 1))")
             seek(to: start + 0.01)
         } catch {
             lastError = "The screen recording was saved (in the project's recordings folder) but couldn't be added: \(error.localizedDescription)"
         }
+    }
+}
+
+extension EditorSession {
+    /// The edit that adds a take's computer-sound file at `time`, in the video as it will be
+    /// after `ops` (the take going in). None without a file.
+    fileprivate func computerSoundOperations(_ url: URL?, at time: Double, after ops: [EditOperation]) async throws -> [EditOperation] {
+        guard let url, let packageURL else { return [] }
+        var source = try await MediaFiles.probe(url)
+        let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
+        source.location = .recorded(relativePath: relative)
+        source.name = url.deletingPathExtension().lastPathComponent
+        source.kind = .audio
+        var after = project
+        for op in ops { try after.apply(op) }
+        return Recordings.computerSoundOperations(source, at: time, video: videoID, project: after)
     }
 }

@@ -1477,6 +1477,29 @@ extension Fragment.Paste {
         #expect(p.videos[0].layers.flatMap(\.items).isEmpty)
     }
 
+    @Test func theComputersSoundGoesOnItsOwnLayerOverTheTake() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let rec = take(4)
+        for op in Recordings.placeOperations(rec, placement: .scene, sound: .keepScene, at: 6, video: vid, project: p) { try p.apply(op) }
+        let sound = SourceMedia(name: "Take 1 computer sound", location: .recorded(relativePath: "recordings/Take 1 computer sound.m4a"),
+                                kind: .audio, duration: 4, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        for op in Recordings.computerSoundOperations(sound, at: 6, video: vid, project: p) { try p.apply(op) }
+        let layer = try #require(p.videos[0].layers.first { $0.name == Recordings.computerSoundLayer })
+        #expect(layer.kind == .sound && layer.items.count == 1)
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        let span = try #require(r.itemTimes[layer.items[0].id])
+        #expect(abs(span.start - 6) < 1e-9 && abs(span.duration - 4) < 1e-9)  // exactly over the take
+        #expect(layer.items[0].volume == nil)                               // full volume
+
+        // A second take later reuses the layer; one at the same time gets another.
+        let later = SourceMedia(name: "b", location: .recorded(relativePath: "b.m4a"), kind: .audio, duration: 2, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        for op in Recordings.computerSoundOperations(later, at: 12, video: vid, project: p) { try p.apply(op) }
+        let same = SourceMedia(name: "c", location: .recorded(relativePath: "c.m4a"), kind: .audio, duration: 2, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        for op in Recordings.computerSoundOperations(same, at: 7, video: vid, project: p) { try p.apply(op) }
+        let layers = p.videos[0].layers.filter { $0.name == Recordings.computerSoundLayer }
+        #expect(layers.count == 2 && layers[0].items.count == 2)
+    }
+
     @Test func aLayerWithTheRecordingsSoundMutesTheScene() throws {
         var (p, vid, _) = makeSimpleProject()
         for op in Recordings.placeOperations(take(3), placement: .layer, sound: .recording, at: 2, video: vid, project: p) { try p.apply(op) }

@@ -233,3 +233,42 @@ extension Recordings {
         return free
     }
 }
+
+
+// MARK: - The computer's sound, recorded alongside a take
+
+extension Recordings {
+    /// The edit that puts the computer's sound from a take (a separate sound file that starts at
+    /// the same moment as the take) into the video at `time`: on its own "Computer sound" layer,
+    /// so it can be turned down under the voice, muted or deleted without touching the take.
+    /// `time` is in the video as it is *after* the take went in (`project` should include it).
+    public static func computerSoundOperations(_ source: SourceMedia, at time: Double, video videoID: VideoID,
+                                               project: Project) -> [EditOperation] {
+        guard let video = project.video(videoID) else { return [] }
+        let resolved = ResolvedVideo(project: project, video: video)
+        let start = max(0, min(time, resolved.duration))
+        let span = TimeRange(start, start + source.duration)
+        var ops: [EditOperation] = project.source(source.id) == nil ? [.addSource(source)] : []
+        var item = Item(start: resolved.anchor(at: start), end: .absolute(0), content: .media(source.id, speechLocked: false),
+                        transform: Transform(x: 0, y: 0, scale: 1))
+        item.end = switch item.start {
+        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
+        case .absolute(let t): .absolute(t + span.duration)
+        }
+        // A free "Computer sound" layer, or a new one.
+        let free = video.layers.last { layer in
+            layer.kind == .sound && layer.name == computerSoundLayer
+                && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
+        }
+        let layerID: LayerID
+        if let free { layerID = free.id } else {
+            let layer = Layer(name: computerSoundLayer, kind: .sound)
+            ops.append(.addLayer(videoID, layer))
+            layerID = layer.id
+        }
+        ops.append(.insertItem(videoID, layerID, item))
+        return ops
+    }
+
+    public static let computerSoundLayer = "Computer sound"
+}

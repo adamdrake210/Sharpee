@@ -141,6 +141,19 @@ struct RecorderPanel: View {
             }
             .disabled(recorder.isRecording)
             }
+            // The Mac's own sound (a video in the browser, music), as a separate file.
+            HStack {
+                Toggle("Record computer sound", isOn: $recorder.computerSound)
+                    .font(.system(size: 12))
+                Spacer()
+                if recorder.computerSound {
+                    LevelMeter(level: recorder.computerLevel).frame(width: 90, height: 8)
+                }
+            }
+            if recorder.computerSound {
+                Text("Whatever the Mac plays (not this editor) is recorded too, on its own \"Computer sound\" layer, so you can turn it down under your voice afterwards. Headphones stop the microphone hearing it as well.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if recorder.mode.usesCamera {
                 Text("An iPhone shows up when it's near this Mac, on the same Apple Account, with Continuity Camera on (iPhone Settings ▸ General ▸ AirPlay & Continuity).")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

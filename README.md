@@ -231,6 +231,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
   Screen only can record the microphone too. The first time, macOS asks for Screen Recording
   permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording).
+- **Record computer sound** (a switch in the recorder, any mode): the sound the Mac is playing
+  (a video in the browser, music, another app; not this editor) is recorded as its own file
+  ("Take 2 computer sound.m4a", stereo AAC) starting at the same moment as the take, and placed
+  on a **"Computer sound"** layer over it in the same undo step, so it can be turned down under
+  your voice, muted or deleted. A meter shows its level. It uses the Screen & System Audio
+  Recording permission. Nothing played at all: the take is placed without it.
 - While recording the screen the editor can **hide itself** (on by default); a small control
   floats on top (time, Pause, Stop; it's not in the recording), and **⌘⇧R works anywhere** on the
   Mac while the recorder is open (record / stop).
