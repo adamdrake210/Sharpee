@@ -80,8 +80,10 @@ public enum Recordings {
         let aspect = source.pixelWidth > 0 ? Double(source.pixelHeight) / Double(source.pixelWidth) : 9.0 / 16
         // A screen fills the frame; a camera is a bubble in the bottom-right corner.
         let bubble = source.kind == .screen && !forceBubble ? Placement.fullScreen : Placement.bottomRight
+        var transform = bubble.transform(scale: 0.3, aspect: aspect, canvas: video.canvas)
+        if bubble == .fullScreen { transform = fitted(aspect: aspect, canvas: video.canvas) }
         var item = Item(start: resolved.anchor(at: span.start), end: .absolute(0), content: .media(source.id, speechLocked: false),
-                        transform: bubble.transform(scale: 0.3, aspect: aspect, canvas: video.canvas))
+                        transform: transform)
         item.end = switch item.start {
         case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
         case .absolute(let t): .absolute(t + span.duration)
@@ -103,6 +105,20 @@ public enum Recordings {
             ops.append(.setRangeVolume(video.id, TimeRange(span.start, min(span.end, resolved.duration)), 0))
         }
         return ops
+    }
+
+    /// A full-frame screen recording's position: the whole frame, or for a very different
+    /// shape (one window, more than 20% taller or wider than the frame; a laptop display is ~15%) the biggest it can be
+    /// while showing all of it, centred. `aspect` is the picture's height ÷ width in pixels.
+    public static func fitted(aspect: Double, canvas: Canvas) -> Transform {
+        let wide = Double(canvas.width) / Double(max(1, canvas.height))
+        let height = aspect * wide                          // at full width, as a fraction of the frame's height
+        if height > 1.2 {                                   // taller: as high as the frame
+            let scale = 1 / height
+            return Transform(x: (1 - scale) / 2, y: 0, scale: scale)
+        }
+        if height < 1 / 1.2 { return Transform(x: 0, y: (1 - height) / 2, scale: 1) }   // wider: full width, centred
+        return Transform(x: 0, y: 0, scale: 1)
     }
 
     /// The edit that puts a Screen & Camera take into a video (REC-006): the screen into the

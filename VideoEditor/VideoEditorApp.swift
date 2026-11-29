@@ -501,6 +501,11 @@ enum LaunchOptions {
             if let spec = defaults.string(forKey: "testRecordFake") {
                 let steps = spec.split(separator: ",").compactMap { Double($0) }
                 await app.session.recorder.testRecord(steps, session: app.session)
+                // -testSeekAfter 7.5: then moves the playhead there (to look at the take).
+                if defaults.object(forKey: "testSeekAfter") != nil {
+                    try? await Task.sleep(for: .seconds(1))
+                    app.session.seek(to: defaults.double(forKey: "testSeekAfter"))
+                }
             }
             // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
             // then adds a video to it (as Add Video… would).

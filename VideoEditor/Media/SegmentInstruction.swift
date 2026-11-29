@@ -28,6 +28,9 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         /// A vertical Short's crop (SHORT-004): set by hand for the scene, or following the
         /// speaker's face. nil = centred.
         var crop: Crop? = nil
+        /// Shown whole (black around it) when it's a very different shape from a landscape
+        /// frame, e.g. a recording of one window. (Otherwise pictures fill the frame.)
+        var fitsOddShape = false
 
         struct Crop {
             /// Set by hand: the point of the picture kept in the middle (0…1 across).

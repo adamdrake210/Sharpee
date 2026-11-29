@@ -79,7 +79,10 @@ struct RecorderPanel: View {
     }
 
     private var screenLabel: String {
-        recorder.displays.first { $0.id == recorder.displayID }.map { "\($0.name), \($0.pixelWidth)×\($0.pixelHeight)" } ?? "the screen"
+        if let chosen = recorder.screenTarget, let other = (recorder.apps + recorder.windows).first(where: { $0.target == chosen }) {
+            return other.name
+        }
+        return recorder.displays.first { $0.id == recorder.displayID }.map { "\($0.name), \($0.pixelWidth)×\($0.pixelHeight)" } ?? "the screen"
     }
 
     // MARK: Recording over playback (REC-010)
@@ -119,8 +122,34 @@ struct RecorderPanel: View {
         @Bindable var recorder = recorder
         return VStack(alignment: .leading, spacing: 8) {
             if recorder.mode.usesScreen {
-                Picker("Screen", selection: $recorder.displayID) {
-                    ForEach(recorder.displays) { Text("\($0.name) (\($0.pixelWidth)×\($0.pixelHeight))").tag(Optional($0.id)) }
+                HStack {
+                    // A whole display, one app (only its windows), or one window.
+                    Picker("Record", selection: $recorder.screenTarget) {
+                        Section("Whole screen") {
+                            ForEach(recorder.displays) {
+                                Text("\($0.name) (\($0.pixelWidth)×\($0.pixelHeight))").tag(Optional(ScreenCapture.Target.display($0.id)))
+                            }
+                        }
+                        if !recorder.apps.isEmpty {
+                            Section("App (only its windows)") {
+                                ForEach(recorder.apps) { Text($0.name).tag(Optional($0.target)) }
+                            }
+                        }
+                        if !recorder.windows.isEmpty {
+                            Section("Window") {
+                                ForEach(recorder.windows) { Text($0.name).tag(Optional($0.target)) }
+                            }
+                        }
+                    }
+                    Button { Task { await recorder.refreshAppsAndWindows() } } label: { Image(systemName: "arrow.clockwise") }
+                        .buttonStyle(.borderless).help("Look again for open apps and windows")
+                }
+                if case .window = recorder.screenTarget {
+                    Text("Just this window, at its own size, even if it's moved or covered. A browser records whichever tab is showing in it.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else if case .app = recorder.screenTarget {
+                    Text("The screen it's on, showing only this app's windows (everything else left out).")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Toggle("Hide this window while recording (a small control stays on top; ⌘⇧R stops)", isOn: $recorder.hideWindow)
                     .font(.system(size: 12))

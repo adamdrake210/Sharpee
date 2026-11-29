@@ -32,6 +32,9 @@ final class Recorder {
 
     let devices = CaptureDevices()
     private(set) var displays: [ScreenCapture.Display] = []
+    /// Apps and windows that can be recorded instead of a whole display.
+    private(set) var apps: [ScreenCapture.Choice] = []
+    private(set) var windows: [ScreenCapture.Choice] = []
     private(set) var phase: Phase = .idle
     /// Seconds recorded so far.
     private(set) var elapsed: Double = 0
@@ -50,6 +53,29 @@ final class Recorder {
     var micID: String? { didSet { UserDefaults.standard.set(micID, forKey: "RecorderMic"); restartPreview() } }
     var displayID: CGDirectDisplayID? {
         didSet { UserDefaults.standard.set(displayID.map { Int($0) }, forKey: "RecorderDisplay"); restartPreview() }
+    }
+    /// An app or window to record instead of the whole display (nil: the display `displayID`).
+    var appOrWindow: ScreenCapture.Target? = UserDefaults.standard.string(forKey: "RecorderAppOrWindow").flatMap(ScreenCapture.Target.init(key:)) {
+        didSet { UserDefaults.standard.set(appOrWindow?.key, forKey: "RecorderAppOrWindow"); if oldValue != appOrWindow { restartPreview() } }
+    }
+
+    /// What the screen picker shows and sets: a display, an app or a window.
+    var screenTarget: ScreenCapture.Target? {
+        get { appOrWindow ?? displayID.map { .display($0) } }
+        set {
+            switch newValue {
+            case .display(let id)?: restarting = true; appOrWindow = nil; restarting = false; displayID = id
+            case let other?: appOrWindow = other
+            case nil: appOrWindow = nil
+            }
+        }
+    }
+
+    /// Looks again for apps and windows (they come and go).
+    func refreshAppsAndWindows() async {
+        guard let found = try? await ScreenCapture.appsAndWindows() else { return }
+        apps = found.apps
+        windows = found.windows
     }
     var placement: RecordingPlacement = RecordingPlacement(rawValue: UserDefaults.standard.string(forKey: "RecorderPlacement") ?? "") ?? .scene {
         didSet { UserDefaults.standard.set(placement.rawValue, forKey: "RecorderPlacement") }
@@ -156,7 +182,14 @@ final class Recorder {
                 problem = "Video Editor isn't allowed to record the screen. Turn it on in System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, then reopen the recorder."
                 return
             }
-            if mode.usesScreen { displays = (try? await ScreenCapture.displays()) ?? [] }
+            if mode.usesScreen {
+                displays = (try? await ScreenCapture.displays()) ?? []
+                await refreshAppsAndWindows()
+                // A remembered window that's been closed (window numbers don't survive a restart): the display.
+                if let chosen = appOrWindow, !(apps + windows).contains(where: { $0.target == chosen }) {
+                    restarting = true; appOrWindow = nil; restarting = false
+                }
+            }
         }
         restarting = true
         if mode.usesCamera, cameraID == nil || !devices.cameras.contains(where: { $0.id == cameraID }) {
@@ -217,9 +250,9 @@ final class Recorder {
                 capture.pictureDelay = cam == nil ? 0 : pictureDelay
                 self.capture = capture
             }
-            if mode.usesScreen, let displayID, screen == nil {
+            if mode.usesScreen, let target = screenTarget, screen == nil {
                 let screen = ScreenCapture()
-                try await screen.start(display: displayID)
+                try await screen.start(target)
                 self.screen = screen
             }
             if computerSound, soundCapture == nil {
@@ -483,7 +516,10 @@ final class Recorder {
         switch mode {
         case .camera: testSources = [TestPatternSource()]
         case .screenAndCamera: testSources = [TestPatternSource(width: 2880, height: 1800, withSound: false), TestPatternSource()]
-        case .screenOnly: testSources = [TestPatternSource(width: 2880, height: 1800, withSound: true)]
+        case .screenOnly:
+            // -testScreenSize 1000x1600: a pretend window instead of a display.
+            let size = (UserDefaults.standard.string(forKey: "testScreenSize") ?? "2880x1800").split(separator: "x").compactMap { Int($0) }
+            testSources = [TestPatternSource(width: size.first ?? 2880, height: size.last ?? 1800, withSound: true)]
         }
         let wasHide = hideWindow
         hideWindow = false

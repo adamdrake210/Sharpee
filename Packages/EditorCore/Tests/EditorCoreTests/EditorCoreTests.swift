@@ -1477,6 +1477,18 @@ extension Fragment.Paste {
         #expect(p.videos[0].layers.flatMap(\.items).isEmpty)
     }
 
+    @Test func aRecordedWindowFitsInsideTheFrame() {
+        let canvas = Canvas(width: 1920, height: 1080)
+        // A whole 16:10 display: the whole frame, as before.
+        #expect(Recordings.fitted(aspect: 1800.0 / 2880, canvas: canvas) == Transform(x: 0, y: 0, scale: 1))
+        // A tall window (1000×1600): as high as the frame, centred across.
+        let tall = Recordings.fitted(aspect: 1.6, canvas: canvas)
+        #expect(abs(tall.scale - 1 / (1.6 * 16 / 9)) < 1e-9 && abs(tall.x - (1 - tall.scale) / 2) < 1e-9 && tall.y == 0)
+        // A very wide one (3000×800): full width, centred down.
+        let wide = Recordings.fitted(aspect: 800.0 / 3000, canvas: canvas)
+        #expect(wide.scale == 1 && abs(wide.y - (1 - 800.0 / 3000 * 16 / 9) / 2) < 1e-9)
+    }
+
     @Test func theComputersSoundGoesOnItsOwnLayerOverTheTake() throws {
         var (p, vid, _) = makeSimpleProject()
         let rec = take(4)

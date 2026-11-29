@@ -232,6 +232,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
   Screen only can record the microphone too. The first time, macOS asks for Screen Recording
   permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording).
+- **Record a display, an app or a window:** the recorder's Record menu lists the whole
+  displays, then **apps** (Chrome, Zed, Slack: the screen they're on, showing only their
+  windows) and single **windows** (just that window at its own size, even when moved or
+  covered; ↻ looks again for new ones). A browser tab can't be picked on its own (macOS
+  records windows): its window records whichever tab is showing. A window that's a very
+  different shape from the frame (over 20% taller or wider) is shown whole with black around
+  it, as a scene or as a layer; whole displays still fill the frame.
 - **Picture/sound sync per camera:** an iPhone used as a camera sends its pictures over the air,
   so they reach the Mac a few hundred milliseconds after a USB microphone's sound (the sound
   is ahead). Under the camera, **Check with a clap** listens for 4 s while you clap once with

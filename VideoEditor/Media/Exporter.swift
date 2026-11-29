@@ -29,6 +29,8 @@ nonisolated struct Exporter {
     var voices: [SourceID: URL] = [:]
     /// Face paths for a Short that follows the speaker (SHORT-004).
     var faces: [SourceID: FaceTrack] = [:]
+    /// Screen recordings (a window's odd shape is shown whole).
+    var screens: Set<SourceID> = []
     /// "Make YouTube-ready" (AUD-006): the loudness to bring the mix to, in LUFS (nil = as is).
     var loudnessTarget: Double? = nil
     /// Peaks are kept under this (dBFS); a little below YouTube's −1 dBTP, as AAC encoding can
@@ -56,7 +58,7 @@ nonisolated struct Exporter {
         guard resolved.duration > 0 else { throw Failure.nothingToExport }
         await Silence.prepare()
         var sources: [SourceID: LoadedSource] = [:]
-        for (id, url) in files { sources[id] = try await LoadedSource.load(url) }
+        for (id, url) in files { sources[id] = try await LoadedSource.load(url); sources[id]?.isScreen = screens.contains(id) }
         // Kept for the whole export (see `VoiceProcessor.load`).
         var voiceFiles: [SourceID: LoadedSource] = [:]
         for (id, url) in voices { voiceFiles[id] = await VoiceProcessor.load(url) }

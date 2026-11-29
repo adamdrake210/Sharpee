@@ -111,7 +111,7 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             let (zoom, focus) = p.framing(at: time)
             return Self.fill(source, canvas: canvas, zoom: zoom,
                              center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus,
-                             cropX: p.cropX(at: time))
+                             cropX: p.cropX(at: time), fit: p.fitsOddShape && Self.oddShape(source.extent.size, canvas: canvas))
                 .composited(over: black)
         }
 
@@ -202,10 +202,20 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     ///
     /// `cropX` (a vertical Short's crop, SHORT-004) keeps that point of the picture (0…1 across)
     /// in the middle of the frame, as far as the picture's edges allow.
+    /// Whether a picture is a very different shape from a landscape frame (more than 20%
+    /// narrower or wider): a recorded window, not a whole display (a MacBook display, ~15% taller than 16:9, still fills).
+    static func oddShape(_ size: CGSize, canvas: CGSize) -> Bool {
+        guard canvas.width >= canvas.height, size.width > 0, size.height > 0 else { return false }
+        let ratio = (size.width / size.height) / (canvas.width / canvas.height)
+        return ratio > 1.2 || ratio < 1 / 1.2
+    }
+
+    /// `fit`: the whole picture inside the frame (black around it) instead of filling it.
     static func fill(_ source: CIImage, canvas: CGSize, zoom: Double, center: CGPoint, focus: CGPoint? = nil,
-                     cropX: Double? = nil) -> CIImage {
+                     cropX: Double? = nil, fit: Bool = false) -> CIImage {
         let extent = source.extent
-        let fillScale = max(canvas.width / extent.width, canvas.height / extent.height)
+        let fillScale = fit ? min(canvas.width / extent.width, canvas.height / extent.height)
+            : max(canvas.width / extent.width, canvas.height / extent.height)
         let scale = fillScale * zoom
         var image = source.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
         if abs(scale - 1) > 0.0001 {

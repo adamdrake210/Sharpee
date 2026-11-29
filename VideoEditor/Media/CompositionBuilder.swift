@@ -15,6 +15,9 @@ nonisolated struct LoadedSource {
     var still: CIImage?
     /// The file's length (zero for a still).
     var duration: CMTime = .zero
+    /// A screen recording: if it's a very different shape from the frame (one window), it's
+    /// shown whole, with black around it, instead of filling the frame and losing its edges.
+    var isScreen = false
 
     static func load(_ url: URL) async throws -> LoadedSource {
         if MediaLibrary.kind(of: url) == .image {
@@ -109,7 +112,7 @@ nonisolated enum CompositionBuilder {
                                               orientation: file?.orientation ?? .up, segmentStart: time(scene.start),
                                               still: file?.still, kenBurns: placed.segment.kenBurns,
                                               scene: CMTimeRange(start: time(scene.start), end: time(scene.end)),
-                                              crop: crop)
+                                              crop: crop, fitsOddShape: file?.isScreen ?? false)
         }
 
         var layerVolumes: [VolumeTrack] = []

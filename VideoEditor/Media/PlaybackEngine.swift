@@ -73,7 +73,7 @@ final class PlaybackEngine {
             for source in project.sources where !source.isBlank && resolved.usedSources.contains(source.id) {
                 guard loaded[source.id] == nil else { continue }
                 guard let url = MediaFiles.url(for: source, package: package) else { missing.append(source.name); continue }
-                do { loaded[source.id] = try await LoadedSource.load(url) }
+                do { loaded[source.id] = try await LoadedSource.load(url); loaded[source.id]?.isScreen = source.kind == .screen }
                 catch { missing.append(source.name) }
             }
             // Recordings with Studio Sound play their cleaned copy, once it's ready.
