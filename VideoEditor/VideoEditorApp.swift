@@ -588,6 +588,11 @@ enum LaunchOptions {
                let source = app.session.project.sources.first(where: { !$0.isBlank }) {
                 app.session.setVoiceCleanup(source.id, VoiceCleanup(studioSound: v[0], compress: v[1] > 0))
             }
+            // -testPictureDelay 0.3: "Fix sync" on the first recording (its picture 0.3 s late).
+            if defaults.object(forKey: "testPictureDelay") != nil,
+               let source = app.session.project.sources.first(where: { !$0.isBlank }) {
+                app.session.setPictureDelay(source.id, defaults.double(forKey: "testPictureDelay"))
+            }
             // -testEvenOut YES: Even Out Scene Loudness (after the scene changes above).
             if defaults.bool(forKey: "testEvenOut") {
                 app.session.evenOutScenes()

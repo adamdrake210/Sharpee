@@ -76,6 +76,8 @@ final class PlaybackEngine {
                 do { loaded[source.id] = try await LoadedSource.load(url); loaded[source.id]?.isScreen = source.kind == .screen }
                 catch { missing.append(source.name) }
             }
+            // "Fix sync" can change without the file being opened again.
+            for source in project.sources { loaded[source.id]?.pictureDelay = source.pictureDelay ?? 0 }
             // Recordings with Studio Sound play their cleaned copy, once it's ready.
             var voices: [SourceID: AVAssetTrack] = [:]
             for (id, url) in VoiceProcessor.readyCopies(project: project, package: package, used: resolved.usedSources) {

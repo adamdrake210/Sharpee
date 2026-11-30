@@ -62,6 +62,11 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
     public var proxy: ProxyState = .notNeeded
     /// Voice clean-up for this recording's sound (AUD-002/003), wherever it's used as a scene.
     public var voice: VoiceCleanup?
+    /// "Fix sync": how many seconds late this recording's picture is compared with its sound
+    /// (an iPhone used as a camera sends its pictures a few hundred milliseconds late). The
+    /// picture is played that much earlier so lips match the words; the sound, and so the
+    /// transcript and every cut, stay where they are. nil = in sync. The file isn't changed.
+    public var pictureDelay: Double?
 
     public init(name: String, location: MediaLocation, kind: SourceKind, duration: Double,
                 fps: Double, pixelWidth: Int, pixelHeight: Int) {

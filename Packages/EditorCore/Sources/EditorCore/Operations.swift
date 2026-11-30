@@ -35,6 +35,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case insertBlankScene(VideoID, at: Double, duration: Double)    // EDIT-008: "+" on a split
     case addSource(SourceMedia)                                     // LIB-001: a library file used in the project
     case setVoiceCleanup(SourceID, VoiceCleanup?)                   // AUD-002/003: Studio Sound, compressor; nil = off
+    case setPictureDelay(SourceID, Double?)                         // "Fix sync": picture late by this many seconds; nil = in sync
     case insertScene(VideoID, Segment, at: Double)                  // LIB-001: media dropped between scenes
     case replaceScene(VideoID, SegmentID, Segment)                  // LIB-001: media dropped onto a blank scene
     /// Pasted or combo scenes (QUICK-001, FLOW-001): the pieces of a scene, with their look and
@@ -237,6 +238,12 @@ extension Project {
         case .setVoiceCleanup(let id, let cleanup):
             guard let i = sources.firstIndex(where: { $0.id == id }) else { throw EditError.unknownSource }
             sources[i].voice = cleanup?.isOn == true ? cleanup : nil
+
+        case .setPictureDelay(let id, let delay):
+            guard let i = sources.firstIndex(where: { $0.id == id }) else { throw EditError.unknownSource }
+            // Up to a second either way; anything under a millisecond counts as in sync.
+            let d = delay.map { min(1, max(-1, $0)) }
+            sources[i].pictureDelay = d.flatMap { abs($0) < 0.001 ? nil : $0 }
 
         case .insertScene(let videoID, let segment, let time):
             guard source(segment.source) != nil else { throw EditError.unknownSource }

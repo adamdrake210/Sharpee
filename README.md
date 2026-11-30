@@ -245,6 +245,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   your hands in the picture, measures how late the picture is, and remembers it for that
   camera; every recording from it then has its pictures moved that much earlier (also lining
   up with the screen in Screen & Camera). The **Picture delay** slider sets it by hand.
+- **Fix sync for takes already recorded:** select the scene (or the layer) and use **Sound and
+  picture** in the inspector: **Picture late by** moves the picture earlier until lips match
+  the words (slider up to 1 s, − / + for 10 ms steps, **Use 0.xx s** for the delay the clap
+  check measured, **Reset** to undo it). It applies to that recording everywhere it's used, in
+  the preview and the export. The file isn't changed and the sound stays where it is, so the
+  transcript and cuts still fit; the last frame is held for the final moment of the recording.
 - **Record computer sound** (a switch in the recorder, any mode): the sound the Mac is playing
   (a video in the browser, music, another app; not this editor) is recorded as its own file
   ("Take 2 computer sound.m4a", stereo AAC) starting at the same moment as the take, and placed

@@ -206,6 +206,7 @@ final class EditorSession {
         exporter.voices = VoiceProcessor.readyCopies(project: project, package: packageURL, used: resolved.usedSources)
         exporter.faces = faceTracks
         exporter.screens = Set(project.sources.filter { $0.kind == .screen }.map(\.id))
+        exporter.pictureDelays = Dictionary(uniqueKeysWithValues: project.sources.compactMap { s in s.pictureDelay.map { (s.id, $0) } })
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         exporter.captions = CaptionOverlays(project: project, resolved: resolved)
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil

@@ -18,6 +18,10 @@ nonisolated struct LoadedSource {
     /// A screen recording: if it's a very different shape from the frame (one window), it's
     /// shown whole, with black around it, instead of filling the frame and losing its edges.
     var isScreen = false
+    /// "Fix sync": seconds the picture is late compared with the sound (`SourceMedia.pictureDelay`).
+    var pictureDelay: Double = 0
+    /// Where the picture track's frames are in the file (for "Fix sync", which moves past the ends).
+    var videoRange: CMTimeRange = .invalid
 
     static func load(_ url: URL) async throws -> LoadedSource {
         if MediaLibrary.kind(of: url) == .image {
@@ -40,6 +44,7 @@ nonisolated struct LoadedSource {
             frameDuration = standardFrameDuration(fps: Double(fps)) ?? (minFrame.isValid && minFrame.seconds > 0 ? minFrame : frameDuration)
         }
         var loaded = LoadedSource(asset: asset, video: video, audio: audio, orientation: orientation, frameDuration: frameDuration)
+        if let video { loaded.videoRange = try await video.load(.timeRange) }
         loaded.duration = try await asset.load(.duration)
         return loaded
     }
@@ -106,7 +111,7 @@ nonisolated enum CompositionBuilder {
             if placed.segment.cropX != nil || resolved.video.followsFace {
                 crop = .init(fixed: placed.segment.cropX,
                              track: resolved.video.followsFace ? faces[placed.segment.source] : nil,
-                             sourceOffset: placed.segment.range.start - start.seconds)
+                             sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds)
             }
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
                                               orientation: file?.orientation ?? .up, segmentStart: time(scene.start),
@@ -148,7 +153,7 @@ nonisolated enum CompositionBuilder {
             let fadeOutBefore = outOf[placed.index].map { time($0.cut - $0.window.start) } ?? .zero
             let fadeOutAfter = outOf[placed.index].map { time($0.window.end - $0.cut) } ?? .zero
             let pictureRange = CMTimeRange(start: start + fadeIn, end: start + duration + fadeOutAfter)
-            if let v = file?.video { try videoTrack.insertTimeRange(pictureRange, of: v, at: cursor + fadeIn) }
+            if let file, file.video != nil { try insertPicture(pictureRange, of: file, into: videoTrack, at: cursor + fadeIn) }
             else { videoTrack.insertEmptyTimeRange(CMTimeRange(start: cursor + fadeIn, duration: pictureRange.duration)) }
 
             let main = picture(placed, track: videoTrack, start: cursor)
@@ -167,9 +172,9 @@ nonisolated enum CompositionBuilder {
                     }
                     // The incoming scene, starting `fadeOutBefore` early.
                     let incomingStart = time(incoming.segment.range.start) - fadeOutBefore
-                    if let v = sources[incoming.segment.source]?.video {
-                        try blendTrack.insertTimeRange(CMTimeRange(start: incomingStart, duration: window.duration),
-                                                       of: v, at: window.start)
+                    if let file = sources[incoming.segment.source], file.video != nil {
+                        try insertPicture(CMTimeRange(start: incomingStart, duration: window.duration),
+                                          of: file, into: blendTrack, at: window.start)
                     } else {
                         blendTrack.insertEmptyTimeRange(window)
                     }
@@ -204,6 +209,45 @@ nonisolated enum CompositionBuilder {
             audioMix?.inputParameters = params
         }
         return (composition, videoComposition, audioMix)
+    }
+
+    /// Puts `range` of a file's picture on `track` at `at`. Normally that's just the same stretch
+    /// of the file. With "Fix sync" (the picture recorded late) the picture is taken from
+    /// `pictureDelay` seconds later in the file, so it lines up with the sound, which isn't
+    /// moved. Near the end of the file there's then no picture left for the last moment: the
+    /// last frame is held for it (and, for a picture that's early, the first frame at the start).
+    private static func insertPicture(_ range: CMTimeRange, of file: LoadedSource,
+                                      into track: AVMutableCompositionTrack, at: CMTime) throws {
+        guard let v = file.video else { return }
+        guard file.pictureDelay != 0, file.videoRange.isValid, file.videoRange.duration > .zero else {
+            try track.insertTimeRange(range, of: v, at: at)
+            return
+        }
+        let have = file.videoRange
+        let wanted = CMTimeRange(start: range.start + CMTime(seconds: file.pictureDelay, preferredTimescale: 600_000),
+                                 duration: range.duration)
+        // One frame, for holding a picture still.
+        let frame = CMTimeMinimum(file.frameDuration, have.duration)
+        // Shows the frame starting at `source` for `length`, at `position` (a one-frame
+        // stretch slowed down to fill the time).
+        func hold(_ source: CMTime, for length: CMTime, at position: CMTime) throws {
+            guard length > .zero else { return }
+            try track.insertTimeRange(CMTimeRange(start: source, duration: frame), of: v, at: position)
+            track.scaleTimeRange(CMTimeRange(start: position, duration: frame), toDuration: length)
+        }
+        // Before the file's first picture (only if the picture was early).
+        let before = CMTimeMinimum(CMTimeMaximum(have.start - wanted.start, .zero), wanted.duration)
+        try hold(have.start, for: before, at: at)
+        // The part the file has.
+        let inside = wanted.intersection(have)
+        if inside.duration > .zero {
+            try track.insertTimeRange(inside, of: v, at: at + (inside.start - wanted.start))
+        }
+        // After its last picture.
+        let afterStart = CMTimeMaximum(have.end, wanted.start)
+        if wanted.end > afterStart {
+            try hold(have.end - frame, for: wanted.end - afterStart, at: at + (afterStart - wanted.start))
+        }
     }
 
     /// Puts the videos and sounds on layers into the composition, each on a track of its own
@@ -285,8 +329,8 @@ nonisolated enum CompositionBuilder {
                     }
                     let range = CMTimeRange(start: offset, duration: length)
                     var trackID = kCMPersistentTrackID_Invalid
-                    if let v = file.video, !layer.kind.isAudio, let track = lane(&videoLanes, type: .video, at: start) {
-                        try track.insertTimeRange(range, of: v, at: start)
+                    if file.video != nil, !layer.kind.isAudio, let track = lane(&videoLanes, type: .video, at: start) {
+                        try insertPicture(range, of: file, into: track, at: start)
                         markUsed(&videoLanes, track, until: start + length)
                         trackID = track.trackID
                     }

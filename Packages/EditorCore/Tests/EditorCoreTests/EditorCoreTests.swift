@@ -1000,6 +1000,29 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@MainActor @Suite struct FixSyncTests {
+    @Test func pictureDelayIsUndoableAndKeepsTheTranscript() throws {
+        let (p, _, _) = makeSimpleProject()
+        let editor = Editor(project: p)
+        let id = p.sources[0].id
+        let words = p.transcripts.first?.words.map(\.range)
+        try editor.apply(.setPictureDelay(id, 0.35), label: "Fix sync")
+        #expect(editor.project.source(id)?.pictureDelay == 0.35)
+        // Only the picture moves: the words (sound) keep their times.
+        #expect(editor.project.transcripts.first?.words.map(\.range) == words)
+        // Too big is held to a second; zero is stored as "in sync".
+        try editor.apply(.setPictureDelay(id, 5), label: "Fix sync")
+        #expect(editor.project.source(id)?.pictureDelay == 1)
+        try editor.apply(.setPictureDelay(id, 0), label: "Fix sync")
+        #expect(editor.project.source(id)?.pictureDelay == nil)
+        editor.undo()
+        #expect(editor.project.source(id)?.pictureDelay == 1)
+        // Saved and read back.
+        let data = try JSONEncoder().encode(editor.project)
+        #expect(try JSONDecoder().decode(Project.self, from: data).source(id)?.pictureDelay == 1)
+    }
+}
+
 @Suite struct LoudnessTests {
     /// Stereo sine, `seconds` long, at `dBFS` (peak), followed by `silence` seconds.
     private func sine(_ dBFS: Double, seconds: Double, silence: Double = 0, hz: Double = 997) -> [Float] {

@@ -40,6 +40,9 @@ struct SceneInspector: View {
                     zoomSection
                     audioSection
                     if let source, !source.isBlank, source.kind != .image { voiceSection(source) }
+                    if let source, !source.isBlank, source.kind != .image, source.kind != .audio {
+                        SyncSection(session: session, source: source)
+                    }
                     animationSection
                 }
             }

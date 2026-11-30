@@ -47,6 +47,9 @@ struct MediaInspector: View {
                         RecordingPlacementSection(session: session, source: source, isScene: false, item: item)
                     }
                     if hasSound { volumeSection; fadeSection; duckSection }
+                    if hasSound, isVisual, let source, source.kind != .image {
+                        SyncSection(session: session, source: source)
+                    }
                     if isVisual {
                     InspectorSection(title: "Green screen") {
                         Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
