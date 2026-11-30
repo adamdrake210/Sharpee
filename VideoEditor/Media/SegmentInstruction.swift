@@ -31,6 +31,8 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         /// Shown whole (black around it) when it's a very different shape from a landscape
         /// frame, e.g. a recording of one window. (Otherwise pictures fill the frame.)
         var fitsOddShape = false
+        /// Background blur (FX-001): its strength (pixels of a 1080p picture), or nil for none.
+        var blur: Double? = nil
 
         struct Crop {
             /// Set by hand: the point of the picture kept in the middle (0…1 across).

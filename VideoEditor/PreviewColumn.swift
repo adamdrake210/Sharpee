@@ -530,7 +530,7 @@ struct DraftBlurChip: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.58)))
-            .help("The final blur is still being prepared. The preview uses a quicker, rougher version until then.")
+            .help("The person's outline is worked out live while playing, so its edges can be a little rough.")
     }
 }
 

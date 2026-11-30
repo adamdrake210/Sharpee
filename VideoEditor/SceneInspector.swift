@@ -15,6 +15,7 @@ struct SceneInspector: View {
     @State private var zoomDraft: Double?
     @State private var easeDraft: Double?
     @State private var strengthDraft: Double?
+    @State private var blurDraft: Double?
 
     private var segment: Segment { placed.segment }
     private var source: SourceMedia? { session.project.source(segment.source) }
@@ -38,6 +39,7 @@ struct SceneInspector: View {
                         RecordingPlacementSection(session: session, source: source, isScene: true)
                     }
                     zoomSection
+                    if let source, source.kind.canBlurBackground { blurSection }
                     audioSection
                     if let source, !source.isBlank, source.kind != .image { voiceSection(source) }
                     if let source, !source.isBlank, source.kind != .image, source.kind != .audio {
@@ -63,6 +65,50 @@ struct SceneInspector: View {
             Spacer()
         }
         .padding(14)
+    }
+
+    // MARK: Background blur (FX-001)
+
+    /// Blur behind the person: on this scene, with a strength, and for every scene at once.
+    private var blurSection: some View {
+        let blur = segment.blur
+        let radius = blurDraft ?? blur?.radius ?? Blur.defaultRadius
+        // Scenes the "all scenes" buttons would change (those with a person-type recording).
+        let blurrable = session.video.spine.filter { session.project.source($0.source)?.kind.canBlurBackground == true }
+        return InspectorSection(title: "Background blur") {
+            Toggle("Blur this scene's background", isOn: Binding(get: { blur != nil }, set: { on in
+                session.setSceneBlur(segment.id, on ? Blur(radius: radius) : nil)
+            }))
+            .font(.system(size: 12))
+            .help("Keeps you sharp and blurs what's behind you, for this scene only")
+            if let blur {
+                HStack(spacing: 8) {
+                    Text("Strength").font(.system(size: 11))
+                    Slider(value: Binding(get: { radius }, set: { blurDraft = $0.rounded() }), in: Blur.radii) { editing in
+                        if !editing, let r = blurDraft {
+                            blurDraft = nil
+                            if r != blur.radius { session.setSceneBlur(segment.id, Blur(radius: r)) }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text("\(Int(radius))")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color(Theme.secondaryLabel))
+                        .frame(width: 24, alignment: .trailing)
+                }
+            }
+            HStack(spacing: 6) {
+                Text("All scenes").font(.system(size: 11))
+                Spacer()
+                Button("Blur All") { session.setAllScenesBlur(Blur(radius: radius)) }
+                    .disabled(blurrable.allSatisfy { $0.blur?.radius == radius })
+                    .help("Blur the background of every camera scene in this video, at this strength")
+                Button("Remove All") { session.setAllScenesBlur(nil) }
+                    .disabled(session.video.spine.allSatisfy { $0.blur == nil })
+                    .help("Take the blur off every scene")
+            }
+            .controlSize(.small)
+        }
     }
 
     // MARK: Zoom (QUICK-006)
@@ -277,6 +323,16 @@ extension EditorSession {
     func setSceneVolume(_ segment: SegmentID, _ volume: Double) {
         perform(.setSceneVolume(videoID, segment, volume),
                 label: volume == 0 ? "Mute scene" : "Scene volume \(Int((volume * 100).rounded()))%")
+    }
+
+    /// Background blur (FX-001) on the scene containing `segment` (nil = none). One undoable edit.
+    func setSceneBlur(_ segment: SegmentID, _ blur: Blur?) {
+        perform(.setSceneBlur(videoID, segment, blur), label: blur == nil ? "Remove background blur" : "Blur background")
+    }
+
+    /// Background blur on every camera scene (nil = take it off every scene). One undoable edit.
+    func setAllScenesBlur(_ blur: Blur?) {
+        perform(.setAllScenesBlur(videoID, blur), label: blur == nil ? "Remove blur from all scenes" : "Blur all scenes")
     }
 
     /// The Ken Burns animation of the whole scene containing `segment` (nil = none).

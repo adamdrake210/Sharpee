@@ -42,6 +42,8 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     private let renderQueue = DispatchQueue(label: "VideoCompositor.render", qos: .userInteractive)
     /// Set when AVFoundation cancels queued frames (e.g. after a seek), read on renderQueue.
     private let cancelFlag = OSAllocatedUnfairLock(initialState: false)
+    /// Finds the person for background blur (used only on renderQueue).
+    private let segmenter = PersonSegmenter()
 
     // MARK: What we ask AVFoundation for
 
@@ -104,7 +106,13 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             if let still = p.still {
                 source = still
             } else if p.trackID != kCMPersistentTrackID_Invalid, let frame = request.sourceFrame(byTrackID: p.trackID) {
-                source = Self.sdrImage(frame).oriented(p.orientation)
+                var image = Self.sdrImage(frame)
+                // Background blur works on the frame as stored, before it's turned upright,
+                // so Vision's mask lines up with it.
+                if let radius = p.blur, radius > 0 {
+                    image = segmenter.blurBackground(image, frame: frame, track: p.trackID, radius: radius)
+                }
+                source = image.oriented(p.orientation)
             } else {
                 return black
             }

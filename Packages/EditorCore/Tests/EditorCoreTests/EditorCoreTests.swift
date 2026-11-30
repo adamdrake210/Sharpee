@@ -1000,6 +1000,37 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
     }
 }
 
+@MainActor @Suite struct BackgroundBlurTests {
+    @Test func oneSceneOrAllScenes() throws {
+        let (p, videoID, _) = makeSimpleProject()
+        let editor = Editor(project: p)
+        // Two scenes from the same recording.
+        try editor.apply(.split(videoID, at: 2), label: "Split")
+        let spine = { editor.project.video(videoID)!.spine }
+        let first = spine()[0].id
+        try editor.apply(.setSceneBlur(videoID, first, Blur(radius: 15)), label: "Blur")
+        #expect(spine()[0].blur?.radius == 15)
+        #expect(spine().dropFirst().allSatisfy { $0.blur == nil })
+        // Too strong is held to the most.
+        try editor.apply(.setAllScenesBlur(videoID, Blur(radius: 100)), label: "Blur all")
+        #expect(spine().allSatisfy { $0.blur?.radius == Blur.radii.upperBound })
+        try editor.apply(.setSceneBlur(videoID, first, nil), label: "No blur")
+        #expect(spine()[0].blur == nil && spine()[1].blur != nil)
+        try editor.apply(.setAllScenesBlur(videoID, nil), label: "No blur anywhere")
+        #expect(spine().allSatisfy { $0.blur == nil })
+        editor.undo()
+        #expect(spine()[1].blur != nil)
+    }
+
+    @Test func allScenesSkipsScreenRecordings() throws {
+        var (p, videoID, _) = makeSimpleProject()
+        p.sources[0].kind = .screen
+        let editor = Editor(project: p)
+        try editor.apply(.setAllScenesBlur(videoID, Blur()), label: "Blur all")
+        #expect(editor.project.video(videoID)!.spine.allSatisfy { $0.blur == nil })
+    }
+}
+
 @MainActor @Suite struct FixSyncTests {
     @Test func pictureDelayIsUndoableAndKeepsTheTranscript() throws {
         let (p, _, _) = makeSimpleProject()

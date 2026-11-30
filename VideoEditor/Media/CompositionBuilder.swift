@@ -117,7 +117,8 @@ nonisolated enum CompositionBuilder {
                                               orientation: file?.orientation ?? .up, segmentStart: time(scene.start),
                                               still: file?.still, kenBurns: placed.segment.kenBurns,
                                               scene: CMTimeRange(start: time(scene.start), end: time(scene.end)),
-                                              crop: crop, fitsOddShape: file?.isScreen ?? false)
+                                              crop: crop, fitsOddShape: file?.isScreen ?? false,
+                                              blur: placed.segment.blur?.radius)
         }
 
         var layerVolumes: [VolumeTrack] = []

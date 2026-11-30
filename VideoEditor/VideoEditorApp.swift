@@ -588,6 +588,10 @@ enum LaunchOptions {
                let source = app.session.project.sources.first(where: { !$0.isBlank }) {
                 app.session.setVoiceCleanup(source.id, VoiceCleanup(studioSound: v[0], compress: v[1] > 0))
             }
+            // -testBlur 10: background blur on every scene, at that strength.
+            if defaults.object(forKey: "testBlur") != nil {
+                app.session.setAllScenesBlur(Blur(radius: defaults.double(forKey: "testBlur")))
+            }
             // -testPictureDelay 0.3: "Fix sync" on the first recording (its picture 0.3 s late).
             if defaults.object(forKey: "testPictureDelay") != nil,
                let source = app.session.project.sources.first(where: { !$0.isBlank }) {

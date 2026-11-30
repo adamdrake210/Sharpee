@@ -26,6 +26,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
     case setSceneVolume(VideoID, SegmentID, Double?)
+    case setSceneBlur(VideoID, SegmentID, Blur?)                    // FX-001: background blur on one scene; nil = off
+    case setAllScenesBlur(VideoID, Blur?)                           // FX-001: …on every scene with a person-type recording
     case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%                // the whole scene containing that piece
     case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
     case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
@@ -178,6 +180,24 @@ extension Project {
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 for j in video.scene(containing: i) { video.spine[j].zoom = zoom }
+            }
+
+        case .setSceneBlur(let videoID, let segmentID, let blur):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let b = blur.map { Blur(radius: min(Blur.radii.upperBound, max(Blur.radii.lowerBound, $0.radius))) }
+                for j in video.scene(containing: i) { video.spine[j].blur = b }
+            }
+
+        case .setAllScenesBlur(let videoID, let blur):
+            try editVideo(videoID) { video, project in
+                let b = blur.map { Blur(radius: min(Blur.radii.upperBound, max(Blur.radii.lowerBound, $0.radius))) }
+                // Only scenes from camera recordings and video clips: a screen recording or a
+                // photo has no person to keep sharp. Removing takes it off everywhere.
+                for j in video.spine.indices {
+                    let kind = project.source(video.spine[j].source)?.kind
+                    if b == nil || kind?.canBlurBackground == true { video.spine[j].blur = b }
+                }
             }
 
         case .setSceneVolume(let videoID, let segmentID, let volume):

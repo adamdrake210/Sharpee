@@ -245,6 +245,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   your hands in the picture, measures how late the picture is, and remembers it for that
   camera; every recording from it then has its pictures moved that much earlier (also lining
   up with the screen in Screen & Camera). The **Picture delay** slider sets it by hand.
+- **Background blur** (scene inspector, camera scenes): **Blur this scene's background** keeps
+  you sharp and blurs what's behind you, with a **Strength** slider (default 10). **Blur All**
+  puts the same blur on every camera scene in the video (screen recordings and images are
+  left alone); **Remove All** takes it off everywhere. The person is found live with Apple's
+  Vision in the preview and the export, so edges can be slightly soft ("Blur · draft quality").
 - **Fix sync for takes already recorded:** select the scene (or the layer) and use **Sound and
   picture** in the inspector: **Picture late by** moves the picture earlier until lips match
   the words (slider up to 1 s, − / + for 10 ms steps, **Use 0.xx s** for the delay the clap

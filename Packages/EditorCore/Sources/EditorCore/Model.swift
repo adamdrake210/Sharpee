@@ -382,9 +382,20 @@ public struct Zoom: Codable, Sendable, Hashable {
     public static let eases = 0.0...1.5
 }
 
+/// Background blur (FX-001): the person stays sharp and everything behind them is blurred.
 public struct Blur: Codable, Sendable, Hashable {
-    public var radius: Double = 20
-    public init(radius: Double = 20) { self.radius = radius }
+    /// How blurry the background is: the blur's size in pixels of a 1080p frame (scaled for
+    /// other sizes). 10 was Adam's pick in the prototype (20 looked too blurry).
+    public var radius: Double = Blur.defaultRadius
+    public init(radius: Double = Blur.defaultRadius) { self.radius = radius }
+    public static let defaultRadius = 10.0
+    public static let radii = 2.0...40.0
+}
+
+extension SourceKind {
+    /// Recordings that can have a person in them, so background blur makes sense
+    /// (not screen recordings, images, sounds or blank scenes).
+    public var canBlurBackground: Bool { self == .camera || self == .clip }
 }
 
 public enum LayerKind: String, Codable, Sendable, CaseIterable {
