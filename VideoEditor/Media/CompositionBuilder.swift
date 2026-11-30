@@ -75,7 +75,7 @@ nonisolated enum CompositionBuilder {
     /// `voices`: cleaned-up sound (Studio Sound, compressor) to play instead of a recording's own.
     static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
                       voices: [SourceID: AVAssetTrack] = [:], captions: CaptionOverlays? = nil,
-                      faces: [SourceID: FaceTrack] = [:]) throws
+                      faces: [SourceID: FaceTrack] = [:], masks: [SourceID: MaskStore] = [:]) throws
         -> (AVMutableComposition, AVMutableVideoComposition, AVAudioMix?)
     {
         let composition = AVMutableComposition()
@@ -118,7 +118,9 @@ nonisolated enum CompositionBuilder {
                                               still: file?.still, kenBurns: placed.segment.kenBurns,
                                               scene: CMTimeRange(start: time(scene.start), end: time(scene.end)),
                                               crop: crop, fitsOddShape: file?.isScreen ?? false,
-                                              blur: placed.segment.blur?.radius)
+                                              blur: placed.segment.blur?.radius,
+                                              masks: placed.segment.blur == nil ? nil : masks[placed.segment.source],
+                                              sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds)
         }
 
         var layerVolumes: [VolumeTrack] = []

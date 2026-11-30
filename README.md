@@ -249,7 +249,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   you sharp and blurs what's behind you, with a **Strength** slider (default 10). **Blur All**
   puts the same blur on every camera scene in the video (screen recordings and images are
   left alone); **Remove All** takes it off everywhere. The person is found live with Apple's
-  Vision in the preview and the export, so edges can be slightly soft ("Blur · draft quality").
+  Vision while the sharp outline is being prepared: each blurred recording is looked at once
+  in the background with Vision's best quality (a job under **Jobs**, about real time) and
+  saved in the project (`cache/masks/`, ~280 MB per 30 min). Until then edges can be slightly
+  soft ("Blur · draft quality" on the preview); after, edges are crisp and export is ~6× real
+  time. Only the background is blurred, so there's no light halo around you.
 - **Fix sync for takes already recorded:** select the scene (or the layer) and use **Sound and
   picture** in the inspector: **Picture late by** moves the picture earlier until lips match
   the words (slider up to 1 s, − / + for 10 ms steps, **Use 0.xx s** for the delay the clap

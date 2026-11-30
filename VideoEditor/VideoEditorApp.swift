@@ -248,6 +248,10 @@ enum LaunchOptions {
                 }
                 VocabularyStore.vocabulary = v
             }
+            // -openProject <package>: opens an existing project (e.g. one a test made earlier).
+            if let path = defaults.string(forKey: "openProject") {
+                app.open(URL(fileURLWithPath: (path as NSString).expandingTildeInPath))
+            }
             if let path = defaults.string(forKey: "newProjectFrom") {
                 await app.createProject(from: [URL(fileURLWithPath: (path as NSString).expandingTildeInPath)])
             }

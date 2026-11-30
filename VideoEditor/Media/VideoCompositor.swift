@@ -110,7 +110,12 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 // Background blur works on the frame as stored, before it's turned upright,
                 // so Vision's mask lines up with it.
                 if let radius = p.blur, radius > 0 {
-                    image = segmenter.blurBackground(image, frame: frame, track: p.trackID, radius: radius)
+                    // The prepared outline if it's been made, otherwise found live.
+                    if let mask = p.masks?.mask(at: time.seconds + p.sourceOffset) {
+                        image = PersonSegmenter.blend(image, mask: PersonSegmenter.fit(mask, to: image.extent), radius: radius)
+                    } else {
+                        image = segmenter.blurBackground(image, frame: frame, track: p.trackID, radius: radius)
+                    }
                 }
                 source = image.oriented(p.orientation)
             } else {

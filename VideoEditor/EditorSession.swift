@@ -151,6 +151,8 @@ final class EditorSession {
         catch { lastError = "Couldn't save the project: \(error.localizedDescription)" }
         prepareFaceTracks()
         playback?.faces = faceTracks
+        prepareBlurMasks()
+        playback?.masks = blurMasks
         playback?.update(resolved: resolved, project: project, package: packageURL, playhead: playhead)
         loadWaveforms()
         prepareVoiceCopies()
@@ -205,6 +207,7 @@ final class EditorSession {
         var exporter = Exporter(resolved: resolved, files: files, codec: codec, destination: url)
         exporter.voices = VoiceProcessor.readyCopies(project: project, package: packageURL, used: resolved.usedSources)
         exporter.faces = faceTracks
+        exporter.masks = blurMasks
         exporter.screens = Set(project.sources.filter { $0.kind == .screen }.map(\.id))
         exporter.pictureDelays = Dictionary(uniqueKeysWithValues: project.sources.compactMap { s in s.pictureDelay.map { (s.id, $0) } })
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
@@ -248,6 +251,11 @@ final class EditorSession {
     var faceTracks: [SourceID: FaceTrack] = [:]
     var findingFaces: [SourceID: Double] = [:]
     @ObservationIgnored var failedFaceTracks: Set<SourceID> = []
+
+    /// Background blur's prepared outlines (FX-001), and the ones being made (0…1).
+    var blurMasks: [SourceID: MaskStore] = [:]
+    var makingMasks: [SourceID: Double] = [:]
+    @ObservationIgnored var failedMasks: Set<SourceID> = []
 
     /// Studio Sound copies being made, per recording (0…1).
     var cleaningVoice: [SourceID: Double] = [:]
@@ -632,6 +640,7 @@ final class EditorSession {
         if !cleaningVoice.isEmpty { return "Studio Sound" }
         if !translating.isEmpty { return "a translation" }
         if !findingFaces.isEmpty { return "face finding" }
+        if !makingMasks.isEmpty { return "background blur" }
         return nil
     }
 

@@ -33,6 +33,10 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         var fitsOddShape = false
         /// Background blur (FX-001): its strength (pixels of a 1080p picture), or nil for none.
         var blur: Double? = nil
+        /// The recording's prepared outlines for the blur (nil until they're made), and how to
+        /// turn composition time into time in the recording (add this).
+        var masks: MaskStore? = nil
+        var sourceOffset: Double = 0
 
         struct Crop {
             /// Set by hand: the point of the picture kept in the middle (0…1 across).

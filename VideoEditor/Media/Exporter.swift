@@ -29,6 +29,8 @@ nonisolated struct Exporter {
     var voices: [SourceID: URL] = [:]
     /// Face paths for a Short that follows the speaker (SHORT-004).
     var faces: [SourceID: FaceTrack] = [:]
+    /// Background blur's prepared outlines (recordings without them are done live).
+    var masks: [SourceID: MaskStore] = [:]
     /// Screen recordings (a window's odd shape is shown whole).
     var screens: Set<SourceID> = []
     /// "Fix sync": how late each recording's picture is (`SourceMedia.pictureDelay`).
@@ -69,7 +71,7 @@ nonisolated struct Exporter {
         defer { _ = voiceFiles }
         let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: sources, voices: voiceTracks,
                                                                              captions: captions?.isEmpty == false ? captions : nil,
-                                                                             faces: faces)
+                                                                             faces: faces, masks: masks)
         try? FileManager.default.removeItem(at: destination)
 
         // Loudness: first read just the sound (quick) to measure it, then turn the whole mix up

@@ -188,6 +188,9 @@ struct JobsIndicator: View {
         for (id, p) in session.findingFaces {
             list.append(("Finding the speaker · \(session.project.source(id)?.name ?? "recording")", p))
         }
+        for (id, p) in session.makingMasks {
+            list.append(("Background blur · \(session.project.source(id)?.name ?? "recording")", p))
+        }
         for (id, p) in session.cleaningVoice {
             list.append(("Studio Sound · \(session.project.source(id)?.name ?? "recording")", p))
         }

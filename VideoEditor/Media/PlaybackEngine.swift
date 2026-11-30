@@ -34,6 +34,8 @@ final class PlaybackEngine {
     @ObservationIgnored private var voices: [SourceID: AVAssetTrack] = [:]
     /// Face paths for Shorts that follow the speaker (SHORT-004), set by the session.
     @ObservationIgnored var faces: [SourceID: FaceTrack] = [:]
+    /// Background blur's prepared outlines, per recording (`MaskStore`).
+    @ObservationIgnored var masks: [SourceID: MaskStore] = [:]
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     /// Watches whether AVFoundation accepted the current item (it can refuse the picture
@@ -101,7 +103,7 @@ final class PlaybackEngine {
             return
         }
         do {
-            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded, voices: voices, faces: faces)
+            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded, voices: voices, faces: faces, masks: masks)
             let item = AVPlayerItem(asset: composition)
             item.videoComposition = videoComposition
             item.audioMix = audioMix
