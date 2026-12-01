@@ -65,8 +65,8 @@ extension TimelineView {
                 // An item being resized or moved draws at its new place.
                 let clips = row.clips.map { c -> TimelineData.Clip in
                     if let f = fadePreview, f.id == c.item.id {
-                        return TimelineData.Clip(item: f, time: c.time, label: c.label,
-                                                 speechLocked: c.speechLocked, anchoredToWord: c.anchoredToWord)
+                        return TimelineData.Clip(item: f, time: c.time, label: c.label, speechLocked: c.speechLocked,
+                                                 anchoredToWord: c.anchoredToWord, filePosition: c.filePosition)
                     }
                     guard let r = itemPreviews[c.item.id] else { return c }
                     var item = c.item
@@ -141,7 +141,7 @@ extension TimelineView {
         if waveform {
             let wave = NSRect(x: r.minX, y: r.minY + labelBand, width: r.width, height: r.height - labelBand - 2)
             drawItemWaveform(clip, in: wave, color: selected ? colors.onSolid.withAlphaComponent(0.75) : colors.stroke)
-            if selected, r.width >= 30 { drawFades(clip, clip: r, row: row, color: colors.onSolid) }
+            if selected, r.width >= 30, clip.item.speechSync == nil { drawFades(clip, clip: r, row: row, color: colors.onSolid) }
         }
 
         // Label, kept in view when the clip starts off the left edge.
@@ -191,7 +191,7 @@ extension TimelineView {
         guard case .media(let id, _) = clip.item.content, rect.height > 4,
               let waveform = session.waveforms[id] else { return }
         let fileLength = session.project.source(id)?.duration ?? .infinity
-        let offset = clip.item.mediaOffset ?? 0
+        let offset = clip.filePosition ?? clip.item.mediaOffset ?? 0
         let volume = min(1, clip.item.volume ?? 1)
         // Fades and turning down under speech shape the bars too, as they'll be heard.
         let playing = TimeRange(clip.time.start, min(clip.time.end, clip.time.start + fileLength - offset))

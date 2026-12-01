@@ -1923,6 +1923,38 @@ extension Fragment.Paste {
         }
     }
 
+    /// Cutting the take cuts its computer sound too; the sound can also be split on its own
+    /// (S), and its halves still follow the take.
+    @Test func aTakesComputerSoundFollowsCutsAndCanBeSplit() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let (screen, _, sound) = files()
+        p.sources += [screen, sound]
+        p.videos[0].spine.append(Segment(source: screen.id, range: TimeRange(0, 8)))   // the take, at 15 s
+        for op in Recordings.computerSoundOperations(sound, at: 15, take: screen.id, video: vid, project: p) { try p.apply(op) }
+        // Cut 2–3 s of the take (timeline 17–18).
+        try p.apply(.deleteRange(vid, TimeRange(17, 18)))
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        let item = try #require(p.videos[0].layers.first?.items.first)
+        let pieces = try #require(r.lockedPieces[item.id])
+        #expect(pieces.count == 2)
+        #expect(abs(pieces[0].timeline.end - 17) < 1e-6 && abs(pieces[1].recordingStart - 3) < 1e-6)
+        // Split at 20 s (6 s into the recording) and delete what's after: the take stays.
+        let spine = p.videos[0].spine
+        #expect(r.split(item, at: 15.02) == nil)                      // nothing before it
+        let (a, b) = try #require(r.split(item, at: 20))
+        let layer = try #require(p.videos[0].layers.first).id
+        try p.apply(.updateItem(vid, a)); try p.apply(.insertItem(vid, layer, b))
+        try p.apply(.deleteItems(vid, [b.id]))
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(p.videos[0].spine == spine)
+        let left = try #require(r.itemTimes[a.id])
+        #expect(abs(left.start - 15) < 1e-6 && abs(left.end - 20) < 1e-6)
+        // The half that's left still follows the take: cut 0–1 s of it, and it starts 1 s in.
+        try p.apply(.deleteRange(vid, TimeRange(15, 16)))
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs((r.lockedPieces[a.id]?.first?.recordingStart ?? 0) - 1) < 1e-6)
+    }
+
     @Test func aScreenTakeGetsItsCamerasWords() throws {
         var (p, vid, _) = makeSimpleProject()
         let (screen, camera, sound) = files()

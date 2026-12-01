@@ -622,6 +622,10 @@ final class EditorSession {
     /// sound or video on a layer selected (e.g. a voiceover) under the playhead, that's split
     /// instead, leaving the scenes alone.
     func splitAtPlayhead() {
+        if case .items(let ids, let scenes) = selection {
+            splitSelectionAtPlayhead(ids, scenes: scenes)
+            return
+        }
         if splitSelectedItemAtPlayhead() { return }
         perform(.split(videoID, at: playhead), label: "Split")
     }
@@ -637,6 +641,36 @@ final class EditorSession {
         perform([.updateItem(videoID, first), .insertItem(videoID, layer.id, second)], label: "Split \(item.label)")
         selection = .item(second.id)
         return true
+    }
+
+    /// S with several things selected (⇧-click a scene and the sounds under it): splits each
+    /// of them that the playhead is over, in one step, so they stay cut in the same place.
+    /// The parts after the playhead stay selected, ready for the next split or Delete.
+    private func splitSelectionAtPlayhead(_ ids: Set<ItemID>, scenes: Set<SegmentID>) {
+        var ops: [EditOperation] = []
+        var selected = ids
+        for layer in video.layers {
+            for item in layer.items where ids.contains(item.id) {
+                guard let (first, second) = resolved.split(item, at: playhead) else { continue }
+                ops += [.updateItem(videoID, first), .insertItem(videoID, layer.id, second)]
+                selected.insert(second.id)
+                selected.remove(first.id)
+            }
+        }
+        // A selected scene under the playhead is split too.
+        let underPlayhead = resolved.segment(at: playhead).flatMap { sceneStart(of: $0.segment.id) }
+        let splitsScene = underPlayhead.map { scenes.contains($0) } ?? false
+        if splitsScene { ops.append(.split(videoID, at: playhead)) }
+        guard !ops.isEmpty else { return }
+        perform(ops, label: "Split")
+        // The scene after the split replaces the one before it in the selection.
+        var selectedScenes = scenes
+        if splitsScene, let before = underPlayhead,
+           let after = resolved.segment(at: playhead + 0.001).flatMap({ sceneStart(of: $0.segment.id) }), after != before {
+            selectedScenes.remove(before)
+            selectedScenes.insert(after)
+        }
+        select(items: selected, scenes: selectedScenes)
     }
 
     /// Sets (or, with nil, removes) the transition into the scene starting with `segment` (OVL-003).

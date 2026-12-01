@@ -245,7 +245,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
   The bubble, and the take's **computer sound** if recorded, are **locked to the take**: moving,
   cutting or rearranging the take's footage (or scenes before it) takes them along (inspector:
-  "Part of Take N", with Unlock from Take). The take's words come from the camera's microphone,
+  "Part of Take N", with Unlock from Take). On the timeline they show one block per part
+  that still plays, so a cut in the take shows as a break in them too. To silence part of the
+  computer sound (or camera) only, select it and press **S** at each end of that part, then
+  Delete the middle: the halves stay locked to the take. **S with several things selected**
+  (⇧-click a scene and sounds under it) splits all of them at the playhead in one step. The take's words come from the camera's microphone,
   so it's edited by its text like any recording. Opening a project recorded before this puts
   back any camera or computer sound that had wandered off with another scene (one undo step).
   Screen only can record the microphone too. The first time, macOS asks for Screen Recording

@@ -14,6 +14,9 @@ struct TimelineData {
         /// Draw the link icon (speech-locked media, or an anchored item when selected).
         let speechLocked: Bool
         let anchoredToWord: Bool
+        /// A take's camera or computer sound locked to it is drawn as one clip per part that
+        /// still plays (cutting the take cuts them too); this is where in its file the part starts.
+        var filePosition: Double? = nil
     }
 
     enum RowKind: Equatable {
@@ -107,11 +110,18 @@ struct TimelineData {
         let visual = video.layers.filter { !$0.kind.isAudio }
         let audio = video.layers.filter { $0.kind.isAudio }
         func clips(_ layer: Layer) -> [Clip] {
-            layer.items.compactMap { item in
-                guard let t = resolved.itemTimes[item.id] else { return nil }
-                return Clip(item: item, time: t, label: Self.label(for: item, project: project),
-                            speechLocked: Self.isSpeechLocked(item),
-                            anchoredToWord: { if case .word = item.start { true } else { false } }())
+            layer.items.flatMap { item -> [Clip] in
+                guard let t = resolved.itemTimes[item.id] else { return [] }
+                let label = Self.label(for: item, project: project)
+                let anchored: Bool = { if case .word = item.start { true } else { false } }()
+                if let pieces = resolved.lockedPieces[item.id], !pieces.isEmpty {
+                    return pieces.map { piece in
+                        // (The link icon: it follows its take.)
+                        Clip(item: item, time: piece.timeline, label: label, speechLocked: true,
+                             anchoredToWord: anchored, filePosition: piece.recordingStart)
+                    }
+                }
+                return [Clip(item: item, time: t, label: label, speechLocked: Self.isSpeechLocked(item), anchoredToWord: anchored)]
             }
             .sorted { $0.time.start < $1.time.start }
         }

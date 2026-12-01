@@ -466,7 +466,7 @@ final class TimelineView: NSView {
         let rects = rowRects()
         for (row, rect) in zip(data.rows, rects) {
             guard case .audio = row.kind, rect.minY <= p.y, p.y < rect.maxY,
-                  let clip = row.clips.first(where: { $0.item.id == id }),
+                  let clip = row.clips.first(where: { $0.item.id == id }), clip.item.speechSync == nil,
                   x(for: clip.time.end) - x(for: clip.time.start) >= 30 else { continue }
             let (a, b) = fadeHandles(clip, row: rect)
             if hypot(p.x - a.x, p.y - a.y) <= 7 { return (clip, true) }
