@@ -530,7 +530,7 @@ struct DraftBlurChip: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.58)))
-            .help("The sharp outline of the person is still being prepared (see Jobs). Until then it's found live while playing, so its edges can be a little rough.")
+            .help("The sharp outline of the person is still being prepared (see Jobs). Until then it's found live while playing, so its edges can be a little rough. Export waits until it's ready.")
     }
 }
 

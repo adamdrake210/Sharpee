@@ -254,6 +254,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   saved in the project (`cache/masks/`, ~280 MB per 30 min). Until then edges can be slightly
   soft ("Blur · draft quality" on the preview); after, edges are crisp and export is ~6× real
   time. Only the background is blurred, so there's no light halo around you.
+  Export waits until the outline is ready ("The background blur is still being prepared").
 - **Fix sync for takes already recorded:** select the scene (or the layer) and use **Sound and
   picture** in the inspector: **Picture late by** moves the picture earlier until lips match
   the words (slider up to 1 s, − / + for 10 ms steps, **Use 0.xx s** for the delay the clap

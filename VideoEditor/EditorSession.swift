@@ -188,6 +188,7 @@ final class EditorSession {
         if exportProgress != nil { return "An export is already running." }
         if !cleaningVoice.isEmpty { return "Studio Sound is still being prepared (see Jobs)." }
         if video.followsFace, !findingFaces.isEmpty { return "The speaker's face is still being found (see Jobs)." }
+        if blurStillPreparing { return "The background blur is still being prepared (see Jobs)." }
         if let missing = playback?.missingFiles, !missing.isEmpty {
             return "Some recordings can't be found: \(missing.joined(separator: ", "))."
         }

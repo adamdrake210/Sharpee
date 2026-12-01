@@ -22,6 +22,13 @@ extension EditorSession {
         video.spine.contains { $0.blur != nil && blurMasks[$0.source] == nil }
     }
 
+    /// Whether this video has a blurred scene whose outline is still being made (or waiting its
+    /// turn). Export waits for it, so the final video always has the sharp edges. A recording
+    /// whose outline couldn't be made doesn't hold export up: it's exported with live blur.
+    var blurStillPreparing: Bool {
+        video.spine.contains { $0.blur != nil && blurMasks[$0.source] == nil && !failedMasks.contains($0.source) }
+    }
+
     /// Opens finished mask files, and starts making the next missing one.
     func prepareBlurMasks() {
         guard let packageURL else { return }
