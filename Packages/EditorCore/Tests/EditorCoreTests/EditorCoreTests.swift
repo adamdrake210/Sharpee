@@ -1815,3 +1815,32 @@ extension Fragment.Paste {
         #expect(p.videos[0].spine.allSatisfy { $0.volume == nil })
     }
 }
+
+@MainActor @Suite struct ItemSplitTests {
+    @Test func splittingAVoiceoverKeepsHowItPlaysAndLeavesTheScenes() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let voice = SourceMedia(name: "Take 1 voice", location: .recorded(relativePath: "recordings/Take 1 voice.m4a"),
+                                kind: .audio, duration: 3, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        for op in Recordings.voiceoverOperations(voice, at: 2, footageVolume: nil, video: vid, project: p) { try p.apply(op) }
+        var layer = try #require(p.videos[0].layers.first)
+        var item = layer.items[0]
+        item.fadeIn = 0.2; item.fadeOut = 0.3
+        try p.apply(.updateItem(vid, item))
+        let spine = p.videos[0].spine
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.split(item, at: 2.02) == nil)                    // too close to the start
+        let (a, b) = try #require(r.split(item, at: 3.5))
+        try p.apply(.updateItem(vid, a)); try p.apply(.insertItem(vid, layer.id, b))
+        let after = ResolvedVideo(project: p, video: p.videos[0])
+        let ta = try #require(after.itemTimes[a.id]), tb = try #require(after.itemTimes[b.id])
+        #expect(abs(ta.start - 2) < 1e-6 && abs(ta.end - 3.5) < 1e-6)
+        #expect(abs(tb.start - 3.5) < 1e-6 && abs(tb.end - 5) < 1e-6)
+        #expect(abs((b.mediaOffset ?? 0) - 1.5) < 1e-6 && a.mediaOffset == nil)
+        #expect(a.fadeIn == 0.2 && a.fadeOut == nil && b.fadeIn == nil && b.fadeOut == 0.3)
+        #expect(p.videos[0].spine == spine)                        // the scenes are untouched
+        // Deleting the second half leaves the first, and the scenes, where they were.
+        try p.apply(.deleteItems(vid, [b.id]))
+        layer = try #require(p.videos[0].layers.first)
+        #expect(layer.items.map(\.id) == [a.id] && p.videos[0].spine == spine)
+    }
+}

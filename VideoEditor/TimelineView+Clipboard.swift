@@ -30,9 +30,16 @@ extension TimelineView: NSMenuItemValidation {
         menu.addItem(withTitle: "Cut" + what, action: #selector(cut(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Paste at Playhead", action: #selector(paste(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Save as Combo…", action: #selector(saveComboFromMenu(_:)), keyEquivalent: "")
+        // A sound or video (e.g. a voiceover) under the playhead can be cut in two there.
+        if count == 1, let item = session.video.layers.lazy.flatMap(\.items).first(where: { $0.id == id }),
+           session.resolved.split(item, at: session.playhead) != nil {
+            menu.addItem(withTitle: "Split at Playhead", action: #selector(splitItemFromMenu(_:)), keyEquivalent: "")
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Delete" + what, action: #selector(deleteFromMenu(_:)), keyEquivalent: "")
         for item in menu.items { item.target = self }
         return menu
     }
+
+    @objc func splitItemFromMenu(_ sender: NSMenuItem) { session.splitSelectedItemAtPlayhead() }
 }

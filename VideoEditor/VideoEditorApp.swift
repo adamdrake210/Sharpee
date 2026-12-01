@@ -530,6 +530,16 @@ enum LaunchOptions {
                     app.session.seek(to: defaults.double(forKey: "testSeekAfter"))
                 }
             }
+            // -testSplitItem 6: selects the first item on a sound layer (e.g. a voiceover just
+            // recorded) and splits it at 6 s, as S does; -testSplitDelete then deletes the part after.
+            if defaults.object(forKey: "testSplitItem") != nil,
+               let item = app.session.video.layers.first(where: { $0.kind.isAudio })?.items.first {
+                app.session.selection = .item(item.id)
+                app.session.seek(to: defaults.double(forKey: "testSplitItem"))
+                try? await Task.sleep(for: .milliseconds(300))
+                app.session.splitAtPlayhead()
+                if defaults.bool(forKey: "testSplitDelete") { app.session.deleteSelection() }
+            }
             // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
             // then adds a video to it (as Add Video… would).
             if let name = defaults.string(forKey: "testNewEmptyProject") {

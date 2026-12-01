@@ -600,8 +600,26 @@ final class EditorSession {
         perform(.shortenPauses(videoID, longerThan: minimum, to: length), label: label)
     }
 
-    /// S: split the clip under the playhead, starting a new scene there (EDIT-007).
-    func splitAtPlayhead() { perform(.split(videoID, at: playhead), label: "Split") }
+    /// S: split the clip under the playhead, starting a new scene there (EDIT-007). With a
+    /// sound or video on a layer selected (e.g. a voiceover) under the playhead, that's split
+    /// instead, leaving the scenes alone.
+    func splitAtPlayhead() {
+        if splitSelectedItemAtPlayhead() { return }
+        perform(.split(videoID, at: playhead), label: "Split")
+    }
+
+    /// Splits the selected layer item at the playhead into two items, and selects the part
+    /// after it (so Delete removes the rest). False if nothing like that is selected there.
+    @discardableResult
+    func splitSelectedItemAtPlayhead() -> Bool {
+        guard case .item(let id) = selection,
+              let layer = video.layers.first(where: { $0.items.contains { $0.id == id } }),
+              let item = layer.items.first(where: { $0.id == id }),
+              let (first, second) = resolved.split(item, at: playhead) else { return false }
+        perform([.updateItem(videoID, first), .insertItem(videoID, layer.id, second)], label: "Split \(item.label)")
+        selection = .item(second.id)
+        return true
+    }
 
     /// Sets (or, with nil, removes) the transition into the scene starting with `segment` (OVL-003).
     func setTransition(_ segment: SegmentID, _ transition: Transition?) {

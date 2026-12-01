@@ -24,11 +24,27 @@ extension TimelineView {
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: lanes).addClip()
         drawLanes(rows: rows)
+        drawPastTheEnd(lanes: lanes)
         drawPendingDrop(rows: rows)
         NSGraphicsContext.restoreGraphicsState()
 
         drawRuler()
         drawRowHeaders(rows: rows)
+    }
+
+    /// Shades whatever runs on past the end of the video (e.g. the end of a long voiceover):
+    /// it isn't played or exported, but it's shown so it can be trimmed or moved.
+    private func drawPastTheEnd(lanes: NSRect) {
+        guard data.duration > data.videoEnd + 0.01 else { return }
+        let x0 = max(lanes.minX, x(for: data.videoEnd))
+        guard x0 < lanes.maxX else { return }
+        NSColor.black.withAlphaComponent(0.45).setFill()
+        NSRect(x: x0, y: lanes.minY, width: lanes.maxX - x0, height: lanes.height).fill(using: .sourceOver)
+        NSColor.white.withAlphaComponent(0.6).setFill()
+        NSRect(x: x0, y: lanes.minY, width: 1, height: lanes.height).fill()
+        let label = NSAttributedString(string: "End of video", attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.white.withAlphaComponent(0.8)])
+        if lanes.maxX - x0 > label.size().width + 10 { label.draw(at: NSPoint(x: x0 + 5, y: lanes.minY + 3)) }
     }
 
     // MARK: - Lanes

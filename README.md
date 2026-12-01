@@ -252,6 +252,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   words there; the video's timing doesn't change. **Video's own sound under it:** Keep, Lower to
   30% (the default) or Mute, for exactly that stretch (one undo step with the take). Pause
   pauses the video too.
+  **Editing the voiceover on its own:** select it on the timeline, put the playhead where to
+  cut and press **S** (or right-click ▸ Split at Playhead): it splits in two and the part after
+  the playhead is selected, so Delete removes it. Split twice and delete the middle to take out
+  a bit; drag a part to move it; drag a part's ends to trim. The scenes under it never change
+  (the footage stays at the level it was lowered to there; reset it in the scene's Audio).
+  A voiceover that runs on past the end of the video shows past the shaded **End of video**
+  line (zoom out to see it); that part isn't played or exported, so trim it there.
 - **Record a display, an app or a window:** the recorder's Record menu lists the whole
   displays, then **apps** (Chrome, Zed, Slack: the screen they're on, showing only their
   windows) and single **windows** (just that window at its own size, even when moved or

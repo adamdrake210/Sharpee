@@ -81,7 +81,11 @@ struct TimelineData {
     var words: [(time: TimeRange, text: String)] = []
     /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
     var speech: [SourceID: [TimeRange]] = [:]
+    /// How far the timeline scrolls: the video, or further if a layer item (e.g. a voiceover
+    /// that runs on past the last scene) ends later, so its end can still be reached and trimmed.
     var duration: Double = 0
+    /// Where the video ends. Anything on a layer after it isn't in the video (it's shaded).
+    var videoEnd: Double = 0
     /// When someone speaks on the timeline, for music that turns down under speech (only
     /// worked out when some item does).
     var talking: [TimeRange] = []
@@ -93,7 +97,8 @@ struct TimelineData {
         let tokens = session.scriptTokens
         let project = session.project
         let video = session.video
-        duration = resolved.duration
+        videoEnd = resolved.duration
+        duration = max(resolved.duration, resolved.itemTimes.values.map(\.end).max() ?? 0)
         if video.layers.contains(where: { $0.items.contains { $0.duck != nil } }) {
             talking = AudioEnvelope.speech(resolved)
         }

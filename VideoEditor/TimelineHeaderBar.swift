@@ -15,7 +15,7 @@ struct TimelineHeaderBar: View {
                 .foregroundStyle(focused ? Color(Theme.accent) : Color(Theme.label))
                 .frame(width: 112, alignment: .leading)
 
-            HeaderIconButton(symbol: "scissors", label: "Split (S)") { session.splitAtPlayhead() }
+            HeaderIconButton(symbol: "scissors", label: "Split (S): the scene, or the selected sound or voiceover") { session.splitAtPlayhead() }
 
             // SF Symbols has no "magnet" on this macOS, so the icon is drawn (MagnetIcon below).
             HeaderIconButton(symbol: nil, label: viewport.snapping ? "Snapping on" : "Snapping off",
