@@ -541,7 +541,9 @@ final class EditorSession {
     func deleteSelection() {
         switch selection {
         case .words(let a, let b):
-            perform(.deleteWords(videoID, from: a, through: b), label: "Cut words")
+            // Words of a voiceover (the transcript shows its words) cut the voiceover only.
+            if transcriptLayer != nil { cutTranscriptLayerWords(from: a, through: b) }
+            else { perform(.deleteWords(videoID, from: a, through: b), label: "Cut words") }
             selection = .none
         case .item(let id):
             perform(.deleteItems(videoID, [id]), label: "Delete item")

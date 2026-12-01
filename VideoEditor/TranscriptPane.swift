@@ -47,6 +47,7 @@ struct TranscriptHeader: View {
                     .foregroundStyle(Color(Theme.secondaryLabel))
                     .lineLimit(1)
             }
+            WordsFromMenu(session: session, compact: width < 560)
             Spacer(minLength: 4)
             HeaderButton(title: "Pauses…", symbol: "pause", compact: width < 400) {
                 showPauses = true
@@ -171,5 +172,47 @@ struct EmptyProjectGuide: View {
         .padding(30)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(Theme.contentBackground))
+    }
+}
+
+/// "Words from: Video ▾": which sound the transcript shows. The video's own sound (the scenes),
+/// or a voiceover on a sound layer, e.g. footage with its sound muted and a voiceover over
+/// it. Only shown when there's a voiceover to choose.
+private struct WordsFromMenu: View {
+    let session: EditorSession
+    var compact = false
+
+    var body: some View {
+        let choices = session.transcriptLayerChoices
+        let current = session.transcriptLayer
+        if !choices.isEmpty || current != nil {
+            Menu {
+                Section("The transcript shows the words of") {
+                    Toggle("The video's own sound", isOn: Binding(get: { current == nil },
+                                                                  set: { if $0 { session.setTranscriptLayer(nil) } }))
+                    ForEach(choices) { layer in
+                        Toggle(layer.name, isOn: Binding(get: { current?.id == layer.id },
+                                                         set: { if $0 { session.setTranscriptLayer(layer) } }))
+                    }
+                }
+                Section {
+                    Toggle("Mute the Video's Own Sound", isOn: Binding(get: { session.videoSoundMuted },
+                                                                       set: { session.setVideoSoundMuted($0) }))
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: current == nil ? "film" : "mic.fill").font(.system(size: 11))
+                    Text(compact ? (current?.name ?? "Video") : "Words from: \(current?.name ?? "Video")")
+                        .font(.system(size: 12))
+                }
+                .foregroundStyle(current == nil ? Color(Theme.secondaryLabel) : Color(Theme.accent))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.visible)
+            .fixedSize()
+            .help(current == nil
+                  ? "The transcript shows the video's own words. Choose a voiceover to see and edit its words instead"
+                  : "The transcript shows the words of \(current!.name). Deleting words cuts them from it, not from the video")
+        }
     }
 }

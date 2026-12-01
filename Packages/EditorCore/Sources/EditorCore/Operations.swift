@@ -32,6 +32,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
     case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
     case setVertical(VideoID, Bool)                                 // Short 9:16 or landscape 16:9
+    case setTranscriptLayer(VideoID, LayerID?)                      // the transcript shows a voiceover's words; nil = the scenes'
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
@@ -226,6 +227,12 @@ extension Project {
 
         case .setVertical(let videoID, let vertical):
             try editVideo(videoID) { video, _ in video.setVertical(vertical) }
+
+        case .setTranscriptLayer(let videoID, let layerID):
+            try editVideo(videoID) { video, _ in
+                if let layerID, video.layer(layerID) == nil { throw EditError.unknownLayer }
+                video.transcriptLayer = layerID
+            }
 
         case .setKenBurns(let videoID, let segmentID, let kenBurns):
             try editVideo(videoID) { video, _ in

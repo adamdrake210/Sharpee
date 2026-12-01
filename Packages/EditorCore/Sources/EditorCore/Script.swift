@@ -38,6 +38,11 @@ public enum Script {
     public static func tokens(project: Project, video: Video, transcribing: [SourceID: Double] = [:],
                               untranscribed: Set<SourceID> = []) -> [ScriptToken] {
         let resolved = ResolvedVideo(project: project, video: video)
+        // The transcript can show a voiceover's words instead (TranscriptLayer.swift).
+        if let layer = video.transcriptLayer, video.layer(layer) != nil {
+            return layerTokens(layer, project: project, resolved: resolved,
+                               transcribing: transcribing, untranscribed: untranscribed)
+        }
         var tokens: [ScriptToken] = []
         var previousSegment: Segment?
         var previousWord: (word: Word, index: Int)?      // last kept word, with its index in its transcript
@@ -117,6 +122,11 @@ public enum Script {
     /// "2,814 words · EN + CS detected" in the transcript header.
     public static func summary(project: Project, video: Video) -> (words: Int, languages: [Language]) {
         let resolved = ResolvedVideo(project: project, video: video)
+        if let layer = video.transcriptLayer, video.layer(layer) != nil {
+            let words = resolved.layerWords(layer, project: project)
+            let langs = Set(words.map(\.word.language))
+            return (words.count, Language.allCases.filter { langs.contains($0) })
+        }
         var langs = Set<Language>()
         for t in project.transcripts { for w in t.words where resolved.wordTimes[w.id] != nil { langs.insert(w.language) } }
         return (resolved.keptWords.count, Language.allCases.filter { langs.contains($0) })

@@ -259,6 +259,14 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   (the footage stays at the level it was lowered to there; reset it in the scene's Audio).
   A voiceover that runs on past the end of the video shows past the shaded **End of video**
   line (zoom out to see it); that part isn't played or exported, so trim it there.
+- **A transcript from the voiceover:** the transcript header's **Words from: Video ▾** menu
+  (shown once the video has a voiceover) switches the transcript to the voiceover's words
+  (each take is transcribed in the background like any recording). Edit them like the video's
+  words: click to jump, select and **Delete** to cut those words out of the voiceover (leaving
+  a silence there; the picture and scenes stay as they are), correct a word's spelling. The same
+  menu has **Mute the Video's Own Sound** and switches back to the video's words. Recording a
+  voiceover with the video's sound set to **Mute** switches the transcript to it by itself.
+  (One source at a time for now: the scenes or one voiceover layer.)
 - **Record a display, an app or a window:** the recorder's Record menu lists the whole
   displays, then **apps** (Chrome, Zed, Slack: the screen they're on, showing only their
   windows) and single **windows** (just that window at its own size, even when moved or

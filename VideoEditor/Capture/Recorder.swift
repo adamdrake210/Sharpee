@@ -663,8 +663,14 @@ extension EditorSession {
             source.location = .recorded(relativePath: relative)
             source.name = url.deletingPathExtension().lastPathComponent
             source.kind = .audio
-            perform(Recordings.voiceoverOperations(source, at: time, footageVolume: footage, video: videoID, project: project),
-                    label: "Record voiceover")
+            var ops = Recordings.voiceoverOperations(source, at: time, footageVolume: footage, video: videoID, project: project)
+            // With the video's own sound muted, its words aren't heard: the transcript shows the
+            // voiceover's words instead (the transcript header's "Words from" switches back).
+            if footage == 0, video.transcriptLayer == nil,
+               let layer = ops.lazy.compactMap({ op -> LayerID? in if case .insertItem(_, let l, _) = op { l } else { nil } }).first {
+                ops.append(.setTranscriptLayer(videoID, layer))
+            }
+            perform(ops, label: "Record voiceover")
             seek(to: time + 0.01)
         } catch {
             lastError = "The voiceover was saved (in the project's recordings folder) but couldn't be added: \(error.localizedDescription)"

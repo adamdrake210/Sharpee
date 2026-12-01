@@ -48,13 +48,16 @@ extension EditorSession {
     }
 
     /// The text of a run of kept words (either order), joined with spaces. Used by ⌘C.
+    /// (Walks the transcript's own words, so it works for a voiceover's words too.)
     func plainText(from a: WordID, through b: WordID) -> String {
-        let kept = resolved.keptWords
-        guard let i = kept.firstIndex(of: a), let j = kept.firstIndex(of: b) else { return "" }
-        let wanted = Set(kept[min(i, j)...max(i, j)])
         var words: [String] = []
+        var inside = false
         for token in scriptTokens {
-            if case .word(let id, let text, _) = token, wanted.contains(id) { words.append(text) }
+            guard case .word(let id, let text, _) = token else { continue }
+            let isEnd = id == a || id == b
+            if isEnd || inside { words.append(text) }
+            if isEnd && (inside || a == b) { break }
+            if isEnd { inside = true }
         }
         return words.joined(separator: " ")
     }

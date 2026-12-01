@@ -540,6 +540,19 @@ enum LaunchOptions {
                 app.session.splitAtPlayhead()
                 if defaults.bool(forKey: "testSplitDelete") { app.session.deleteSelection() }
             }
+            // -testTranscriptLayer Voiceover: the transcript shows that layer's words (as the
+            // header's Words from menu does). -testCutTranscriptWords "2,4": then selects words
+            // 2…4 of the transcript and deletes them.
+            if let name = defaults.string(forKey: "testTranscriptLayer") {
+                app.session.setTranscriptLayer(app.session.video.layers.first { $0.name == name })
+                if let n = defaults.string(forKey: "testCutTranscriptWords")?.split(separator: ",").compactMap({ Int($0) }), n.count == 2 {
+                    let ids = app.session.scriptTokens.compactMap { t -> WordID? in if case .word(let id, _, _) = t { id } else { nil } }
+                    if n[1] < ids.count {
+                        app.session.selection = .words(from: ids[n[0]], through: ids[n[1]])
+                        app.session.deleteSelection()
+                    }
+                }
+            }
             // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
             // then adds a video to it (as Add Video… would).
             if let name = defaults.string(forKey: "testNewEmptyProject") {

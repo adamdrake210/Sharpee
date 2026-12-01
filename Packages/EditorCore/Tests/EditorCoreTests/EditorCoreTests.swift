@@ -1844,3 +1844,53 @@ extension Fragment.Paste {
         #expect(layer.items.map(\.id) == [a.id] && p.videos[0].spine == spine)
     }
 }
+
+@MainActor @Suite struct TranscriptLayerTests {
+    /// The simple project with a 6 s voiceover at 2 s whose file says v0…v3 at 0.5, 2, 3.5, 5 s.
+    private func project() throws -> (Project, VideoID, LayerID, [Word]) {
+        var (p, vid, _) = makeSimpleProject()
+        let voice = SourceMedia(name: "Take 1 voice", location: .recorded(relativePath: "recordings/Take 1 voice.m4a"),
+                                kind: .audio, duration: 6, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        let words = (0..<4).map { i in
+            Word(text: "v\(i)", range: TimeRange(0.5 + 1.5 * Double(i), 1.3 + 1.5 * Double(i)), language: .cs, paragraphStart: i == 0)
+        }
+        for op in Recordings.voiceoverOperations(voice, at: 2, footageVolume: 0, video: vid, project: p) { try p.apply(op) }
+        p.transcripts.append(Transcript(source: voice.id, words: words))
+        let layer = try #require(p.videos[0].layers.first).id
+        try p.apply(.setTranscriptLayer(vid, layer))
+        return (p, vid, layer, words)
+    }
+
+    @Test func showsTheVoiceoversWordsWhereTheyPlay() throws {
+        let (p, _, _, words) = try project()
+        let tokens = Script.tokens(project: p, video: p.videos[0])
+        let shown = tokens.compactMap { t -> (String, TimeRange)? in if case .word(_, let s, let r) = t { (s, r) } else { nil } }
+        #expect(shown.map(\.0) == ["v0", "v1", "v2", "v3"])
+        #expect(abs(shown[1].1.start - 4) < 1e-9)                    // 2 s in, plus the item's start at 2 s
+        #expect(Script.summary(project: p, video: p.videos[0]).words == words.count)
+        // Back to the scenes' own words.
+        var q = p
+        try q.apply(.setTranscriptLayer(q.videos[0].id, nil))
+        #expect(Script.tokens(project: q, video: q.videos[0]).contains { if case .word(_, "w0", _) = $0 { true } else { false } })
+    }
+
+    @Test func cuttingWordsCutsOnlyTheVoiceover() throws {
+        var (p, vid, layer, _) = try project()
+        let spine = p.videos[0].spine
+        // Cut v1 (4.0–4.8 on the timeline): the voiceover becomes two pieces around a silence.
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        for op in r.cutLayer(layer, range: TimeRange(4, 4.8)) { try p.apply(op) }
+        #expect(p.videos[0].spine == spine)
+        let after = ResolvedVideo(project: p, video: p.videos[0])
+        let items = try #require(p.videos[0].layer(layer)).items
+        #expect(items.count == 2)
+        let times = items.compactMap { after.itemTimes[$0.id] }.sorted { $0.start < $1.start }
+        #expect(abs(times[0].start - 2) < 1e-6 && abs(times[0].end - 4) < 1e-6)
+        #expect(abs(times[1].start - 4.8) < 1e-6 && abs(times[1].end - 8) < 1e-6)
+        let shown = Script.tokens(project: p, video: p.videos[0]).compactMap { t -> String? in if case .word(_, let s, _) = t { s } else { nil } }
+        #expect(shown == ["v0", "v2", "v3"])
+        // Cutting the rest of the second piece deletes it.
+        for op in after.cutLayer(layer, range: TimeRange(4.7, 9)) { try p.apply(op) }
+        #expect(try #require(p.videos[0].layer(layer)).items.count == 1)
+    }
+}
