@@ -325,6 +325,8 @@ final class EditorSession {
         guard let source = project.sources.first(where: {
             $0.kind != .image && !$0.isBlank && !MediaLibrary.contains($0.location.path)
                 && !failedTranscriptions.contains($0.id)
+                // A Screen & Camera take's screen has no sound: it gets its camera's words.
+                && Recordings.voiceFile(for: $0, in: project) == nil
                 && (project.transcript(for: $0.id) == nil || transcribeAgainQueue.contains($0.id))
                 && MediaFiles.url(for: $0, package: packageURL) != nil
         }), let url = MediaFiles.url(for: source, package: packageURL) else { return }
@@ -354,6 +356,20 @@ final class EditorSession {
         // Not an edit: not undoable, and kept in every undo snapshot (Editor.addAnalysis).
         // The revision change saves the project and starts the next transcription.
         editor.addAnalysis { $0.setTranscript(Transcript(source: id, words: result.words, pauses: result.pauses)) }
+        // A camera recorded with a screen: the screen take gets the same words.
+        if let camera = project.transcript(for: id),
+           let take = project.sources.first(where: { Recordings.voiceFile(for: $0, in: project)?.id == id }) {
+            editor.addAnalysis { $0.setTranscript(Recordings.borrowedTranscript(for: take.id, from: camera)) }
+        }
+    }
+
+    /// Screen takes recorded before they got their camera's words (opening a project).
+    func giveScreenTakesTheirWords() {
+        let needing = Recordings.screenTakesNeedingWords(project)
+        guard !needing.isEmpty else { return }
+        editor.addAnalysis { project in
+            for (take, camera) in needing { project.setTranscript(Recordings.borrowedTranscript(for: take, from: camera)) }
+        }
     }
 
     private func failTranscription(_ id: SourceID, _ name: String, _ error: Error) {

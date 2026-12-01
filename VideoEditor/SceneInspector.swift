@@ -398,7 +398,16 @@ struct RecordingPlacementSection: View {
     var item: Item? = nil
 
     var body: some View {
-        if let item, item.speechSync != nil {
+        if let item, item.speechSync != nil, !TimelineData.isSpeechLocked(item),
+           let take = item.speechSync?.first.flatMap({ session.project.source($0.source) }) {
+            // A take's camera or computer sound, locked to the take (TakeCompanions.swift).
+            InspectorSection(title: "Part of \(take.name.replacingOccurrences(of: " screen", with: ""))") {
+                Text("Recorded together with “\(take.name)”, so it stays with it: wherever that footage is moved, cut or restored, this plays the matching moment with it.")
+                    .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel)).fixedSize(horizontal: false, vertical: true)
+                Button("Unlock from Take") { session.unlockFromSpeech(item) }
+                    .help("Make it an ordinary layer you can move and trim (it won't follow the take any more)")
+            }
+        } else if let item, item.speechSync != nil {
             // Recorded along to playback (REC-010).
             InspectorSection(title: "Locked to speech") {
                 Text("Recorded while the video played, so it stays with those words: cutting or restoring words under it cuts or restores the matching screen footage.")

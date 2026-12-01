@@ -29,6 +29,7 @@ final class AppState {
         if let path = UserDefaults.standard.string(forKey: Self.lastProjectKey),
            let project = try? ProjectStore.load(from: URL(fileURLWithPath: path)) {
             session = EditorSession(project: project, package: URL(fileURLWithPath: path))
+            session.reattachTakeCompanions()
         } else {
             session = EditorSession.sample()
         }
@@ -199,6 +200,7 @@ final class AppState {
     private func show(_ newSession: EditorSession) {
         session.playback?.pause()
         session = newSession
+        session.reattachTakeCompanions()
         showingHome = false
         if let url = newSession.packageURL {
             UserDefaults.standard.set(url.path, forKey: Self.lastProjectKey)

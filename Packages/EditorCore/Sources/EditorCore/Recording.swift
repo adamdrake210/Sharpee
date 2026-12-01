@@ -141,9 +141,10 @@ public enum Recordings {
         if project.source(camera.id) == nil { ops.append(.addSource(camera)) }
         var cameraSound = sound
         if placement == .scene { cameraSound = .both }          // the take's own voice
-        ops += layerOperations(camera, sound: cameraSound, span: TimeRange(start, start + camera.duration),
-                               video: video, resolved: resolved, bubble: true)
-        return ops
+        let cameraOps = layerOperations(camera, sound: cameraSound, span: TimeRange(start, start + camera.duration),
+                                        video: video, resolved: resolved, bubble: true)
+        // The bubble stays with the screen's footage wherever it goes (TakeCompanions.swift).
+        return ops + lockingCompanion(cameraOps, companion: camera, take: screen.id, project: after, video: videoID)
     }
 
     /// Where a recording is now: as scene pieces, or as a layer item.
@@ -258,9 +259,12 @@ extension Recordings {
     /// the same moment as the take) into the video at `time`: on its own "Computer sound" layer,
     /// so it can be turned down under the voice, muted or deleted without touching the take.
     /// `time` is in the video as it is *after* the take went in (`project` should include it).
-    public static func computerSoundOperations(_ source: SourceMedia, at time: Double, video videoID: VideoID,
-                                               project: Project) -> [EditOperation] {
-        soundLayerOperations(source, at: time, layerName: computerSoundLayer, video: videoID, project: project)
+    /// With `take` (the take's main file), it's locked to it, so it stays with it when it moves.
+    public static func computerSoundOperations(_ source: SourceMedia, at time: Double, take: SourceID? = nil,
+                                               video videoID: VideoID, project: Project) -> [EditOperation] {
+        let ops = soundLayerOperations(source, at: time, layerName: computerSoundLayer, video: videoID, project: project)
+        guard let take else { return ops }
+        return lockingCompanion(ops, companion: source, take: take, project: project, video: videoID)
     }
 
     public static let computerSoundLayer = "Computer sound"

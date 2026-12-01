@@ -633,7 +633,7 @@ extension EditorSession {
             } else if let take = sources.first {
                 ops = Recordings.placeOperations(take, placement: placement, sound: sound, at: time, video: videoID, project: project)
             } else { return }
-            ops += try await computerSoundOperations(computerSound, at: time, after: ops)
+            ops += try await computerSoundOperations(computerSound, at: time, take: sources.first?.id, after: ops)
             let name = sources.first.map { $0.name.replacingOccurrences(of: " screen", with: "") } ?? "Take"
             perform(ops, label: "Record \"\(name)\"")
             seek(to: time + 0.01)
@@ -679,6 +679,17 @@ extension EditorSession {
 }
 
 extension EditorSession {
+    /// On opening a project: a take's camera or computer sound that drifted away from its take
+    /// (recorded before they were locked together) goes back with it. One undo step.
+    func reattachTakeCompanions() {
+        giveScreenTakesTheirWords()
+        let ops = Recordings.reattachOperations(project: project)
+        guard !ops.isEmpty else { return }
+        perform(ops, label: "Put takes' camera and computer sound back with their takes")
+        notice = ("Fixed \(ops.count) recording\(ops.count == 1 ? "" : "s") that had moved away from \(ops.count == 1 ? "its take" : "their takes")",
+                  "A take's camera (with your microphone) or computer sound had been attached to the scene before it, so it moved when that scene moved. It's back with its take, and now stays with it. Edit ▸ Undo puts it back as it was.")
+    }
+
     /// "Unlock from Speech": the screen share becomes an ordinary layer where it is now.
     func unlockFromSpeech(_ item: Item) {
         updateItem(Recordings.unlocked(item, resolved: resolved), label: "Unlock from speech")
@@ -707,7 +718,7 @@ extension EditorSession {
             source.name = url.deletingPathExtension().lastPathComponent
             source.kind = .screen
             var ops = Recordings.placeOverPlayback(source, start: start, withSound: withSound, video: videoID, project: project)
-            ops += try await computerSoundOperations(computerSound, at: start, after: ops)
+            ops += try await computerSoundOperations(computerSound, at: start, take: source.id, after: ops)
             perform(ops, label: "Record screen over \(Timecode.string(start, decimals: 1))")
             seek(to: start + 0.01)
         } catch {
@@ -719,7 +730,8 @@ extension EditorSession {
 extension EditorSession {
     /// The edit that adds a take's computer-sound file at `time`, in the video as it will be
     /// after `ops` (the take going in). None without a file.
-    fileprivate func computerSoundOperations(_ url: URL?, at time: Double, after ops: [EditOperation]) async throws -> [EditOperation] {
+    fileprivate func computerSoundOperations(_ url: URL?, at time: Double, take: SourceID?,
+                                             after ops: [EditOperation]) async throws -> [EditOperation] {
         guard let url, let packageURL else { return [] }
         var source = try await MediaFiles.probe(url)
         let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
@@ -728,6 +740,6 @@ extension EditorSession {
         source.kind = .audio
         var after = project
         for op in ops { try after.apply(op) }
-        return Recordings.computerSoundOperations(source, at: time, video: videoID, project: after)
+        return Recordings.computerSoundOperations(source, at: time, take: take, video: videoID, project: after)
     }
 }

@@ -1894,3 +1894,74 @@ extension Fragment.Paste {
         #expect(try #require(p.videos[0].layer(layer)).items.count == 1)
     }
 }
+
+@MainActor @Suite struct TakeCompanionTests {
+    private func files() -> (SourceMedia, SourceMedia, SourceMedia) {
+        let screen = SourceMedia(name: "Take 7 screen", location: .recorded(relativePath: "recordings/Take 7 screen.mov"),
+                                 kind: .screen, duration: 8, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        let camera = SourceMedia(name: "Take 7 camera", location: .recorded(relativePath: "recordings/Take 7 camera.mov"),
+                                 kind: .camera, duration: 8, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        let sound = SourceMedia(name: "Take 7 computer sound", location: .recorded(relativePath: "recordings/Take 7 computer sound.m4a"),
+                                kind: .audio, duration: 8, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        return (screen, camera, sound)
+    }
+
+    /// The screen goes in after the first recording (15 s); then that recording is cut away
+    /// entirely. The camera and computer sound must still play with the screen (now at 0:00).
+    @Test func cameraAndComputerSoundStayWithTheScreenWhenTheSceneBeforeGoes() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let (screen, camera, sound) = files()
+        for op in Recordings.placeScreenAndCamera(screen: screen, camera: camera, placement: .scene, sound: .both,
+                                                  at: 15, video: vid, project: p) { try p.apply(op) }
+        for op in Recordings.computerSoundOperations(sound, at: 15, take: screen.id, video: vid, project: p) { try p.apply(op) }
+        try p.apply(.deleteRange(vid, TimeRange(0, 15)))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.duration - 8) < 1e-6)
+        for item in p.videos[0].layers.flatMap(\.items) {
+            let t = try #require(r.itemTimes[item.id])
+            #expect(abs(t.start) < 1e-6 && abs(t.end - 8) < 1e-6)
+        }
+    }
+
+    @Test func aScreenTakeGetsItsCamerasWords() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let (screen, camera, sound) = files()
+        p.sources += [screen, camera, sound]
+        let spoken = [Word(text: "Ahoj", range: TimeRange(1, 1.5), language: .cs, paragraphStart: true),
+                      Word(text: "Prague", range: TimeRange(2, 2.6), language: .en)]
+        p.transcripts.append(Transcript(source: camera.id, words: spoken))
+        #expect(Recordings.voiceFile(for: screen, in: p)?.id == camera.id)
+        #expect(Recordings.voiceFile(for: camera, in: p) == nil)
+        let needing = Recordings.screenTakesNeedingWords(p)
+        #expect(needing.count == 1 && needing[0].take == screen.id)
+        p.setTranscript(Recordings.borrowedTranscript(for: screen.id, from: needing[0].camera))
+        try p.apply(.insertScene(vid, Segment(source: screen.id, range: TimeRange(0, 8)), at: 15))
+        let words = try #require(p.transcript(for: screen.id)).words
+        #expect(words.map(\.text) == ["Ahoj", "Prague"] && words[1].range == TimeRange(2, 2.6))
+        #expect(Set(words.map(\.id)).isDisjoint(with: spoken.map(\.id)))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs((r.wordTimes[words[1].id]?.start ?? 0) - 17) < 1e-6)       // plays in the screen scene
+        #expect(Recordings.screenTakesNeedingWords(p).isEmpty)
+    }
+
+    /// A take placed the old way (attached to the word before it) is put back on opening.
+    @Test func reattachingPutsADriftedCameraBack() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let (screen, camera, _) = files()
+        p.sources += [screen, camera]
+        try p.apply(.insertScene(vid, Segment(source: screen.id, range: TimeRange(0, 8)), at: 15))
+        var layer = Layer(name: "Recordings", kind: .video)
+        let old = Item(start: .word(words[9].id, edge: .start, offset: 1.5), end: .word(words[9].id, edge: .start, offset: 9.5),
+                       content: .media(camera.id, speechLocked: false))
+        layer.items = [old]
+        try p.apply(.addLayer(vid, layer))
+        #expect(Recordings.reattachOperations(project: p).isEmpty)            // still in the right place
+        try p.apply(.deleteRange(vid, TimeRange(0, 15)))                       // the scene before goes
+        let ops = Recordings.reattachOperations(project: p)
+        #expect(ops.count == 1)
+        for op in ops { try p.apply(op) }
+        let t = try #require(ResolvedVideo(project: p, video: p.videos[0]).itemTimes[old.id])
+        #expect(abs(t.start) < 1e-6 && abs(t.end - 8) < 1e-6)
+        #expect(Recordings.reattachOperations(project: p).isEmpty)
+    }
+}

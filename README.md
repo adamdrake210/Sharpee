@@ -243,6 +243,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   the screen and the camera (with the microphone) as **two files that start at the same moment**
   ("Take 2 screen.mov", "Take 2 camera.mov", REC-006): the screen goes into the scene (or as a
   full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
+  The bubble, and the take's **computer sound** if recorded, are **locked to the take**: moving,
+  cutting or rearranging the take's footage (or scenes before it) takes them along (inspector:
+  "Part of Take N", with Unlock from Take). The take's words come from the camera's microphone,
+  so it's edited by its text like any recording. Opening a project recorded before this puts
+  back any camera or computer sound that had wandered off with another scene (one undo step).
   Screen only can record the microphone too. The first time, macOS asks for Screen Recording
   permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording).
 - **Record ▾ ▸ Voice only…** (a voiceover): just the microphone. After the 3-2-1 the video
