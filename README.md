@@ -338,8 +338,8 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   down (translated subtitles just below), out of the parts YouTube covers on a phone. Shorts have
   their own default caption styles: **Bold pop** (big, word by word, the spoken word yellow) and
   **Shorts subtitle** for translations; "Make Default" in a Short sets the Shorts default.
-- **Safe zones:** the preview of a Short shades where YouTube's top bar, title/description and
-  buttons will sit (toggle with the dashed-rectangle button under the preview).
+- **Safe zones:** the **Guides** button under a Short's preview shades where YouTube's top bar,
+  title/description and buttons will sit (off at first; preview only, never exported).
 - **Switch** between the long-form and the Shorts in the sidebar's **Videos** list (This
   project ▸ Videos, click one) or in the same menu (the project name ▾ at the top left) (the open one is ticked);
   **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).

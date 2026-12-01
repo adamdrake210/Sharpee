@@ -45,7 +45,7 @@ struct PreviewCanvas: View {
     /// While dragging the selected overlay: the new top-left, in normalised coordinates.
     @State private var dragPosition: CGPoint?
     /// The Shorts safe-zone guides are on (button below the preview).
-    @AppStorage("ShortsSafeZones") private var showSafeZones = true
+    @AppStorage("ShortsSafeZones") private var showSafeZones = false
     /// While dragging a vertical Short's picture sideways: how far, in points.
     @State private var cropShift: CGFloat?
     /// While resizing an image or video by a handle: its new place and size.
@@ -551,7 +551,7 @@ struct PlaceholderPicture: View {
     }
 }
 
-/// Timecode on the left, J / play / L in the middle, format and zoom menu on the right.
+/// Timecode on the left, J / play / L in the middle, the video's shape (and Short guides) on the right.
 struct TransportBar: View {
     let session: EditorSession
 
@@ -564,26 +564,18 @@ struct TransportBar: View {
     }
 
     var body: some View {
-        ZStack {
+        // Three parts side by side (not stacked), so on a narrow Short preview they squeeze
+        // instead of overlapping; the outer two take equal room, keeping play in the middle.
+        HStack(spacing: 8) {
             HStack(spacing: 4) {
                 Text(Timecode.string(session.playhead))
                     .foregroundStyle(Color(Theme.label))
                 Text("/ \(Timecode.string(session.duration))")
                     .foregroundStyle(Color(Theme.secondaryLabel))
-                Spacer()
-                ShapeMenu(session: session, detail: formatLabel)
-                if session.video.canvas.height > session.video.canvas.width {
-                    SafeZonesToggle()
-                }
-                Menu("Fit") {
-                    Button("Fit") { }
-                    Button("50%") { }
-                    Button("100%") { }
-                }
-                .menuStyle(.button).buttonStyle(.plain).fixedSize()
-                .font(.system(size: 12))
+                    .lineLimit(1)
             }
             .font(.system(size: 12, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 18) {
                 Button { session.skip(-5) } label: { Image(systemName: "backward.fill") }
                     .help("Back 5 s (J)").accessibilityLabel("Back")
@@ -596,6 +588,15 @@ struct TransportBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color(Theme.label))
+            .fixedSize()
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                ShapeMenu(session: session, detail: formatLabel)
+                if session.video.canvas.height > session.video.canvas.width {
+                    SafeZonesToggle()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 2)
     }
@@ -617,14 +618,26 @@ struct ShapeMenu: View {
             Toggle("Landscape 16:9 (YouTube video)", isOn: Binding(get: { !vertical }, set: { if $0 { session.setVertical(false) } }))
             Toggle("Vertical 9:16 (Short)", isOn: Binding(get: { vertical }, set: { if $0 { session.setVertical(true) } }))
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: vertical ? "rectangle.portrait" : "rectangle")
-                Text(vertical ? "9:16 Short" : "16:9").fontWeight(.medium)
-                Text("· \(detail)").foregroundStyle(Color(Theme.secondaryLabel))
+            // With the size and frame rate if there's room, else just the shape.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    Image(systemName: vertical ? "rectangle.portrait" : "rectangle")
+                    Text(vertical ? "9:16 Short" : "16:9").fontWeight(.medium)
+                    Text("· \(detail)").foregroundStyle(Color(Theme.secondaryLabel))
+                }
+                HStack(spacing: 4) {
+                    Image(systemName: vertical ? "rectangle.portrait" : "rectangle")
+                    Text(vertical ? "9:16 Short" : "16:9").fontWeight(.medium)
+                }
+                HStack(spacing: 3) {
+                    Image(systemName: vertical ? "rectangle.portrait" : "rectangle")
+                    Text(vertical ? "9:16" : "16:9").fontWeight(.medium)
+                }
+                .fixedSize()
             }
             .font(.system(size: 12))
         }
-        .menuStyle(.button).buttonStyle(.bordered).controlSize(.small).fixedSize()
+        .menuStyle(.button).buttonStyle(.bordered).controlSize(.small)
         .help("The video's shape: landscape 16:9 or a vertical 9:16 Short. Click to change it.")
     }
 }
@@ -662,11 +675,15 @@ struct ShortsSafeZones: View {
     }
 }
 
-/// The button below a Short's preview that shows or hides the safe-zone guides.
+/// The button below a Short's preview that shows or hides the safe-zone guides (off unless
+/// switched on: they're only a guide, and they cover the picture).
 struct SafeZonesToggle: View {
-    @AppStorage("ShortsSafeZones") private var on = true
+    @AppStorage("ShortsSafeZones") private var on = false
     var body: some View {
-        Button { on.toggle() } label: { Image(systemName: on ? "rectangle.dashed" : "rectangle") }
+        Button { on.toggle() } label: {
+            Label("Guides", systemImage: on ? "rectangle.dashed" : "rectangle").labelStyle(.titleAndIcon)
+                .font(.system(size: 12))
+        }
             .buttonStyle(.plain)
             .foregroundStyle(on ? Color(Theme.accent) : Color(Theme.secondaryLabel))
             .help(on ? "Hide where YouTube's buttons and text cover a Short" : "Show where YouTube's buttons and text cover a Short")
