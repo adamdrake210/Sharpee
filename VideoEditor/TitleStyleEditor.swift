@@ -45,7 +45,7 @@ struct TitleStyleEditor: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 6)], spacing: 6) {
                 ForEach(TitleLibrary.all, id: \.name) { s in
-                    TitleStyleThumbnail(style: s, selected: s.name == style.name)
+                    TitleStyleThumbnail(style: s, selected: s.name == style.name, isDefault: TitleLibrary.isDefault(s.name))
                         .onTapGesture { setLook(s, label: "Title style") }
                 }
             }
@@ -180,7 +180,13 @@ struct TitleStyleEditor: View {
     }
 }
 
-/// The buttons under the title inspector: Save Style…, Make Default, Use on All Titles.
+/// The buttons under the title inspector: Update Style (when the look was changed), Save as New
+/// Style…, Make Default, Use on All Titles.
+///
+/// Editing a style: change a title's look, then Update Style saves it under the style's own
+/// name, so new titles in that style (and new titles, if it's the default) get it. A built-in
+/// style can be changed too; right-click it in the library ▸ Restore Built-in Style undoes that.
+/// Titles already made keep their own look (Use on All Titles brings them up to date).
 struct TitleStyleButtons: View {
     let session: EditorSession
     let item: Item
@@ -190,27 +196,31 @@ struct TitleStyleButtons: View {
     private var style: TitleStyle { session.titleLook(item) ?? .yellowTile }
     /// The look is the default style, exactly as saved.
     private var isDefault: Bool { TitleLibrary.isDefault(style.name) && TitleLibrary.defaultStyle == style }
+    /// The look was changed from the style it's named after.
+    private var isChanged: Bool { TitleLibrary.style(named: style.name).map { $0 != style } ?? false }
 
     var body: some View {
         let _ = session.libraryVersion
         return VStack(spacing: 8) {
+            if isChanged {
+                Button("Update “\(style.name)”") {
+                    TitleLibrary.save(style)
+                    session.libraryVersion += 1
+                }
+                .frame(maxWidth: .infinity)
+                .buttonStyle(.borderedProminent)
+                .help("Save these changes into the style itself: new titles in it get them (titles already made keep their look)")
+            }
             HStack(spacing: 8) {
-                Button("Save Style…") {
-                    // A built-in or changed style gets a fresh name; a saved one keeps its own.
-                    newName = TitleLibrary.isSaved(style.name) ? style.name : TitleLibrary.nextName
+                Button("Save as New…") {
+                    newName = TitleLibrary.nextName
                     naming = true
                 }
                 .frame(maxWidth: .infinity)
-                .help("Save this look to use on other titles, in any project")
+                .help("Save this look under a new name, to use on other titles in any project")
                 Button(isDefault ? "Default Style" : "Make Default") {
-                    // A changed look is saved first, so the default is exactly what's shown.
-                    if TitleLibrary.style(named: style.name) != style {
-                        if TitleStyle.builtIn(named: style.name) != nil && !TitleLibrary.isSaved(style.name) {
-                            newName = TitleLibrary.nextName; naming = true; makeDefaultAfterSaving = true
-                            return
-                        }
-                        TitleLibrary.save(style)
-                    }
+                    // A changed look is saved into its style first, so the default is what's shown.
+                    if isChanged || TitleLibrary.style(named: style.name) == nil { TitleLibrary.save(style) }
                     TitleLibrary.setDefault(style.name)
                     session.libraryVersion += 1
                 }
@@ -234,26 +244,24 @@ struct TitleStyleButtons: View {
                 s.name = newName.trimmingCharacters(in: .whitespaces)
                 guard !s.name.isEmpty else { return }
                 TitleLibrary.save(s)
-                if makeDefaultAfterSaving { TitleLibrary.setDefault(s.name) }
-                makeDefaultAfterSaving = false
                 var changed = item
                 changed.setTitleLook(s)
                 session.updateItem(changed, label: "Save title style")
                 session.libraryVersion += 1
             }
-            Button("Cancel", role: .cancel) { makeDefaultAfterSaving = false }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Saved styles can be used on titles in every project. Using a saved style's name updates it.")
+            Text("Saved styles can be used on titles in every project.")
         }
     }
-
-    @State private var makeDefaultAfterSaving = false
 }
 
 /// A small picture of a title style: its first letters in its font and colours.
 struct TitleStyleThumbnail: View {
     let style: TitleStyle
     let selected: Bool
+    /// Show a star (passed in, not looked up here, so the picture redraws when the default changes).
+    var isDefault = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: 6)
@@ -265,12 +273,12 @@ struct TitleStyleThumbnail: View {
             }
             .frame(height: 38)
             .overlay(alignment: .topTrailing) {
-                if TitleLibrary.isDefault(style.name) {
+                if isDefault {
                     Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(.yellow).padding(3)
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color(Theme.accentSelectionRing) : .clear, lineWidth: 2))
-            .help(style.name + (TitleLibrary.isDefault(style.name) ? " (default)" : ""))
+            .help(style.name + (isDefault ? " (default)" : ""))
     }
 }
 

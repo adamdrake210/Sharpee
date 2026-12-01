@@ -306,6 +306,7 @@ struct TitleStyleRow: View {
     }
 
     var body: some View {
+        let _ = session.libraryVersion          // redraw when the default or saved styles change
         let isDefault = TitleLibrary.isDefault(style.name)
         HStack(spacing: 8) {
             TitleStyleThumbnail(style: style, selected: false).frame(width: 56)

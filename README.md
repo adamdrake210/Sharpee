@@ -198,10 +198,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   capitals, line alignment, a box behind the text (colour, opacity), the first letter in a tile
   (colours; "Ř — the hardest sound" puts "Ř" in the tile), outline, shadow and a line under.
   Built-in: **Bold lower · yellow**, **Clean lower · white**, **Wide bar**.
-  - **Save Style…** names the look ("Title style 1", "Title style 2"…) for every project;
-    **Make Default** makes new titles use it (★ in the library). **Use on All Titles** gives
-    every title in the video this look. A title keeps its own copy of its look, so changing a
-    saved style never changes videos already made.
+  - **Editing a style** (built-in ones too): change a title's look, then **Update "<style>"**
+    saves the changes into that style. **Save as New…** names the look ("Title style 1",
+    "Title style 2"…) instead. Both are for every project. **Make Default** makes new titles use
+    it (★ in the library), saving any changes into it first. **Use on All Titles** gives every
+    title in the video this look. A title keeps its own copy of its look, so changing a style
+    never changes titles already made. Library ▸ right-click a changed built-in ▸ **Restore
+    Built-in Style** puts it back.
   - **Library ▸ Title styles:** click a style to use it on the selected title (or to add a
     title in it); right-click to make it the default or delete it.
 - **Centre Across** (inspector ▸ Position) centres a title left to right.
