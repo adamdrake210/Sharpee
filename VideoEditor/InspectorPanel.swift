@@ -100,10 +100,8 @@ struct TitleInspector: View {
     @State private var textDraft = ""
     @State private var editingItem: ItemID?
 
-    private let styles = TitleRenderer.styles
-
     var body: some View {
-        guard case .title(let text, let style) = item.content else { return AnyView(EmptyView()) }
+        guard case .title(let text, _) = item.content else { return AnyView(EmptyView()) }
         return AnyView(VStack(spacing: 0) {
             InspectorHeader(session: session, item: item, layer: layer, title: "Title")
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
@@ -124,31 +122,14 @@ struct TitleInspector: View {
                             // Save the text as one undoable edit when focus leaves the field.
                             .onChange(of: textDraft) { _, _ in scheduleCommit() }
                     }
-                    InspectorSection(title: "Style") {
-                        Picker("", selection: Binding(get: { style }, set: { setStyle($0) })) {
-                            ForEach(styles, id: \.self) { Text($0).tag($0) }
-                        }
-                        .labelsHidden()
-                        HStack(spacing: 8) {
-                            ForEach(styles, id: \.self) { s in
-                                StyleThumbnail(style: s, selected: s == style)
-                                    .onTapGesture { setStyle(s) }
-                            }
-                        }
-                    }
+                    TitleStyleEditor(session: session, item: item)
                     timingSection
                     positionSection
                     comboSection
                 }
             }
             Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                Button("Save style…") { }.frame(maxWidth: .infinity)
-                    .disabled(true).help("Saving your own styles comes later")
-                Button("Save as combo…") { session.askToSaveCombo() }.frame(maxWidth: .infinity)
-                    .help("Save this title (⇧-click to add the sound under it first) as a combo (⌘⇧S)")
-            }
-            .controlSize(.regular)
+            TitleStyleButtons(session: session, item: item)
             .padding(14)
             .overlay(alignment: .top) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
         })
@@ -216,6 +197,12 @@ struct TitleInspector: View {
                 PercentField(label: "Y", value: item.transform.y) { setPosition(x: nil, y: $0) }
                 PercentField(label: "Scale", value: item.transform.scale) { setScale($0) }
             }
+            Button("Centre Across") {
+                guard case .title(let text, _) = item.content, let look = item.titleLook else { return }
+                setPosition(x: session.centredX(text: text, style: look, scale: item.transform.scale), y: nil)
+            }
+            .controlSize(.small)
+            .help("Put the title in the middle, left to right")
         }
     }
 
@@ -284,13 +271,6 @@ struct TitleInspector: View {
         session.updateItem(changed, label: "Change title animation")
     }
 
-    private func setStyle(_ newStyle: String) {
-        guard case .title(let text, _) = item.content else { return }
-        var changed = item
-        changed.content = .title(text: text, style: newStyle)
-        EditorSession.lastTitleStyle = newStyle          // new titles get it too
-        session.updateItem(changed, label: "Change title style")
-    }
 
     private func setPosition(x: Double?, y: Double?) {
         var changed = item
@@ -317,26 +297,6 @@ struct TitleInspector: View {
             changed.end = .absolute(range.end)
         }
         session.updateItem(changed, label: on ? "Move with speech" : "Pin to time")
-    }
-}
-
-/// A 38-tall thumbnail of a title style, with a 2 pt accent ring on the current one.
-struct StyleThumbnail: View {
-    let style: String
-    let selected: Bool
-    var body: some View {
-        RoundedRectangle(cornerRadius: 6)
-            .fill(Color(white: 0.35))
-            .overlay(alignment: .leading) {
-                HStack(spacing: 0) {
-                    if style.contains("yellow") { Rectangle().fill(Color(nsColor: NSColor(hex: "#FFD60A"))).frame(width: 6, height: 12) }
-                    Rectangle().fill(style.contains("Clean") ? Color.white : Color.black).frame(width: style.contains("Wide") ? 50 : 34, height: style.contains("Clean") ? 3 : 10)
-                }
-                .padding(.leading, 10)
-            }
-            .frame(height: 38)
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? Color(Theme.accentSelectionRing) : .clear, lineWidth: 2))
-            .help(style)
     }
 }
 

@@ -14,10 +14,6 @@ import os
 nonisolated final class TitleRenderer: @unchecked Sendable {
     static let shared = TitleRenderer()
 
-    /// The built-in styles, as shown in the title inspector.
-    static let styles = ["Bold lower · yellow", "Clean lower · white", "Wide bar"]
-    static let defaultStyle = styles[0]
-
     /// A drawn title. The image has a transparent `margin` round it (room for a shadow); the
     /// item's transform puts the top-left of what's inside the margin.
     struct Rendered: @unchecked Sendable {
@@ -31,27 +27,25 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
     }
 
     private struct Key: Hashable {
-        let text: String, style: String, scale: Double, width: Int, height: Int
+        let text: String, style: TitleStyle, scale: Double, width: Int, height: Int, shown: Int
     }
 
     // A title is drawn once and reused for all its frames.
     private let cache = OSAllocatedUnfairLock(initialState: (images: [Key: Rendered](), order: [Key]()))
-    private static let cacheSize = 24
+    private static let cacheSize = 48
 
-    func render(_ text: String, style: String, scale: Double, canvas: CGSize) -> Rendered? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Draws `text` in `style`. `reveal` (0…1) shows only the first part of the letters, for
+    /// the typewriter animation; the title keeps its full size so the box doesn't grow.
+    func render(_ text: String, style: TitleStyle, scale: Double, canvas: CGSize, reveal: Double = 1) -> Rendered? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if style.uppercase { text = text.uppercased() }
         guard !text.isEmpty, canvas.width > 0, canvas.height > 0, scale > 0 else { return nil }
-        let key = Key(text: text, style: style, scale: scale, width: Int(canvas.width), height: Int(canvas.height))
+        let total = text.count
+        let shown = reveal >= 1 ? total : Int((Double(total) * max(0, reveal)).rounded(.down))
+        let key = Key(text: text, style: style, scale: scale, width: Int(canvas.width), height: Int(canvas.height), shown: shown)
         if let hit = cache.withLock({ $0.images[key] }) { return hit }
         let unit = min(canvas.width, canvas.height) / 1080 * scale            // one 1080p pixel
-        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        let drawn: Rendered? = switch style {
-        case "Clean lower · white": Self.clean(lines, unit: unit)
-        case "Wide bar": Self.bar(lines, unit: unit, tile: nil)
-        default: Self.yellow(lines, unit: unit)
-        }
-        guard let drawn else { return nil }
+        guard let drawn = Self.draw(text, shown: shown, style: style, unit: unit) else { return nil }
         cache.withLock { c in
             c.images[key] = drawn
             c.order.append(key)
@@ -60,69 +54,139 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
         return drawn
     }
 
-    // MARK: Styles
-
-    /// "Bold lower · yellow": the first letter in a yellow tile, the rest on a dark bar
-    /// ("Ř — the hardest sound" → tile "Ř", bar "the hardest sound").
-    private static func yellow(_ lines: [String], unit: CGFloat) -> Rendered? {
-        guard let first = lines.first?.first else { return nil }
-        var rest = lines
-        rest[0] = String(rest[0].dropFirst()).trimmingCharacters(in: .whitespaces)
-        if rest[0].hasPrefix("—") || rest[0].hasPrefix("-") || rest[0].hasPrefix("–") {
-            rest[0] = String(rest[0].dropFirst()).trimmingCharacters(in: .whitespaces)
-        }
-        return bar(rest.filter { !$0.isEmpty }, unit: unit, tile: String(first))
+    /// The title's width as a fraction of the canvas (for centring it).
+    func width(_ text: String, style: TitleStyle, scale: Double, canvas: CGSize) -> Double? {
+        guard let r = render(text, style: style, scale: scale, canvas: canvas) else { return nil }
+        return (Double(r.image.width) - 2 * r.margin) / canvas.width
     }
 
-    /// White text on a dark bar (82% black), optionally with a yellow letter tile on its left.
-    /// One line is 128 px tall; more lines make the bar taller.
-    private static func bar(_ lines: [String], unit: CGFloat, tile: String?) -> Rendered? {
-        let font = CaptionRenderer.font(size: 46 * unit, weight: 0.4)      // bold
-        let textLines = lines.map { line($0, font: font, color: CGColor(gray: 1, alpha: 1)) }
-        let lineHeight = 58 * unit
-        let height = max(128 * unit, lineHeight * CGFloat(textLines.count) + 70 * unit)
-        let padX = (tile == nil ? 44 : 30) * unit
-        let textWidth = textLines.map(width).max() ?? 0
-        let barWidth = textLines.isEmpty ? 0 : textWidth + 2 * padX
-        let tileWidth = tile == nil ? 0 : 118 * unit
-        let margin: CGFloat = 1
-        let w = Int(ceil(tileWidth + barWidth + 2 * margin)), h = Int(ceil(height + 2 * margin))
-        guard w > 2, let ctx = context(w, h) else { return nil }
+    // MARK: Drawing
 
-        if barWidth > 0 {
-            ctx.setFillColor(CGColor(gray: 0, alpha: 0.82))
-            ctx.fill(CGRect(x: margin + tileWidth, y: margin, width: barWidth, height: height))
-            drawCentred(textLines, in: ctx, x: margin + tileWidth + padX, top: CGFloat(h) - margin,
-                        height: height, lineHeight: lineHeight)
-        }
-        if let tile {
-            ctx.setFillColor(CaptionRenderer.color("#FFD60A"))
-            ctx.fill(CGRect(x: margin, y: margin, width: tileWidth, height: height))
-            let letter = line(tile, font: CaptionRenderer.font(size: 92 * unit, weight: 0.56), color: CGColor(gray: 0, alpha: 1))
-            let lw = width(letter)
-            drawCentred([letter], in: ctx, x: margin + (tileWidth - lw) / 2, top: CGFloat(h) - margin,
-                        height: height, lineHeight: 92 * unit)
-        }
-        return ctx.makeImage().map { Rendered(image: $0, margin: margin) }
-    }
+    /// One function for every style: an optional letter tile on the left, then the text, on a
+    /// box or bare (with a shadow, outline or line under it as the style says).
+    /// Measurements are from the original built-in styles, in proportion to the letter size.
+    private static func draw(_ text: String, shown: Int, style: TitleStyle, unit: CGFloat) -> Rendered? {
+        let size = style.size * unit
+        let font = Self.font(style.font, size: size, weight: style.weight)
+        var lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
 
-    /// "Clean lower · white": large white text with a soft shadow and a short white rule
-    /// under it, no background.
-    private static func clean(_ lines: [String], unit: CGFloat) -> Rendered? {
-        let font = CaptionRenderer.font(size: 54 * unit, weight: 0.3)      // semibold
-        let textLines = lines.map { line($0, font: font, color: CGColor(gray: 1, alpha: 1)) }
-        let lineHeight = 66 * unit
-        let rule = CGSize(width: 120 * unit, height: 6 * unit), gap = 14 * unit
+        // The tile takes the first letter, or what's before " — ".
+        var tile: String?
+        if style.tileColor != nil, let first = lines.first {
+            if let dash = first.range(of: " — ") ?? first.range(of: " - ") {
+                tile = String(first[..<dash.lowerBound]).trimmingCharacters(in: .whitespaces)
+                lines[0] = String(first[dash.upperBound...]).trimmingCharacters(in: .whitespaces)
+            } else {
+                tile = String(first.prefix(1))
+                var rest = String(first.dropFirst()).trimmingCharacters(in: .whitespaces)
+                if let c = rest.first, "—–-".contains(c) { rest = String(rest.dropFirst()).trimmingCharacters(in: .whitespaces) }
+                lines[0] = rest
+            }
+            lines = lines.filter { !$0.isEmpty }
+        }
+
+        // Only the first `shown` letters are coloured in (typewriter); the rest are clear, so
+        // the layout doesn't move as letters appear.
+        var remaining = shown - (tile?.count ?? 0)
+        let color = CaptionRenderer.color(style.color)
+        func ctLine(_ string: String, font: CTFont, color: CGColor, visible: Int, stroke: CGColor? = nil, strokeWidth: CGFloat = 0) -> CTLine {
+            let a = NSMutableAttributedString(string: string, attributes: [
+                kCTFontAttributeName as NSAttributedString.Key: font,
+                kCTForegroundColorAttributeName as NSAttributedString.Key: color])
+            if let stroke {
+                // Stroke only, wider than asked: the fill drawn on top covers the inner half.
+                a.addAttributes([kCTStrokeColorAttributeName as NSAttributedString.Key: stroke,
+                                 kCTStrokeWidthAttributeName as NSAttributedString.Key: strokeWidth], range: NSRange(location: 0, length: a.length))
+            }
+            let count = (string as NSString).length
+            let visibleUTF16 = (String(string.prefix(max(0, visible))) as NSString).length
+            if visibleUTF16 < count {
+                let clear = CGColor(gray: 0, alpha: 0)
+                a.addAttributes([kCTForegroundColorAttributeName as NSAttributedString.Key: clear,
+                                 kCTStrokeColorAttributeName as NSAttributedString.Key: clear],
+                                range: NSRange(location: visibleUTF16, length: count - visibleUTF16))
+            }
+            return CTLineCreateWithAttributedString(a)
+        }
+        var textLines: [CTLine] = [], outlines: [CTLine] = []
+        let strokePercent = style.outlineWidth > 0 ? CGFloat(style.outlineWidth * 2 / max(1, style.size) * 100) : 0
+        for l in lines {
+            textLines.append(ctLine(l, font: font, color: color, visible: remaining))
+            if strokePercent > 0 {
+                outlines.append(ctLine(l, font: font, color: color, visible: remaining,
+                                       stroke: CaptionRenderer.color(style.outlineColor), strokeWidth: strokePercent))
+            }
+            remaining -= l.count
+        }
+
+        let hasBox = style.boxColor != nil
+        let lineHeight = size * 1.26
         let textHeight = lineHeight * CGFloat(textLines.count)
-        let margin = ceil(16 * unit + 2)                                   // room for the shadow
-        let w = Int(ceil((textLines.map(width).max() ?? 0) + 2 * margin))
-        let h = Int(ceil(textHeight + gap + rule.height + 2 * margin))
-        guard let ctx = context(w, h) else { return nil }
-        ctx.setShadow(offset: CGSize(width: 0, height: -2 * unit), blur: 10 * unit, color: CGColor(gray: 0, alpha: 0.7))
-        drawCentred(textLines, in: ctx, x: margin, top: CGFloat(h) - margin, height: textHeight, lineHeight: lineHeight)
-        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
-        ctx.fill(CGRect(x: margin, y: margin, width: rule.width, height: rule.height))
+        let textWidth = textLines.map(width).max() ?? 0
+        // A box (or tile) is at least 2.8 letters tall, with 0.76 of a letter above and below.
+        let boxed = hasBox || tile != nil
+        let height = boxed ? max(size * 2.78, textHeight + size * 1.52) : textHeight
+        let padX = !hasBox ? 0 : (tile == nil ? size * 0.96 : size * 0.65)
+        let bodyWidth = textLines.isEmpty ? 0 : textWidth + 2 * padX
+        let tileWidth = tile == nil ? 0 : size * 2.57
+        let ruleSize = CGSize(width: size * 2.2, height: max(2, size * 0.11)), ruleGap = size * 0.26
+        let ruleSpace = style.underline ? ruleGap + ruleSize.height : 0
+        // Room round the edge for a shadow, an outline or the blur of animations.
+        let margin = ceil(max(1, style.shadow ? size * 0.3 + 2 : 0, style.outlineWidth * unit + 2))
+        let w = Int(ceil(tileWidth + bodyWidth + 2 * margin)), h = Int(ceil(height + ruleSpace + 2 * margin))
+        guard w > 2, h > 2, let ctx = context(w, h) else { return nil }
+        let top = CGFloat(h) - margin                                       // Core Graphics: y up
+
+        // The text's own box, and the coloured tile.
+        let x0 = margin + tileWidth
+        if let box = style.boxColor, bodyWidth > 0 {
+            ctx.setFillColor(CaptionRenderer.color(box, alpha: style.boxOpacity))
+            ctx.fill(CGRect(x: x0, y: top - height, width: bodyWidth, height: height))
+        }
+        if let tile, let tileColor = style.tileColor {
+            ctx.setFillColor(CaptionRenderer.color(tileColor))
+            ctx.fill(CGRect(x: margin, y: top - height, width: tileWidth, height: height))
+            let tileFont = Self.font(style.font, size: size * 2, weight: 0.56)
+            let tileLine = ctLine(tile, font: tileFont, color: CaptionRenderer.color(style.tileTextColor), visible: shown)
+            let lw = width(tileLine)
+            // A word in the tile is shrunk to fit.
+            if lw > tileWidth * 0.86, tile.count > 1 {
+                let smaller = Self.font(style.font, size: size * 2 * tileWidth * 0.86 / lw, weight: 0.56)
+                let l = ctLine(tile, font: smaller, color: CaptionRenderer.color(style.tileTextColor), visible: shown)
+                drawLines([l], in: ctx, x: margin + (tileWidth - width(l)) / 2, top: top, height: height,
+                          lineHeight: size * 2 * tileWidth * 0.86 / lw, blockWidth: nil)
+            } else {
+                drawLines([tileLine], in: ctx, x: margin + (tileWidth - lw) / 2, top: top, height: height,
+                          lineHeight: size * 2, blockWidth: nil)
+            }
+        }
+        if style.shadow {
+            ctx.setShadow(offset: CGSize(width: 0, height: -2 * unit), blur: 10 * unit, color: CGColor(gray: 0, alpha: 0.7))
+        }
+        let block = style.align == .center ? textWidth : nil
+        if !outlines.isEmpty {
+            drawLines(outlines, in: ctx, x: x0 + padX, top: top, height: height, lineHeight: lineHeight, blockWidth: block)
+            ctx.setShadow(offset: .zero, blur: 0, color: nil)              // the outline casts it
+        }
+        drawLines(textLines, in: ctx, x: x0 + padX, top: top, height: height, lineHeight: lineHeight, blockWidth: block)
+        if style.underline, shown > 0 {
+            ctx.setFillColor(color)
+            let x = style.align == .center ? x0 + padX + (textWidth - ruleSize.width) / 2 : x0 + padX
+            ctx.fill(CGRect(x: x, y: top - height - ruleSpace, width: ruleSize.width, height: ruleSize.height))
+        }
         return ctx.makeImage().map { Rendered(image: $0, margin: margin) }
+    }
+
+    /// The font: `family` (nil = the system font) at a weight on Core Text's −1…1 scale.
+    static func font(_ family: String?, size: CGFloat, weight: Double) -> CTFont {
+        guard let family else { return CaptionRenderer.font(size: size, weight: weight) }
+        let attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family,
+                                           kCTFontTraitsAttribute: [kCTFontWeightTrait: weight] as CFDictionary]
+        let wanted = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+        // Core Text picks the family's face closest to the weight asked for.
+        let matched = CTFontDescriptorCreateMatchingFontDescriptor(wanted, Set([kCTFontFamilyNameAttribute as String]) as CFSet) ?? wanted
+        return CTFontCreateWithFontDescriptor(matched, size, nil)
     }
 
     // MARK: Helpers
@@ -135,26 +199,20 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
         return ctx
     }
 
-    private static func line(_ text: String, font: CTFont, color: CGColor) -> CTLine {
-        let attrs: [NSAttributedString.Key: Any] = [kCTFontAttributeName as NSAttributedString.Key: font,
-                                                    kCTForegroundColorAttributeName as NSAttributedString.Key: color]
-        return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
-    }
-
     private static func width(_ l: CTLine) -> CGFloat { CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) }
 
-    /// Draws lines left-aligned at `x`, the block centred vertically in a box of `height`
-    /// whose top edge is at `top` (Core Graphics' y axis points up).
-    private static func drawCentred(_ lines: [CTLine], in ctx: CGContext, x: CGFloat, top: CGFloat,
-                                    height: CGFloat, lineHeight: CGFloat) {
+    /// Draws lines at `x` (centred in `blockWidth` if given), the block centred vertically in
+    /// a box of `height` whose top edge is at `top` (Core Graphics' y axis points up).
+    private static func drawLines(_ lines: [CTLine], in ctx: CGContext, x: CGFloat, top: CGFloat,
+                                  height: CGFloat, lineHeight: CGFloat, blockWidth: CGFloat?) {
         let blockTop = top - (height - lineHeight * CGFloat(lines.count)) / 2
         for (i, l) in lines.enumerated() {
             var ascent: CGFloat = 0, descent: CGFloat = 0
-            _ = CTLineGetTypographicBounds(l, &ascent, &descent, nil)
+            let w = CGFloat(CTLineGetTypographicBounds(l, &ascent, &descent, nil))
             // Centre the letters (cap height to baseline) in the line's slot.
             let slotTop = blockTop - lineHeight * CGFloat(i)
             let baseline = slotTop - (lineHeight + ascent - descent) / 2
-            ctx.textPosition = CGPoint(x: x, y: baseline)
+            ctx.textPosition = CGPoint(x: x + (blockWidth.map { ($0 - w) / 2 } ?? 0), y: baseline)
             CTLineDraw(l, ctx)
         }
     }

@@ -453,6 +453,8 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// How a title appears and disappears (nil = it just appears).
     public var animateIn: TextAnimation?
     public var animateOut: TextAnimation?
+    /// A title's look (QUICK-005); nil = the built-in style its content names.
+    public var titleStyle: TitleStyle?
     /// Sound level of a sound, music or video item on a layer, 0…1 (nil = 100%).
     public var volume: Double?
     /// For a video or sound on a layer: how far into its file it starts playing, in seconds
@@ -514,47 +516,88 @@ public enum ItemContent: Codable, Sendable, Hashable {
     case media(SourceID, speechLocked: Bool)
 }
 
-/// How a title comes in or goes out (CAP-008 style text animation, for titles).
+/// How a title comes in or goes out (CAP-008 style text animation, for titles). Going out
+/// plays the same movement backwards (Slide up comes in from below and goes out downwards).
 public enum TextAnimation: String, Codable, Sendable, CaseIterable {
-    case fade, pop, slide
+    case fade, pop, slide, drop, slideLeft, slideRight, zoom, blur, typewriter
+
     public var name: String {
         switch self {
         case .fade: "Fade"
         case .pop: "Pop"
-        case .slide: "Slide"
+        case .slide: "Slide up"
+        case .drop: "Drop down"
+        case .slideLeft: "Slide from left"
+        case .slideRight: "Slide from right"
+        case .zoom: "Zoom"
+        case .blur: "Blur"
+        case .typewriter: "Typewriter"
         }
     }
-    /// How long it takes.
+
+    /// How long it takes. Typing the letters out needs a little longer to read as typing.
+    public var seconds: Double { self == .typewriter ? 0.9 : Self.seconds }
     public static let seconds = 0.35
 
-    /// Opacity, size and upward offset (in 1080p pixels) of an item at `t` seconds into its
-    /// `length`-second life. Animations are shortened to fit very short items.
-    public static func state(at t: Double, length: Double, in a: TextAnimation?, out b: TextAnimation?)
-        -> (opacity: Double, scale: Double, rise: Double) {
-        let d = min(seconds, length / 3)
-        var opacity = 1.0, scale = 1.0, rise = 0.0
-        func apply(_ kind: TextAnimation?, _ p: Double) {       // p: 0 = hidden … 1 = fully in
-            guard let kind, p < 1 else { return }
-            let p = max(0, p)
+    /// What an animation does to a title at one moment.
+    public struct State: Sendable, Equatable {
+        public var opacity = 1.0
+        /// Size, around the title's centre (1 = normal).
+        public var scale = 1.0
+        /// Upward and rightward offsets in 1080p pixels.
+        public var rise = 0.0
+        public var shift = 0.0
+        /// Blur radius in 1080p pixels (0 = sharp).
+        public var blur = 0.0
+        /// How much of the text shows, 0…1 of its letters (typewriter).
+        public var reveal = 1.0
+        public init() {}
+        public static let still = State()
+    }
+
+    /// The state of a title at `t` seconds into its `length`-second life. Animations are
+    /// shortened to fit very short titles.
+    public static func state(at t: Double, length: Double, in a: TextAnimation?, out b: TextAnimation?) -> State {
+        var s = State()
+        func apply(_ kind: TextAnimation?, _ elapsed: Double) {
+            guard let kind else { return }
+            let d = min(kind.seconds, length / 3)
+            guard d > 0, elapsed < d else { return }
+            let p = max(0, elapsed / d)                          // 0 = hidden … 1 = fully in
             let ease = 1 - (1 - p) * (1 - p) * (1 - p)           // ease out (fast, then settles)
             switch kind {
             case .fade:
-                opacity *= p
+                s.opacity *= p
             case .pop:
                 // Grows from 60% with a little overshoot (back-out easing).
                 let c = 1.7, q = p - 1
-                scale *= 0.6 + 0.4 * (1 + (c + 1) * q * q * q + c * q * q)
-                opacity *= min(1, p * 3)
+                s.scale *= 0.6 + 0.4 * (1 + (c + 1) * q * q * q + c * q * q)
+                s.opacity *= min(1, p * 3)
             case .slide:
-                rise -= 40 * (1 - ease)                              // comes up from 40 px below
-                opacity *= ease
+                s.rise -= 40 * (1 - ease)                        // comes up from 40 px below
+                s.opacity *= ease
+            case .drop:
+                s.rise += 60 * (1 - ease)                        // falls from 60 px above
+                s.opacity *= ease
+            case .slideLeft:
+                s.shift -= 120 * (1 - ease)                      // from 120 px to the left
+                s.opacity *= ease
+            case .slideRight:
+                s.shift += 120 * (1 - ease)
+                s.opacity *= ease
+            case .zoom:
+                s.scale *= 1 + 0.5 * (1 - ease)                  // shrinks from 150% into place
+                s.opacity *= ease
+            case .blur:
+                s.blur += 24 * (1 - ease)                        // comes into focus
+                s.opacity *= min(1, p * 2)
+            case .typewriter:
+                s.reveal = min(s.reveal, p)                      // letters appear one by one
             }
         }
-        if d > 0 {
-            apply(a, t / d)
-            apply(b, (length - t) / d)
-        }
-        return (opacity, scale, rise)
+        apply(a, t)
+        apply(b, length - t)
+        return s
     }
 }
 

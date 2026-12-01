@@ -88,7 +88,7 @@ enum AgentTools {
                  properties: ["text": string("The title's text (\\n for a new line)"),
                               "start": number("Seconds (default the playhead)"),
                               "end": number("Seconds (default start + 4)"),
-                              "style": ["type": "string", "enum": TitleRenderer.styles, "description": "Title style (default: the one used last). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."]],
+                              "style": ["type": "string", "enum": TitleLibrary.all.map(\.name), "description": "Title style (default: Adam's default style; saved styles are his own). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."]],
                  required: ["text"]),
             Tool(name: "update_item",
                  description: "Changes an item on a layer (from get_overview): its time, place, size, text or volume. Only the given fields change.",
@@ -308,7 +308,7 @@ enum AgentTools {
             ["name": e.url.deletingPathExtension().lastPathComponent, "file": e.url.lastPathComponent, "kind": "\(e.kind)"]
         }
         let combos = ComboStore.shared.combos.map { ["name": $0.name, "contains": $0.summary] }
-        return ["media": media, "combos": combos, "title_styles": TitleRenderer.styles]
+        return ["media": media, "combos": combos, "title_styles": TitleLibrary.all.map(\.name)]
     }
 
     // MARK: Editing
@@ -391,14 +391,15 @@ enum AgentTools {
 
     private static func addTitle(_ args: [String: Any], session s: EditorSession) throws -> Any {
         guard let text = args["text"] as? String, !text.isEmpty else { throw Failure("A title needs text.") }
+        var look: TitleStyle?
         if let style = args["style"] as? String {
-            guard TitleRenderer.styles.contains(style) else { throw Failure("Unknown style \(style).") }
-            EditorSession.lastTitleStyle = style
+            guard let found = TitleLibrary.style(named: style) else { throw Failure("Unknown style \(style).") }
+            look = found
         }
         let start = double(args["start"]) ?? s.playhead
         s.selection = .none
         s.seek(to: start)
-        s.addTitle(text: text)
+        s.addTitle(text: text, style: look)
         guard case .item(let id) = s.selection else { throw Failure("Couldn't add the title.") }
         if let end = double(args["end"]), var item = s.video.item(id)?.item {
             item.end = endAnchor(end, after: item.start, session: s)

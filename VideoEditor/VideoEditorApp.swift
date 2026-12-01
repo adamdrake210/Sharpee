@@ -378,15 +378,34 @@ enum LaunchOptions {
                     app.session.perform(ops, label: "Replace")
                 }
             }
+            // -testTitleStyle "name=Title style 1;font=Avenir Next;size=72": saves that title style
+            // and makes it the default (as Save Style… and Make Default would). (Not JSON: macOS
+            // reads an argument starting with "{" as a dictionary.) -testTitleAnimation "typewriter,fade".
+            if let spec = defaults.string(forKey: "testTitleStyle") {
+                var fields: [String: Any] = [:]
+                for pair in spec.split(separator: ";") {
+                    let kv = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                    guard kv.count == 2 else { continue }
+                    fields[kv[0]] = Double(kv[1]) ?? (kv[1] == "true" ? true : kv[1] == "false" ? false : kv[1] as Any)
+                }
+                if let data = try? JSONSerialization.data(withJSONObject: fields),
+                   let style = try? JSONDecoder().decode(TitleStyle.self, from: data) {
+                    TitleLibrary.save(style)
+                    TitleLibrary.setDefault(style.name)
+                }
+            }
+            if let spec = defaults.string(forKey: "testTitleAnimation") {
+                let parts = spec.split(separator: ",").map { TextAnimation(rawValue: String($0)) }
+                EditorSession.lastTitleAnimation = (parts.first ?? nil, parts.count > 1 ? parts[1] : nil)
+            }
             // -testTitles "5|Ř — hard sounds;12|Clean one|Clean lower · white": titles at 5 s and
             // 12 s (text, optional style), as if added with T at the playhead.
             for spec in (defaults.string(forKey: "testTitles") ?? "").split(separator: ";") {
                 let parts = spec.split(separator: "|").map(String.init)
                 guard parts.count >= 2, let t = Double(parts[0]) else { continue }
-                if parts.count > 2 { EditorSession.lastTitleStyle = parts[2] }
                 app.session.selection = .none
                 app.session.seek(to: t)
-                app.session.addTitle(text: parts[1])
+                app.session.addTitle(text: parts[1], style: parts.count > 2 ? TitleLibrary.style(named: parts[2]) : nil)
             }
             // -testCopyPaste "20;30": selects every item on a layer (captions aren't copied),
             // copies them with ⌘C and pastes them at 20 s and at 30 s (⌘V); the last paste stays

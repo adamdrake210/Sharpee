@@ -1744,3 +1744,44 @@ extension Fragment.Paste {
         #expect(editor.project.video(id)!.canvas == .landscape)
     }
 }
+
+@MainActor @Suite struct TitleStyleTests {
+    @Test func oldTitlesKeepTheirBuiltInLook() throws {
+        let item = Item(start: .absolute(0), end: .absolute(2), content: .title(text: "Hi", style: "Clean lower · white"))
+        #expect(item.titleLook == .cleanWhite)
+        // A saved project from before styles could be changed still loads.
+        let data = try JSONEncoder().encode(item)
+        #expect(try JSONDecoder().decode(Item.self, from: data).titleLook == .cleanWhite)
+    }
+
+    @Test func aTitleKeepsItsOwnCopyOfTheStyle() {
+        var item = Item(start: .absolute(0), end: .absolute(2), content: .title(text: "Advenie Vienet", style: "Wide bar"))
+        var mine = TitleStyle(name: "Title style 1")
+        mine.font = "Avenir Next"; mine.color = "#FF3B30"; mine.boxColor = nil
+        item.setTitleLook(mine)
+        #expect(item.titleLook == mine)
+        if case .title(let text, let name) = item.content { #expect(text == "Advenie Vienet" && name == "Title style 1") }
+    }
+
+    @Test func newAnimations() {
+        #expect(TextAnimation.state(at: 0, length: 4, in: .typewriter, out: nil).reveal == 0)
+        #expect(TextAnimation.state(at: 0.45, length: 4, in: .typewriter, out: nil).reveal == 0.5)
+        #expect(TextAnimation.state(at: 0, length: 4, in: .slideLeft, out: nil).shift < 0)
+        #expect(TextAnimation.state(at: 0, length: 4, in: .zoom, out: nil).scale > 1)
+        #expect(TextAnimation.state(at: 0, length: 4, in: .blur, out: nil).blur > 0)
+        #expect(TextAnimation.state(at: 2, length: 4, in: .blur, out: .typewriter) == .still)
+        // Going out plays it backwards: at the very end it's gone again.
+        #expect(TextAnimation.state(at: 4, length: 4, in: nil, out: .typewriter).reveal == 0)
+    }
+}
+
+@MainActor @Suite struct TitleStyleCodingTests {
+    @Test func aShortSavedStyleFillsInTheRest() throws {
+        let json = ##"{"name":"Mine","font":"Avenir Next","color":"#FF3B30"}"##
+        let s = try JSONDecoder().decode(TitleStyle.self, from: Data(json.utf8))
+        #expect(s.name == "Mine" && s.font == "Avenir Next" && s.size == 46 && s.boxColor == nil)
+        // Round trip keeps everything.
+        var full = TitleStyle.yellowTile; full.align = .center; full.outlineWidth = 3
+        #expect(try JSONDecoder().decode(TitleStyle.self, from: JSONEncoder().encode(full)) == full)
+    }
+}

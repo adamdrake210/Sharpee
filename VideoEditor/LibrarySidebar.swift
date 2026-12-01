@@ -15,13 +15,13 @@ struct LibrarySidebar: View {
     @State private var mediaExpanded = true
     @State private var takesExpanded = false
     @State private var combosExpanded = true
+    @State private var titleStylesExpanded = true
     @State private var expandedKinds: Set<MediaLibrary.Kind> = [.video, .image]
     @State private var dropTargeted = false
     private let library = MediaLibrary.shared
 
     private let comboStore = ComboStore.shared
     private let otherSections: [(name: String, symbol: String, count: Int)] = [
-        ("Caption & title styles", "textformat", 8), ("Text animations", "character", 15),
         ("Layouts", "rectangle.split.2x1", 4),
     ]
 
@@ -86,6 +86,16 @@ struct LibrarySidebar: View {
                         }
                     } label: {
                         LibrarySectionRow(name: "Combos", symbol: "square.3.layers.3d", count: comboStore.combos.count)
+                    }
+                    // Title styles (QUICK-005): click one to use it on the selected title, or to
+                    // add a title in it. The star is the default for new titles.
+                    DisclosureGroup(isExpanded: $titleStylesExpanded) {
+                        let _ = session.libraryVersion
+                        ForEach(TitleLibrary.all.filter { matches($0.name) }, id: \.name) { style in
+                            TitleStyleRow(session: session, style: style)
+                        }
+                    } label: {
+                        LibrarySectionRow(name: "Title styles", symbol: "textformat", count: TitleLibrary.all.count)
                     }
                     ForEach(otherSections, id: \.name) { section in
                         DisclosureGroup {
@@ -277,5 +287,59 @@ struct VideoRow: View {
             Button("Delete…") { session.switchVideo(video.id); session.deletingVideo = true }
                 .disabled(session.videos.count < 2)
         }
+    }
+}
+
+
+/// A title style in the library: a preview, its name, and a star if it's the default. Click to
+/// use it on the selected title (or add a title in it); right-click to make it the default or
+/// delete a saved one.
+struct TitleStyleRow: View {
+    let session: EditorSession
+    let style: TitleStyle
+
+    /// The selected item, if it's a title.
+    private var selectedTitle: Item? {
+        guard case .item(let id) = session.selection, let item = session.video.item(id)?.item,
+              item.titleLook != nil else { return nil }
+        return item
+    }
+
+    var body: some View {
+        let isDefault = TitleLibrary.isDefault(style.name)
+        HStack(spacing: 8) {
+            TitleStyleThumbnail(style: style, selected: false).frame(width: 56)
+            Text(style.name).font(.system(size: 12)).lineLimit(1)
+            Spacer(minLength: 0)
+            if isDefault {
+                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow).help("New titles get this style")
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { use() }
+        .help(selectedTitle == nil ? "Add a title in this style at the playhead" : "Use this style on the selected title")
+        .contextMenu {
+            Button("Add Title in This Style") { session.addTitle(style: style) }.disabled(!session.canAddTitle)
+            if let title = selectedTitle {
+                Button("Use on Selected Title") { apply(to: title) }
+            }
+            Divider()
+            Button("Make Default") { TitleLibrary.setDefault(style.name); session.libraryVersion += 1 }.disabled(isDefault)
+            if TitleLibrary.isSaved(style.name) {
+                Button(TitleStyle.builtIn(named: style.name) != nil ? "Restore Built-in Style" : "Delete Style", role: .destructive) {
+                    TitleLibrary.delete(style.name); session.libraryVersion += 1
+                }
+            }
+        }
+    }
+
+    private func use() {
+        if let title = selectedTitle { apply(to: title) } else if session.canAddTitle { session.addTitle(style: style) }
+    }
+
+    private func apply(to title: Item) {
+        var changed = title
+        changed.setTitleLook(style)
+        session.updateItem(changed, label: "Title style")
     }
 }

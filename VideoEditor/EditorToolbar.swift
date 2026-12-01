@@ -32,6 +32,11 @@ struct EditorToolbar: ToolbarContent {
         ToolbarItem(placement: .principal) {
             HStack(spacing: 10) {
                 RecordMenu(session: session)
+                // Titles (OVL-013): also T, or a style in the library.
+                Button { session.addTitle() } label: { Label("Title", systemImage: "textformat").labelStyle(.titleAndIcon) }
+                    .buttonStyle(.bordered).fixedSize()
+                    .disabled(!session.canAddTitle)
+                    .help("Add a title over the selected words, or at the playhead (T). It uses your default title style.")
                 CommandField(session: session)
             }
         }

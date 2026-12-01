@@ -189,13 +189,22 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 
 ## Titles
 
-- **T** (in the transcript or timeline) or **Edit Video ▸ Add Title**: a title over the
-  selected words, or at the playhead for 4 s, on a "Titles" layer. It's selected, so type its
-  text in the inspector (Return starts a new line). It's attached to the words, so it moves
-  with them when earlier parts are cut.
-- Styles: **Bold lower · yellow** (first letter in a yellow tile, the rest on a dark bar;
-  "Ř — the hardest sound" puts "Ř" in the tile), **Clean lower · white** (white text, soft
-  shadow, short rule) and **Wide bar**. New titles get the style used last.
+- The **Title** button in the toolbar, **T** (in the transcript or timeline) or **Edit Video ▸
+  Add Title**: a title over the selected words, or at the playhead for 4 s, on a "Titles" layer,
+  in your **default title style**. It's selected, so type its text in the inspector (Return starts
+  a new line). It's attached to the words, so it moves with them when earlier parts are cut. In a
+  Short it's centred near the top, clear of YouTube's buttons.
+- **Title styles** (inspector ▸ Style and Look): font (any installed), weight, size, colour,
+  capitals, line alignment, a box behind the text (colour, opacity), the first letter in a tile
+  (colours; "Ř — the hardest sound" puts "Ř" in the tile), outline, shadow and a line under.
+  Built-in: **Bold lower · yellow**, **Clean lower · white**, **Wide bar**.
+  - **Save Style…** names the look ("Title style 1", "Title style 2"…) for every project;
+    **Make Default** makes new titles use it (★ in the library). **Use on All Titles** gives
+    every title in the video this look. A title keeps its own copy of its look, so changing a
+    saved style never changes videos already made.
+  - **Library ▸ Title styles:** click a style to use it on the selected title (or to add a
+    title in it); right-click to make it the default or delete it.
+- **Centre Across** (inspector ▸ Position) centres a title left to right.
 - Drag a title on the preview to move it; size and position are in the inspector.
 - **Images and videos on layers:** drag them on the preview to move them, and drag any of the
   eight handles around a selected one to resize it. It keeps its shape; the opposite corner
@@ -203,9 +212,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   when you let go.
 - The preview and the export draw titles with the same renderer (`TitleRenderer`), so they
   look the same.
-- **In / Out animations** (inspector ▸ Timing): None, Fade, Pop (grows in with a little
-  bounce) or Slide (rises into place); 0.35 s each. New titles get the ones chosen last
-  (Pop in, Fade out at first).
+- **In / Out animations** (inspector ▸ Timing), set per title: None, Fade, Pop, Slide up, Drop
+  down, Slide from left/right, Zoom (shrinks into place), Blur (comes into focus) or Typewriter
+  (letters appear one by one, 0.9 s); the others take 0.35 s. Going out plays the movement
+  backwards. New titles get the ones chosen last (Pop in, Fade out at first).
 
 ## Recording (camera and screen)
 

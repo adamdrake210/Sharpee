@@ -172,7 +172,7 @@ struct PreviewCanvas: View {
     private func overlay(_ item: Item, kind: LayerKind, canvas: CGSize) -> some View {
         if case .captions(let c) = item.content {
             captionOverlay(item, captions: c, canvas: canvas)
-        } else if case .title(let text, let style) = item.content {
+        } else if case .title(let text, _) = item.content, let style = session.titleLook(item) {
             titleOverlay(item, text: text, style: style, kind: kind, canvas: canvas)
         } else {
             boxOverlay(item, kind: kind, canvas: canvas)
@@ -218,18 +218,20 @@ struct PreviewCanvas: View {
 
     /// A title, drawn by the same renderer as the export (at the preview's own pixel size).
     @ViewBuilder
-    private func titleOverlay(_ item: Item, text: String, style: String, kind: LayerKind, canvas: CGSize) -> some View {
+    private func titleOverlay(_ item: Item, text: String, style: TitleStyle, kind: LayerKind, canvas: CGSize) -> some View {
         let selected = session.isSelected(item.id)
         let scale = max(1, displayScale)
         let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
         let transform = selected ? dragged(item.transform) : item.transform
-        if let r = TitleRenderer.shared.render(text, style: style, scale: item.transform.scale, canvas: pixels) {
+        let a = titleAnimation(item)
+        if let r = TitleRenderer.shared.render(text, style: style, scale: item.transform.scale, canvas: pixels, reveal: a.reveal) {
             let f = r.frame(transform: transform, canvas: pixels)
             let inset = r.margin / scale
-            let a = titleAnimation(item)
+            let unit = min(canvas.width, canvas.height) / 1080          // animations move in 1080p pixels
             Image(decorative: r.image, scale: scale)
+                .blur(radius: a.blur * unit / 2)
                 .scaleEffect(a.scale)
-                .offset(y: -a.rise * min(canvas.width, canvas.height) / 1080)   // rise is in 1080p pixels
+                .offset(x: a.shift * unit, y: -a.rise * unit)
                 .opacity(a.opacity)
                 .overlay {
                     if selected { OverlaySelectionBox().padding(inset) }
@@ -250,12 +252,13 @@ struct PreviewCanvas: View {
 
     /// A title's in/out animation at the playhead (none when the playhead is outside it, e.g.
     /// a selected title shown while the playhead is elsewhere).
-    private func titleAnimation(_ item: Item) -> (opacity: Double, scale: Double, rise: Double) {
-        guard let r = session.resolved.itemTimes[item.id], r.contains(session.playhead) else { return (1, 1, 0) }
-        let a = TextAnimation.state(at: session.playhead - r.start, length: r.duration,
+    private func titleAnimation(_ item: Item) -> TextAnimation.State {
+        guard let r = session.resolved.itemTimes[item.id], r.contains(session.playhead) else { return .still }
+        var a = TextAnimation.state(at: session.playhead - r.start, length: r.duration,
                                     in: item.animateIn, out: item.animateOut)
         // Keep a selected title visible enough to grab.
-        return session.isSelected(item.id) ? (max(a.opacity, 0.35), a.scale, a.rise) : a
+        if session.isSelected(item.id) { a.opacity = max(a.opacity, 0.35); a.reveal = max(a.reveal, 0.35) }
+        return a
     }
 
     /// Height ÷ width of a media item's picture (16:9 if unknown).

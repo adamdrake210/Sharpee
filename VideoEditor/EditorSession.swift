@@ -170,6 +170,13 @@ final class EditorSession {
     /// picked): the preview shows it at once; it's saved as an edit when the change settles.
     var captionStyleDraft: (item: ItemID, style: CaptionStyle)?
     @ObservationIgnored var captionStyleCommit: Task<Void, Never>?
+    /// The look of a title while it's being adjusted in the inspector (shown at once, saved
+    /// as one edit when the change settles), like `captionStyleDraft`.
+    var titleStyleDraft: (item: ItemID, style: TitleStyle)?
+    /// Bumped when saved styles or the default change (they're kept in UserDefaults, which
+    /// SwiftUI doesn't watch), so lists of styles redraw.
+    var libraryVersion = 0
+    @ObservationIgnored var titleStyleCommit: Task<Void, Never>?
 
     // MARK: Export (background)
 

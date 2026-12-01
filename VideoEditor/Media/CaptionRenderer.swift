@@ -208,7 +208,7 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
     struct Title {
         let time: TimeRange
         let text: String
-        let style: String
+        let style: TitleStyle
         let transform: Transform
         let animateIn: TextAnimation?
         let animateOut: TextAnimation?
@@ -231,8 +231,8 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
                 case .captions(let c) where c.onVideo:
                     tracks.append(Track(cues: CaptionCues.cues(item: item, captions: c, resolved: resolved, project: project),
                                         style: c.style, transform: item.transform))
-                case .title(let text, let style):
-                    if let time = resolved.itemTimes[item.id], time.end > time.start {
+                case .title(let text, _):
+                    if let time = resolved.itemTimes[item.id], time.end > time.start, let style = item.titleLook {
                         titles.append(Title(time: time, text: text, style: style, transform: item.transform,
                                             animateIn: item.animateIn, animateOut: item.animateOut))
                     }
@@ -251,13 +251,13 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
     func image(at t: Double, canvas: CGSize) -> CIImage? {
         var result: CIImage?
         for title in titles where title.time.start <= t && t < title.time.end {
-            guard let r = TitleRenderer.shared.render(title.text, style: title.style,
-                                                      scale: title.transform.scale, canvas: canvas) else { continue }
-            let f = r.frame(transform: title.transform, canvas: canvas)
-            // In/out animation: fade, grow from its centre, rise into place.
+            // In/out animation: fade, grow from its centre, move into place, focus, type out.
             let a = TextAnimation.state(at: t - title.time.start, length: title.time.duration,
                                         in: title.animateIn, out: title.animateOut)
-            guard a.opacity > 0.001 else { continue }
+            guard a.opacity > 0.001,
+                  let r = TitleRenderer.shared.render(title.text, style: title.style, scale: title.transform.scale,
+                                                      canvas: canvas, reveal: a.reveal) else { continue }
+            let f = r.frame(transform: title.transform, canvas: canvas)
             let unit = min(canvas.width, canvas.height) / 1080
             let cx = f.midX, cy = canvas.height - f.midY        // centre, Core Image coordinates
             var placed = CIImage(cgImage: r.image)
@@ -267,7 +267,10 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
                     .concatenating(CGAffineTransform(scaleX: a.scale, y: a.scale))
                     .concatenating(CGAffineTransform(translationX: cx, y: cy)))
             }
-            if a.rise != 0 { placed = placed.transformed(by: CGAffineTransform(translationX: 0, y: a.rise * unit)) }
+            if a.rise != 0 || a.shift != 0 {
+                placed = placed.transformed(by: CGAffineTransform(translationX: a.shift * unit, y: a.rise * unit))
+            }
+            if a.blur > 0.1 { placed = placed.applyingGaussianBlur(sigma: a.blur * unit / 2) }
             if a.opacity < 1 {
                 placed = placed.applyingFilter("CIColorMatrix", parameters: [
                     "inputAVector": CIVector(x: 0, y: 0, z: 0, w: a.opacity)])
