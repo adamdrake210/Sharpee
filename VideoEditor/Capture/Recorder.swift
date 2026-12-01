@@ -8,6 +8,9 @@ import EditorCore
 /// - **Screen & Camera**: the screen and the camera (with the microphone) as two files that start
 ///   at the same moment (REC-006), placed as the screen with a camera bubble over it.
 /// - **Screen only**: the screen, with the microphone if wanted.
+/// - **Voice only**: just the microphone, for a voiceover: the video plays (silently, unless
+///   asked) from the playhead while you talk, and the take goes on a "Voiceover" sound layer
+///   there, with the footage's own sound turned down under it if wanted.
 ///
 /// Pick the devices, count down 3-2-1, record (pause and resume as you like), stop. Takes are
 /// saved into the project's `recordings` folder as they're recorded, then placed into the scene
@@ -17,16 +20,37 @@ import EditorCore
 @MainActor
 @Observable
 final class Recorder {
-    enum Mode: String, CaseIterable { case camera, screenAndCamera, screenOnly
+    enum Mode: String, CaseIterable { case camera, screenAndCamera, screenOnly, voice
         var name: String {
             switch self {
             case .camera: "Camera"
             case .screenAndCamera: "Screen & Camera"
             case .screenOnly: "Screen only"
+            case .voice: "Voice only"
             }
         }
-        var usesCamera: Bool { self != .screenOnly }
-        var usesScreen: Bool { self != .camera }
+        var usesCamera: Bool { self == .camera || self == .screenAndCamera }
+        var usesScreen: Bool { self == .screenAndCamera || self == .screenOnly }
+    }
+
+    /// Voice only: what happens to the video's own sound under the voiceover.
+    enum FootageSound: String, CaseIterable {
+        case keep, lower, mute
+        var name: String {
+            switch self {
+            case .keep: "Keep"
+            case .lower: "Lower to 30%"
+            case .mute: "Mute"
+            }
+        }
+        /// The footage's volume under the voiceover (nil = unchanged).
+        var volume: Double? {
+            switch self {
+            case .keep: nil
+            case .lower: 0.3
+            case .mute: 0
+            }
+        }
     }
     enum Phase: Equatable { case idle, previewing, countdown(Int), recording, paused, finishing }
 
@@ -124,6 +148,18 @@ final class Recorder {
     /// The clap check: listening, or what it found.
     private(set) var syncCheck: SyncCheckState = .idle
 
+    /// Voice only: the footage's sound under the voiceover.
+    var footageSound: FootageSound = FootageSound(rawValue: UserDefaults.standard.string(forKey: "RecorderFootageSound") ?? "") ?? .lower {
+        didSet { UserDefaults.standard.set(footageSound.rawValue, forKey: "RecorderFootageSound") }
+    }
+    /// Voice only: hear the video while recording (needs headphones, or the microphone picks
+    /// it up). Off: it plays silently, so you can still watch it to time your words.
+    var hearVideo: Bool = UserDefaults.standard.bool(forKey: "RecorderHearVideo") {
+        didSet { UserDefaults.standard.set(hearVideo, forKey: "RecorderHearVideo") }
+    }
+    /// The video is playing along with the take (recording over playback, or a voiceover).
+    @ObservationIgnored private var playingAlong = false
+
     /// Hide the editor while recording the screen (REC-008).
     var hideWindow: Bool = UserDefaults.standard.object(forKey: "RecorderHideWindow") as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideWindow, forKey: "RecorderHideWindow") }
@@ -173,7 +209,7 @@ final class Recorder {
             problem = "Video Editor isn't allowed to use the camera. Turn it on in System Settings ▸ Privacy & Security ▸ Camera."
             return
         }
-        if (overPlayback == nil || overPlaybackMic) && (micID != nil || mode.usesCamera), !(await Self.allowed(.audio)) {
+        if (overPlayback == nil || overPlaybackMic) && (micID != nil || mode.usesCamera || mode == .voice), !(await Self.allowed(.audio)) {
             problem = "Video Editor isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone."
             return
         }
@@ -195,6 +231,11 @@ final class Recorder {
         if mode.usesCamera, cameraID == nil || !devices.cameras.contains(where: { $0.id == cameraID }) {
             let iPhone = CaptureDevices.cameraDevices().first { $0.deviceType == .continuityCamera }
             cameraID = (iPhone ?? CaptureDevices.cameraDevices().first)?.uniqueID
+        }
+        if mode == .voice, devices.microphones.isEmpty {
+            restarting = false
+            problem = "No microphone found."
+            return
         }
         if micID == nil || !devices.microphones.contains(where: { $0.id == micID }) {
             micID = AVCaptureDevice.default(for: .audio)?.uniqueID ?? devices.microphones.first?.id
@@ -309,7 +350,16 @@ final class Recorder {
             playbackHostStart = now
             syncLog = []
             let start = now
+            playingAlong = true
             Task { await session.playback?.play(from: over.start, atHostTime: start) }
+        } else if mode == .voice, let session, let playback = session.playback, startTime < session.duration - 0.1 {
+            // A voiceover: the video plays from the playhead as you talk (silently unless asked:
+            // the microphone would hear the speakers), starting with the take.
+            now += 0.4
+            let start = now, from = startTime
+            playback.player.isMuted = !hearVideo
+            playingAlong = true
+            Task { await playback.play(from: from, atHostTime: start) }
         }
         writers = []
         switch mode {
@@ -331,6 +381,11 @@ final class Recorder {
             writers = [writer]
             screen?.writer = writer
             capture?.writer = writer          // just the microphone's sound
+        case .voice:
+            // A sound file, starting exactly with the playback.
+            let writer = RecordingWriter(url: base.url(" voice", ext: "m4a"), expectsAudio: true, sharedStart: now, audioOnly: true)
+            writers = [writer]
+            capture?.writer = writer
         }
         if computerSound {
             soundWriter = RecordingWriter(url: base.url(" computer sound", ext: "m4a"), expectsAudio: true,
@@ -378,10 +433,10 @@ final class Recorder {
         if phase == .recording {
             writers.forEach { $0.pause(at: now) }
             soundWriter?.pause(at: now)
-            if overPlayback != nil { session?.playback?.pause() }        // the scene pauses too
+            if playingAlong { session?.playback?.pause() }               // the scene pauses too
             phase = .paused
         } else if phase == .paused {
-            if overPlayback != nil {
+            if playingAlong {
                 now += 0.15                                               // both carry on together
                 session?.playback?.resume(atHostTime: now)
             }
@@ -395,7 +450,9 @@ final class Recorder {
     func stop() async {
         guard phase == .recording || phase == .paused, !writers.isEmpty else { return }
         phase = .finishing
-        if overPlayback != nil { session?.playback?.pause() }
+        if playingAlong { session?.playback?.pause() }
+        playingAlong = false
+        session?.playback?.player.isMuted = false
         capture?.writer = nil
         screen?.writer = nil
         soundCapture?.writer = nil
@@ -409,14 +466,17 @@ final class Recorder {
         let wrote = writers
         writers = []
         showEditor()
-        if let session, finished.count == wrote.count, let over = overPlayback, let url = finished.first {
+        if let session, finished.count == wrote.count, mode == .voice, overPlayback == nil, let url = finished.first {
+            await session.placeVoiceover(url, at: startTime, footage: footageSound.volume)
+        } else if let session, finished.count == wrote.count, let over = overPlayback, let url = finished.first {
             await session.placeOverPlayback(url, start: over.start, withSound: overPlaybackMic && micID != nil,
                                             computerSound: computerSoundFile)
         } else if let session, finished.count == wrote.count {
             await session.placeTake(finished, mode: mode, placement: placement, sound: sound, at: startTime,
                                     computerSound: computerSoundFile)
         } else {
-            problem = wrote.compactMap(\.failure).first?.localizedDescription ?? "Nothing was recorded (no picture arrived)."
+            problem = wrote.compactMap(\.failure).first?.localizedDescription
+                ?? (mode == .voice ? "Nothing was recorded (no sound arrived from the microphone)." : "Nothing was recorded (no picture arrived).")
         }
         phase = testSources.isEmpty ? .previewing : .idle
         testSources = []
@@ -520,6 +580,9 @@ final class Recorder {
             // -testScreenSize 1000x1600: a pretend window instead of a display.
             let size = (UserDefaults.standard.string(forKey: "testScreenSize") ?? "2880x1800").split(separator: "x").compactMap { Int($0) }
             testSources = [TestPatternSource(width: size.first ?? 2880, height: size.last ?? 1800, withSound: true)]
+        case .voice:
+            // A tone for the microphone (its pictures are ignored by the sound-only file).
+            testSources = [TestPatternSource(width: 16, height: 16, withSound: true)]
         }
         let wasHide = hideWindow
         hideWindow = false
@@ -585,6 +648,27 @@ extension EditorSession {
               let now = Recordings.placement(of: source, in: video) else { return }
         perform(Recordings.switchOperations(media, sound: recorder.sound, video: videoID, project: project),
                 label: now == .scene ? "Make recording a layer" : "Put recording into the scene")
+    }
+}
+
+extension EditorSession {
+    /// Puts a voiceover (Voice only) on a "Voiceover" layer at `time`, turning the footage
+    /// down to `footage` under it (nil = leave it). One undo step; it's attached to the words
+    /// there, so it moves with them when earlier parts are cut.
+    func placeVoiceover(_ url: URL, at time: Double, footage: Double?) async {
+        guard let packageURL else { return }
+        do {
+            var source = try await MediaFiles.probe(url)
+            let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
+            source.location = .recorded(relativePath: relative)
+            source.name = url.deletingPathExtension().lastPathComponent
+            source.kind = .audio
+            perform(Recordings.voiceoverOperations(source, at: time, footageVolume: footage, video: videoID, project: project),
+                    label: "Record voiceover")
+            seek(to: time + 0.01)
+        } catch {
+            lastError = "The voiceover was saved (in the project's recordings folder) but couldn't be added: \(error.localizedDescription)"
+        }
     }
 }
 

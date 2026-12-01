@@ -242,6 +242,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   full-frame layer) and the camera as a bubble bottom-right over it, playing the microphone.
   Screen only can record the microphone too. The first time, macOS asks for Screen Recording
   permission (System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording).
+- **Record ▾ ▸ Voice only…** (a voiceover): just the microphone. After the 3-2-1 the video
+  plays from the playhead while you talk (silently, so the mic doesn't pick it up; tick **Hear
+  the video while recording** with headphones), and Stop (⌘⇧R) ends it. The take
+  ("Take 3 voice.m4a") goes on a **Voiceover** sound layer from the playhead, attached to the
+  words there; the video's timing doesn't change. **Video's own sound under it:** Keep, Lower to
+  30% (the default) or Mute, for exactly that stretch (one undo step with the take). Pause
+  pauses the video too.
 - **Record a display, an app or a window:** the recorder's Record menu lists the whole
   displays, then **apps** (Chrome, Zed, Slack: the screen they're on, showing only their
   windows) and single **windows** (just that window at its own size, even when moved or

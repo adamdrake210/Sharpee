@@ -260,6 +260,34 @@ extension Recordings {
     /// `time` is in the video as it is *after* the take went in (`project` should include it).
     public static func computerSoundOperations(_ source: SourceMedia, at time: Double, video videoID: VideoID,
                                                project: Project) -> [EditOperation] {
+        soundLayerOperations(source, at: time, layerName: computerSoundLayer, video: videoID, project: project)
+    }
+
+    public static let computerSoundLayer = "Computer sound"
+    public static let voiceoverLayer = "Voiceover"
+
+    /// The edit that puts a voiceover (a sound-only take recorded from the playhead) on a
+    /// "Voiceover" layer at `time`, attached to the words there. `footageVolume` (e.g. 0.3, or 0
+    /// to mute) turns the video's own sound down under it; nil leaves it.
+    public static func voiceoverOperations(_ source: SourceMedia, at time: Double, footageVolume: Double?,
+                                           video videoID: VideoID, project: Project) -> [EditOperation] {
+        // The footage is turned down first: that splits its scenes, and the voiceover is then
+        // attached to the words of the video as it is after that.
+        var ops: [EditOperation] = []
+        var after = project
+        if let footageVolume, let video = project.video(videoID) {
+            let duration = ResolvedVideo(project: project, video: video).duration
+            let start = max(0, min(time, duration))
+            let end = min(duration, start + source.duration)
+            let turnDown = EditOperation.setRangeVolume(videoID, TimeRange(start, end), footageVolume)
+            if end - start > 0.05, (try? after.apply(turnDown)) != nil { ops.append(turnDown) }
+        }
+        return ops + soundLayerOperations(source, at: time, layerName: voiceoverLayer, video: videoID, project: after)
+    }
+
+    /// A sound file on a free layer called `layerName` (or a new one), from `time`.
+    private static func soundLayerOperations(_ source: SourceMedia, at time: Double, layerName: String,
+                                             video videoID: VideoID, project: Project) -> [EditOperation] {
         guard let video = project.video(videoID) else { return [] }
         let resolved = ResolvedVideo(project: project, video: video)
         let start = max(0, min(time, resolved.duration))
@@ -271,20 +299,18 @@ extension Recordings {
         case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
         case .absolute(let t): .absolute(t + span.duration)
         }
-        // A free "Computer sound" layer, or a new one.
+        // A free layer of that name, or a new one.
         let free = video.layers.last { layer in
-            layer.kind == .sound && layer.name == computerSoundLayer
+            layer.kind == .sound && layer.name == layerName
                 && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
         }
         let layerID: LayerID
         if let free { layerID = free.id } else {
-            let layer = Layer(name: computerSoundLayer, kind: .sound)
+            let layer = Layer(name: layerName, kind: .sound)
             ops.append(.addLayer(videoID, layer))
             layerID = layer.id
         }
         ops.append(.insertItem(videoID, layerID, item))
         return ops
     }
-
-    public static let computerSoundLayer = "Computer sound"
 }

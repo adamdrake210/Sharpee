@@ -1785,3 +1785,33 @@ extension Fragment.Paste {
         #expect(try JSONDecoder().decode(TitleStyle.self, from: JSONEncoder().encode(full)) == full)
     }
 }
+
+@MainActor @Suite struct VoiceoverTests {
+    private func voice(_ seconds: Double) -> SourceMedia {
+        SourceMedia(name: "Take 1 voice", location: .recorded(relativePath: "recordings/Take 1 voice.m4a"),
+                    kind: .audio, duration: seconds, fps: 30, pixelWidth: 0, pixelHeight: 0)
+    }
+
+    @Test func goesOnAVoiceoverLayerAndLowersTheFootage() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let before = ResolvedVideo(project: p, video: p.videos[0]).duration
+        for op in Recordings.voiceoverOperations(voice(3), at: 2, footageVolume: 0.3, video: vid, project: p) { try p.apply(op) }
+        let layer = try #require(p.videos[0].layers.first { $0.name == Recordings.voiceoverLayer })
+        #expect(layer.kind == .sound && layer.items.count == 1)
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        let span = try #require(r.itemTimes[layer.items[0].id])
+        #expect(abs(span.start - 2) < 1e-9 && abs(span.duration - 3) < 1e-9)
+        #expect(abs(r.duration - before) < 1e-9)                            // the video's timing is unchanged
+        // The footage is at 30% under the voiceover, and full volume elsewhere.
+        for placed in r.segments {
+            let mid = placed.timeline.start + placed.timeline.duration / 2
+            #expect(placed.segment.volume == (span.contains(mid) ? 0.3 : nil))
+        }
+    }
+
+    @Test func keepingTheFootageSoundLeavesItAlone() throws {
+        var (p, vid, _) = makeSimpleProject()
+        for op in Recordings.voiceoverOperations(voice(3), at: 2, footageVolume: nil, video: vid, project: p) { try p.apply(op) }
+        #expect(p.videos[0].spine.allSatisfy { $0.volume == nil })
+    }
+}

@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import EditorCore
 
-/// Record ▸ Camera / Screen & Camera / Screen only: the recorder panel (REC-001, REC-005, REC-008).
+/// Record ▸ Camera / Screen & Camera / Screen only / Voice only: the recorder panel (REC-001, REC-005, REC-008).
 struct RecorderPanel: View {
     let session: EditorSession
     @Environment(\.dismiss) private var dismiss
@@ -23,7 +23,9 @@ struct RecorderPanel: View {
                 Label(warning, systemImage: "externaldrive.badge.exclamationmark").font(.system(size: 12)).foregroundStyle(.orange)
             }
             devicePickers
-            if recorder.overPlayback == nil { placementPicker }
+            if recorder.overPlayback == nil {
+                if recorder.mode == .voice { voiceoverOptions } else { placementPicker }
+            }
             controls
         }
         .padding(16)
@@ -43,6 +45,13 @@ struct RecorderPanel: View {
                 VStack(spacing: 6) {
                     Image(systemName: "display").font(.system(size: 40))
                     Text(screenLabel).font(.system(size: 13))
+                }
+                .foregroundStyle(.white.opacity(0.8))
+            } else if recorder.mode == .voice {
+                VStack(spacing: 10) {
+                    Image(systemName: "mic.fill").font(.system(size: 40))
+                    Text("Voiceover from \(Timecode.string(session.playhead, decimals: 1))").font(.system(size: 13))
+                    LevelMeter(level: recorder.level).frame(width: 240, height: 10)
                 }
                 .foregroundStyle(.white.opacity(0.8))
             }
@@ -247,6 +256,28 @@ struct RecorderPanel: View {
         .disabled(recorder.isRecording)
     }
 
+    // MARK: Voiceover (Voice only)
+
+    private var voiceoverOptions: some View {
+        @Bindable var recorder = recorder
+        return VStack(alignment: .leading, spacing: 6) {
+            Picker("Video's own sound under it", selection: $recorder.footageSound) {
+                ForEach(Recorder.FootageSound.allCases, id: \.self) { Text($0.name).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Toggle("Hear the video while recording", isOn: $recorder.hearVideo)
+                .font(.system(size: 12))
+            Text(recorder.hearVideo
+                 ? "Use headphones, or the microphone will pick up the video playing from the speakers."
+                 : "The video plays silently from the playhead while you talk, so you can time your words to it.")
+                .font(.system(size: 11)).foregroundStyle(recorder.hearVideo ? .orange : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(placementHint)
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .disabled(recorder.isRecording)
+    }
+
     // MARK: Buttons
 
     private var controls: some View {
@@ -285,6 +316,7 @@ extension RecorderPanel {
         case (.screenAndCamera, .layer): return "The screen goes over the video from \(at), full frame, with your camera as a bubble on top."
         case (.screenOnly, .scene): return "The screen goes into the video at the playhead (\(at)); the rest moves later."
         case (.screenOnly, .layer): return "The screen goes over the video from \(at), full frame."
+        case (.voice, _): return "Goes on a \"Voiceover\" sound layer from the playhead (\(at)); the video's timing doesn't change. Stop (⌘⇧R) when you're done."
         }
     }
 }
