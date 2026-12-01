@@ -80,6 +80,8 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
                     duration: 3600, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
     }
     public var isBlank: Bool { kind == .blank }
+    /// Filmed upright (e.g. an iPhone held in portrait): taller than wide as it's shown.
+    public var isPortrait: Bool { kind != .audio && !isBlank && pixelHeight > pixelWidth }
     /// A still image has no length; it's treated as an hour long, so it can be shown for
     /// as long as needed.
     public static let stillDuration: Double = 3600
@@ -195,6 +197,8 @@ public struct Canvas: Codable, Sendable, Hashable {
     public var height: Int
     public static let landscape = Canvas(width: 1920, height: 1080)
     public static let portrait = Canvas(width: 1080, height: 1920)
+    /// Taller than wide: a vertical video (a Short).
+    public var isVertical: Bool { height > width }
 }
 
 public enum VideoKind: String, Codable, Sendable { case longForm, short }
@@ -212,6 +216,14 @@ public struct Video: Codable, Sendable, Identifiable, Hashable {
     /// A vertical video's crop follows the speaker's face (SHORT-004). nil = yes for Shorts.
     public var followFace: Bool?
     public var followsFace: Bool { followFace ?? (kind == .short) }
+
+    /// Turns the video into a vertical Short (9:16, 1080×1920) or a landscape video (16:9,
+    /// 1920×1080). The footage fills the new frame; positions of titles and overlays are kept
+    /// as fractions of the frame, so they stay roughly where they were.
+    public mutating func setVertical(_ vertical: Bool) {
+        canvas = vertical ? .portrait : .landscape
+        kind = vertical ? .short : .longForm
+    }
 
     public init(name: String, kind: VideoKind = .longForm, canvas: Canvas = .landscape) {
         self.name = name; self.kind = kind; self.canvas = canvas

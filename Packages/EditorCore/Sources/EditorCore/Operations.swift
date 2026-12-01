@@ -31,6 +31,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%                // the whole scene containing that piece
     case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
     case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
+    case setVertical(VideoID, Bool)                                 // Short 9:16 or landscape 16:9
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
@@ -223,6 +224,9 @@ extension Project {
         case .setFollowFace(let videoID, let on):
             try editVideo(videoID) { video, _ in video.followFace = on }
 
+        case .setVertical(let videoID, let vertical):
+            try editVideo(videoID) { video, _ in video.setVertical(vertical) }
+
         case .setKenBurns(let videoID, let segmentID, let kenBurns):
             try editVideo(videoID) { video, _ in
                 guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
@@ -269,7 +273,9 @@ extension Project {
             guard source(segment.source) != nil else { throw EditError.unknownSource }
             guard segment.range.duration > 0.05 else { throw EditError.emptyMedia }
             try editVideo(videoID) { video, project in
+                let wasEmpty = Self.hasNoFootage(video, project)
                 try Spine.insertScene(in: &video, project: project, segment: segment, at: time)
+                if wasEmpty, let s = project.source(segment.source) { Self.takeShape(of: s, video: &video) }
             }
 
         case .insertScenes(let videoID, let pieces, let time, let transitionOut):
@@ -293,8 +299,10 @@ extension Project {
             guard media.duration > 0 else { throw EditError.emptyMedia }
             guard videos.contains(where: { $0.id == videoID }) else { throw EditError.unknownVideo }
             if source(media.id) == nil { sources.append(media) }
-            try editVideo(videoID) { video, _ in
+            try editVideo(videoID) { video, project in
+                let wasEmpty = Self.hasNoFootage(video, project)
                 video.spine.append(Segment(source: media.id, range: TimeRange(0, media.duration)))
+                if wasEmpty { Self.takeShape(of: media, video: &video) }
             }
 
         case .addVideo(let video):
@@ -350,6 +358,19 @@ extension Project {
     }
 
     /// Runs `body` on a copy of the video and stores it back.
+    /// A video with nothing filmed in it yet (empty, or only blank scenes).
+    private static func hasNoFootage(_ video: Video, _ project: Project) -> Bool {
+        video.spine.allSatisfy { project.source($0.source)?.isBlank ?? true }
+    }
+
+    /// The first footage put into a video sets its shape: a clip filmed upright makes it a
+    /// vertical Short, so phone footage fills the frame instead of being cropped to landscape.
+    /// (Only that way round: landscape footage leaves a video as it is.) Undoing the drop
+    /// undoes this too; the format menu under the preview switches it back by hand.
+    private static func takeShape(of source: SourceMedia, video: inout Video) {
+        if source.isPortrait, source.kind != .image, !video.canvas.isVertical { video.setVertical(true) }
+    }
+
     private mutating func editVideo(_ id: VideoID, _ body: (inout Video, Project) throws -> Void) throws {
         guard let i = videos.firstIndex(where: { $0.id == id }) else { throw EditError.unknownVideo }
         var video = videos[i]

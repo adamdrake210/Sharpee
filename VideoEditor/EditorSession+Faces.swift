@@ -13,7 +13,9 @@ extension EditorSession {
         for video in project.videos where video.followsFace {
             for segment in video.spine {
                 guard let source = project.source(segment.source), !source.isBlank,
-                      source.kind != .audio, source.kind != .image, !needed.contains(where: { $0.id == source.id }) else { continue }
+                      source.kind != .audio, source.kind != .image, !needed.contains(where: { $0.id == source.id }),
+                      // Footage filmed upright fills a Short already: no face to follow sideways.
+                      !source.isPortrait else { continue }
                 needed.append(source)
             }
         }
@@ -51,5 +53,19 @@ extension EditorSession {
 
     func setFollowFace(_ on: Bool) {
         perform(.setFollowFace(videoID, on), label: on ? "Follow face" : "Centre the crop")
+    }
+
+    /// Makes the open video a vertical Short (9:16) or a landscape video (16:9). One undo step.
+    func setVertical(_ vertical: Bool) {
+        guard vertical != video.canvas.isVertical else { return }
+        perform(.setVertical(videoID, vertical), label: vertical ? "Make Short (9:16)" : "Make Landscape (16:9)")
+    }
+
+    /// Whether a recording is wider than the open video's frame, so there's a choice of what
+    /// part of it to show (phone footage filmed upright already fits a Short exactly).
+    func hasRoomToCrop(_ source: SourceMedia) -> Bool {
+        guard source.pixelWidth > 0, source.pixelHeight > 0 else { return true }
+        let canvas = video.canvas
+        return Double(source.pixelWidth) / Double(source.pixelHeight) > Double(canvas.width) / Double(canvas.height) * 1.05
     }
 }

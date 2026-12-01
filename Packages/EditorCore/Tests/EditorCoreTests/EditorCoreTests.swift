@@ -1712,3 +1712,35 @@ extension Fragment.Paste {
         #expect(throws: SyncCheck.Failure.noClapSeen) { try SyncCheck.pictureDelay(sound: s, motion: still) }
     }
 }
+
+@MainActor @Suite struct VideoShapeTests {
+    private func clip(width: Int, height: Int) -> SourceMedia {
+        SourceMedia(name: "clip.mov", location: .referenced(path: "/clip.mov", bookmark: nil), kind: .camera,
+                    duration: 10, fps: 30, pixelWidth: width, pixelHeight: height)
+    }
+
+    @Test func portraitFootageMakesAnEmptyVideoVertical() throws {
+        let editor = Editor(project: Project.empty(name: "Phone"))
+        let id = editor.project.videos[0].id
+        try editor.apply(.appendMedia(id, clip(width: 1080, height: 1920)), label: "Add")
+        #expect(editor.project.video(id)!.canvas == .portrait && editor.project.video(id)!.kind == .short)
+        // A second clip doesn't change it, whatever its shape.
+        try editor.apply(.appendMedia(id, clip(width: 1920, height: 1080)), label: "Add")
+        #expect(editor.project.video(id)!.canvas == .portrait)
+        // Switched back by hand (one undo step).
+        try editor.apply(.setVertical(id, false), label: "Landscape")
+        #expect(editor.project.video(id)!.canvas == .landscape && editor.project.video(id)!.kind == .longForm)
+        editor.undo()
+        #expect(editor.project.video(id)!.canvas == .portrait)
+    }
+
+    @Test func landscapeFootageLeavesTheVideoAlone() throws {
+        let editor = Editor(project: Project.empty(name: "Talk"))
+        let id = editor.project.videos[0].id
+        try editor.apply(.appendMedia(id, clip(width: 1920, height: 1080)), label: "Add")
+        #expect(editor.project.video(id)!.canvas == .landscape && editor.project.video(id)!.kind == .longForm)
+        // Portrait footage added later doesn't flip a video that already has footage.
+        try editor.apply(.appendMedia(id, clip(width: 1080, height: 1920)), label: "Add")
+        #expect(editor.project.video(id)!.canvas == .landscape)
+    }
+}

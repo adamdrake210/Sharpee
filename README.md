@@ -289,6 +289,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   the project name at the top left ▸ **New Short from Selection**. It plays that stretch of the
   edited long-form (its cuts, zooms and volumes carry over), with the titles, images, music and
   captions over it, and opens.
+- **Landscape or Short:** the button under the preview shows the open video's shape
+  (**16:9** or **9:16 Short**); click it to switch (one ⌘Z undoes it). A new project whose first
+  clip was filmed upright (phone held in portrait) becomes a 9:16 Short by itself, so the
+  footage fills the frame.
 - **Reframing (SHORT-004):** a Short's vertical crop **follows the speaker's face**. Each
   recording is looked at once in the background (Vision face detection 4× a second; a 9½-min
   recording takes about 30 s, shown in Jobs) and cached in the project; the path ignores small

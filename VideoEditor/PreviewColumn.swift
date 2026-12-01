@@ -568,7 +568,7 @@ struct TransportBar: View {
                 Text("/ \(Timecode.string(session.duration))")
                     .foregroundStyle(Color(Theme.secondaryLabel))
                 Spacer()
-                Text(formatLabel).foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 12))
+                ShapeMenu(session: session, detail: formatLabel)
                 if session.video.canvas.height > session.video.canvas.width {
                     SafeZonesToggle()
                 }
@@ -598,6 +598,33 @@ struct TransportBar: View {
     }
 }
 
+
+/// The video's shape, under the preview: "16:9" (landscape, for YouTube) or "9:16 Short"
+/// (vertical, e.g. for phone footage filmed upright). Click to switch; the footage fills the
+/// new frame (a landscape recording in a Short is cropped to its middle, or follows the face).
+struct ShapeMenu: View {
+    let session: EditorSession
+    /// Size and frame rate, e.g. "1080p · 30 fps".
+    let detail: String
+
+    var body: some View {
+        let vertical = session.video.canvas.isVertical
+        Menu {
+            // Toggles show a tick next to the current shape.
+            Toggle("Landscape 16:9 (YouTube video)", isOn: Binding(get: { !vertical }, set: { if $0 { session.setVertical(false) } }))
+            Toggle("Vertical 9:16 (Short)", isOn: Binding(get: { vertical }, set: { if $0 { session.setVertical(true) } }))
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: vertical ? "rectangle.portrait" : "rectangle")
+                Text(vertical ? "9:16 Short" : "16:9").fontWeight(.medium)
+                Text("· \(detail)").foregroundStyle(Color(Theme.secondaryLabel))
+            }
+            .font(.system(size: 12))
+        }
+        .menuStyle(.button).buttonStyle(.bordered).controlSize(.small).fixedSize()
+        .help("The video's shape: landscape 16:9 or a vertical 9:16 Short. Click to change it.")
+    }
+}
 
 /// Where YouTube's own buttons and text sit over a Short on a phone (roughly): the top bar, the
 /// title, description and sound at the bottom, and the like / comment / share buttons down the

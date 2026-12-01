@@ -34,7 +34,7 @@ struct SceneInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
-                    if session.video.canvas.height > session.video.canvas.width { FramingSection(session: session, placed: placed) }
+                    if session.video.canvas.isVertical, source.map(session.hasRoomToCrop) ?? true { FramingSection(session: session, placed: placed) }
                     if let source, case .recorded = source.location {
                         RecordingPlacementSection(session: session, source: source, isScene: true)
                     }
