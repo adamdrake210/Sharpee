@@ -412,6 +412,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   intro clip and the music over it. Pasted (or inserted from a combo), scenes go in as new
   scenes at the scene boundary nearest the playhead (within 1 s), otherwise splitting the
   scene there; the items keep their timing relative to them. Delete deletes them too.
+- **A take's camera and computer sound come along:** copying a scene (e.g. a 5 s piece of a
+  screen take split out with S) also copies the bits of anything locked to it that play over
+  it (the camera, the computer sound), just for that stretch. Paste puts all three in
+  together, in sync; the pasted bits are ordinary (unlocked) items. No need to select the
+  layers: select just the scene. (Selecting a locked item itself still copies all of it.)
 - Sounds and videos on layers stop at the end of the video (music running past the end used
   to stop playback and export with an AVFoundation error).
 

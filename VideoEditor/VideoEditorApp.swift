@@ -426,6 +426,15 @@ enum LaunchOptions {
                 app.session.copyItems()
                 for t in times { app.session.seek(to: t); app.session.pasteItems() }
             }
+            // -testCopyScene 110: selects the scene piece at 110 s, copies it (⌘C) and pastes it
+            // at the very start (⌘V), with whatever is locked to it.
+            if defaults.object(forKey: "testCopyScene") != nil,
+               let placed = app.session.resolved.segment(at: defaults.double(forKey: "testCopyScene")) {
+                app.session.select(items: [], scenes: [placed.segment.id])
+                _ = app.session.copyItems()
+                app.session.seek(to: 0)
+                app.session.pasteItems()
+            }
             // -testPasteImage "12|/path/a.png;20|/path/b.jpg": puts each file's image (as TIFF,
             // like Preview does) on a private test pasteboard and pastes it at that time, as ⌘V
             // with an image copied. (Never the real clipboard: that's Adam's.)

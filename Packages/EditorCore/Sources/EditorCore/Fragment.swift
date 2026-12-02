@@ -101,6 +101,33 @@ public struct Fragment: Codable, Sendable, Hashable {
                                          transitionOut: next?.transition, sources: sources))
         }
 
+        // What's locked to a copied scene's footage (a take's camera, its computer sound) comes
+        // along for just that stretch: each bit of it playing over the scene becomes a copy of
+        // its own, unlocked (a pasted copy of footage is a repeat, which locked items don't
+        // follow). Not for a locked item that was itself selected: that's copied whole above.
+        for scene in foundScenes {
+            let span = TimeRange(scene.start, scene.start + scene.length)
+            for (l, layer) in video.layers.enumerated() {
+                for item in layer.items where item.speechSync != nil && !wanted.contains(item.id) {
+                    guard case .media(let id, _) = item.content else { continue }
+                    for piece in resolved.lockedPieces[item.id] ?? [] {
+                        let a = max(piece.timeline.start, span.start), b = min(piece.timeline.end, span.end)
+                        guard b - a > 0.05 else { continue }
+                        var bit = item
+                        bit.id = ItemID()
+                        bit.speechSync = nil
+                        bit.content = .media(id, speechLocked: false)
+                        let offset = piece.recordingStart + (a - piece.timeline.start)
+                        bit.mediaOffset = offset > 0.001 ? offset : nil
+                        bit.fadeIn = nil
+                        bit.fadeOut = nil
+                        found.append((Part(item: bit, start: a, length: b - a, layerID: layer.id, layerKind: layer.kind,
+                                           layerName: layer.name, source: project.source(id)), l, TimeRange(a, b)))
+                    }
+                }
+            }
+        }
+
         let starts = found.map(\.time.start) + foundScenes.map(\.start)
         guard let first = starts.min() else { return nil }
         found.sort { ($0.layer, $0.time.start) < ($1.layer, $1.time.start) }

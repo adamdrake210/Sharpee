@@ -2005,6 +2005,40 @@ extension Fragment.Paste {
         #expect(abs((r.lockedPieces[a.id]?.first?.recordingStart ?? 0) - 1) < 1e-6)
     }
 
+    /// Copying a piece of a take (split out with S) copies the camera and computer sound
+    /// locked to it for just that stretch, so pasting it elsewhere brings them along.
+    @Test func copyingAPieceOfATakeBringsItsCameraAndComputerSound() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let (screen, camera, sound) = files()
+        for op in Recordings.placeScreenAndCamera(screen: screen, camera: camera, placement: .scene, sound: .both,
+                                                  at: 15, video: vid, project: p) { try p.apply(op) }
+        for op in Recordings.computerSoundOperations(sound, at: 15, take: screen.id, video: vid, project: p) { try p.apply(op) }
+        // The piece 2–5 s into the take (timeline 17–20) as a scene of its own.
+        try p.apply(.split(vid, at: 17)); try p.apply(.split(vid, at: 20))
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        let piece = try #require(r.segments.first { abs($0.timeline.start - 17) < 1e-6 }).segment.id
+        let copied = try #require(Fragment(items: [ItemID](), scenes: [piece], resolved: r, project: p))
+        #expect(copied.scenes.count == 1)
+        #expect(copied.parts.count == 2)                       // the camera and the computer sound
+        for part in copied.parts {
+            #expect(part.start == 0 && abs(part.length - 3) < 1e-6)
+            #expect(part.item.speechSync == nil && abs((part.item.mediaOffset ?? 0) - 2) < 1e-6)
+        }
+        // Pasted at the start: the scene and both bits play there together, 2 s into their files.
+        let paste = copied.pasteOperations(into: p, video: vid, at: 0)
+        for op in paste.ops { try p.apply(op) }
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.segments[0].segment.range == TimeRange(2, 5))
+        for id in paste.items {
+            let t = try #require(r.itemTimes[id])
+            #expect(abs(t.start) < 1e-6 && abs(t.end - 3) < 1e-6)
+        }
+        // The originals are still locked to the take, now 3 s later.
+        let locked = p.videos[0].layers.flatMap(\.items).filter { $0.speechSync != nil }
+        #expect(locked.count == 2)
+        for item in locked { #expect(abs((r.itemTimes[item.id]?.start ?? 0) - 18) < 1e-6) }
+    }
+
     /// Background blur on a camera take on a layer stays on through edits: it's kept when the
     /// take is cut or split, and project files from before it existed still open.
     @Test func aLockedCameraTakeKeepsItsBlur() throws {
