@@ -503,6 +503,9 @@ undoable.
   copy of the recording's sound in the background (Jobs shows "Studio Sound"; about a second
   per minute of sound, plus decoding), kept in the package's `cache/voice` (about 2 MB per
   minute); until it's ready the recording plays its own sound, and export waits for it.
+  **Voiceovers too:** select a voiceover (or any recorded sound on a layer, not library music)
+  and its inspector has the same **Voice** section. A voiceover recorded in several takes has
+  **Same for All N Takes on Voiceover**, to give every take the same settings in one step.
 - **Animation ▸ Ken Burns:** a slow zoom in or out, or a pan left, right, up or down, across the
   whole scene, with how far it zooms (105–160%). Mostly for photos, but works on video too.
   Cuts inside the scene don't restart it.

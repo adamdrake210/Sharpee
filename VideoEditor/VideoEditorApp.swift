@@ -540,6 +540,14 @@ enum LaunchOptions {
                 app.session.splitAtPlayhead()
                 if defaults.bool(forKey: "testSplitDelete") { app.session.deleteSelection() }
             }
+            // -testVoiceoverStudio YES: selects the first sound on a sound layer (e.g. a voiceover)
+            // and switches Studio Sound on for its recording, as the inspector's Voice section does.
+            if defaults.bool(forKey: "testVoiceoverStudio"),
+               let layer = app.session.video.layers.first(where: { $0.kind == .sound }), let item = layer.items.first,
+               case .media(let id, _) = item.content {
+                app.session.selection = .item(item.id)
+                app.session.setVoiceCleanup(id, VoiceCleanup(studioSound: VoiceCleanup.defaultStrength))
+            }
             // -testTranscriptLayer Voiceover: the transcript shows that layer's words (as the
             // header's Words from menu does). -testCutTranscriptWords "2,4": then selects words
             // 2…4 of the transcript and deletes them.

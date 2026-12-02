@@ -14,7 +14,6 @@ struct SceneInspector: View {
     @State private var amountDraft: Double?
     @State private var zoomDraft: Double?
     @State private var easeDraft: Double?
-    @State private var strengthDraft: Double?
     @State private var blurDraft: Double?
 
     private var segment: Segment { placed.segment }
@@ -41,7 +40,7 @@ struct SceneInspector: View {
                     zoomSection
                     if let source, source.kind.canBlurBackground { blurSection }
                     audioSection
-                    if let source, !source.isBlank, source.kind != .image { voiceSection(source) }
+                    if let source, !source.isBlank, source.kind != .image { VoiceSection(session: session, source: source) }
                     if let source, !source.isBlank, source.kind != .image, source.kind != .audio {
                         SyncSection(session: session, source: source)
                     }
@@ -218,59 +217,6 @@ struct SceneInspector: View {
         }
     }
 
-    // MARK: Voice (AUD-002/003)
-
-    /// Studio Sound and the compressor. They belong to the recording, so they apply to every
-    /// scene cut from it.
-    private func voiceSection(_ source: SourceMedia) -> some View {
-        let cleanup = source.voice ?? VoiceCleanup()
-        let strength = strengthDraft ?? cleanup.studioSound
-        return InspectorSection(title: "Voice") {
-            Toggle("Studio Sound", isOn: Binding(get: { cleanup.studioSound > 0 }, set: { on in
-                var c = cleanup
-                c.studioSound = on ? VoiceCleanup.defaultStrength : 0
-                session.setVoiceCleanup(source.id, c)
-            }))
-            .font(.system(size: 12))
-            .help("Removes background noise and room echo, keeping your voice")
-            if cleanup.studioSound > 0 {
-                HStack(spacing: 8) {
-                    Text("Strength").font(.system(size: 11))
-                    Slider(value: Binding(get: { strength }, set: { strengthDraft = max(0.1, ($0 * 10).rounded() / 10) }),
-                           in: 0.1...1) { editing in
-                        if !editing, let v = strengthDraft {
-                            strengthDraft = nil
-                            var c = cleanup
-                            c.studioSound = v
-                            if c != cleanup { session.setVoiceCleanup(source.id, c) }
-                        }
-                    }
-                    .controlSize(.small)
-                    Text("\(Int((strength * 100).rounded()))%")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(Theme.secondaryLabel))
-                        .frame(width: 36, alignment: .trailing)
-                }
-            }
-            Toggle("Even out loud and quiet words", isOn: Binding(get: { cleanup.compress }, set: { on in
-                var c = cleanup
-                c.compress = on
-                session.setVoiceCleanup(source.id, c)
-            }))
-            .font(.system(size: 12))
-            .help("A compressor: quiet words come up, loud ones go down")
-            if let p = session.cleaningVoice[source.id] {
-                HStack(spacing: 6) {
-                    ProgressView(value: p).controlSize(.small)
-                    Text("Preparing… \(Int(p * 100))%").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                }
-            }
-            Text("Applies to \(source.name) wherever it's used. Lower strength keeps a little of the room, which can sound more natural.")
-                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     // MARK: Animation
 
     private var animationSection: some View {
@@ -427,6 +373,85 @@ struct RecordingPlacementSection: View {
             Button(isScene ? "Make It a Layer" : "Put It into the Scene") { session.switchRecordingPlacement(source.id) }
                 .help(isScene ? "Take it out of the video and lay it over the same moment instead (the video gets shorter again)"
                               : "Insert it into the video where it starts (the rest moves later)")
+        }
+    }
+}
+
+/// Studio Sound and the compressor (AUD-002/003), for a scene's recording or a sound on a layer
+/// (e.g. a voiceover). They belong to the recording, so they apply wherever it's used.
+struct VoiceSection: View {
+    let session: EditorSession
+    let source: SourceMedia
+    /// The layer the sound is on (for a voiceover): its other takes can get the same settings.
+    var layer: Layer? = nil
+    /// The strength while dragging (saved on release).
+    @State private var strengthDraft: Double?
+
+    var body: some View {
+        let cleanup = source.voice ?? VoiceCleanup()
+        let strength = strengthDraft ?? cleanup.studioSound
+        return InspectorSection(title: "Voice") {
+            Toggle("Studio Sound", isOn: Binding(get: { cleanup.studioSound > 0 }, set: { on in
+                var c = cleanup
+                c.studioSound = on ? VoiceCleanup.defaultStrength : 0
+                session.setVoiceCleanup(source.id, c)
+            }))
+            .font(.system(size: 12))
+            .help("Removes background noise and room echo, keeping your voice")
+            if cleanup.studioSound > 0 {
+                HStack(spacing: 8) {
+                    Text("Strength").font(.system(size: 11))
+                    Slider(value: Binding(get: { strength }, set: { strengthDraft = max(0.1, ($0 * 10).rounded() / 10) }),
+                           in: 0.1...1) { editing in
+                        if !editing, let v = strengthDraft {
+                            strengthDraft = nil
+                            var c = cleanup
+                            c.studioSound = v
+                            if c != cleanup { session.setVoiceCleanup(source.id, c) }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text("\(Int((strength * 100).rounded()))%")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color(Theme.secondaryLabel))
+                        .frame(width: 36, alignment: .trailing)
+                }
+            }
+            Toggle("Even out loud and quiet words", isOn: Binding(get: { cleanup.compress }, set: { on in
+                var c = cleanup
+                c.compress = on
+                session.setVoiceCleanup(source.id, c)
+            }))
+            .font(.system(size: 12))
+            .help("A compressor: quiet words come up, loud ones go down")
+            if let p = session.cleaningVoice[source.id] {
+                HStack(spacing: 6) {
+                    ProgressView(value: p).controlSize(.small)
+                    Text("Preparing… \(Int(p * 100))%").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
+            }
+            Text("Applies to \(source.name) wherever it's used. Lower strength keeps a little of the room, which can sound more natural.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                .fixedSize(horizontal: false, vertical: true)
+            let others = otherTakes
+            if !others.isEmpty, others.contains(where: { ($0.voice ?? VoiceCleanup()) != cleanup }) {
+                Button("Same for All \(others.count + 1) Takes on \(layer?.name ?? "This Layer")") {
+                    session.perform(others.map { .setVoiceCleanup($0.id, cleanup) }, label: "Voice settings for all takes")
+                }
+                .controlSize(.small)
+                .help("Give every recording on this layer (e.g. each voiceover take) these Voice settings")
+            }
+        }
+    }
+
+    /// The other recordings on the same layer (e.g. a voiceover recorded in several takes).
+    private var otherTakes: [SourceMedia] {
+        guard let layer else { return [] }
+        var seen: Set<SourceID> = [source.id]
+        return layer.items.compactMap { item in
+            guard case .media(let id, _) = item.content, seen.insert(id).inserted,
+                  let s = session.project.source(id), s.kind != .image, !MediaLibrary.contains(s.location.path) else { return nil }
+            return s
         }
     }
 }

@@ -124,7 +124,7 @@ nonisolated enum CompositionBuilder {
         }
 
         var layerVolumes: [VolumeTrack] = []
-        let layers = try buildLayers(resolved, sources: sources, composition: composition, volumes: &layerVolumes)
+        let layers = try buildLayers(resolved, sources: sources, voices: voices, composition: composition, volumes: &layerVolumes)
 
         // Volumes (AUD-001): the main audio track gets a level per piece (scene volume, or a
         // muted stretch of a clip). Not `setVolume(_:at:)`: AVFoundation slides the volume
@@ -258,7 +258,7 @@ nonisolated enum CompositionBuilder {
     /// returns what the compositor needs to draw the pictures. Sound from layer videos and
     /// sound/music items plays along with the scenes' sound.
     private static func buildLayers(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
-                                    composition: AVMutableComposition, volumes: inout [VolumeTrack]) throws -> LayerOverlays? {
+                                    voices: [SourceID: AVAssetTrack], composition: AVMutableComposition, volumes: inout [VolumeTrack]) throws -> LayerOverlays? {
         func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600_000) }
         // Tracks with the time each one is free from.
         var videoLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
@@ -337,7 +337,8 @@ nonisolated enum CompositionBuilder {
                         markUsed(&videoLanes, track, until: start + length)
                         trackID = track.trackID
                     }
-                    if let a = file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
+                    // A voiceover with Studio Sound plays its cleaned-up copy (same timing as the file).
+                    if let a = voices[id] ?? file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
                         try track.insertTimeRange(range, of: a, at: start)
                         markUsed(&audioLanes, track, until: start + length)
                         // The item's own level, fades and ducking (only tracks that need them).
