@@ -40,7 +40,8 @@ public struct CaptionStyle: Codable, Sendable, Hashable {
     /// A cue is closed when it reaches this many characters (two lines of ~42 by default;
     /// short punchy styles use fewer).
     public var maxCharacters: Int = 84
-    /// Lines wrap at this fraction of the canvas width.
+    /// Lines wrap at this fraction of the canvas width: the width of the captions' box, centred
+    /// on the item's x (dragged on the preview, or the inspector's Box width).
     public var maxWidth: Double = 0.8
 
     public init(name: String) { self.name = name }
@@ -81,6 +82,9 @@ public struct CaptionStyle: Codable, Sendable, Hashable {
     }()
 
     public static let builtIn: [CaptionStyle] = [.clean, .boxed, .bold, .subtitle, .shortsSubtitle]
+
+    /// How narrow or wide the box the lines wrap in can be (fraction of the frame's width).
+    public static let widths: ClosedRange<Double> = 0.15...1
 }
 
 /// What a captions item shows (ItemContent.captions).

@@ -51,6 +51,8 @@ struct PreviewCanvas: View {
     /// While resizing an image or video by a handle: its new place and size.
     @State private var resized: Transform?
     @State private var snappedToGuide = false
+    /// While a captions box's side is dragged: its new centre and width (fractions of the frame).
+    @State private var captionBox: (x: Double, width: Double)?
     @Environment(\.displayScale) private var displayScale
 
     /// Title-safe margin: 5% in from each edge.
@@ -190,8 +192,7 @@ struct PreviewCanvas: View {
         let cue = CaptionCues.cue(at: t, in: cues) ?? (selected ? (cues.first { $0.time.start >= t } ?? cues.last) : nil)
         let scale = max(1, displayScale)
         let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
-        let transform = selected ? dragged(item.transform) : item.transform
-        let style = session.captionStyleDraft?.item == item.id ? session.captionStyleDraft!.style : captions.style
+        let (transform, style) = captionLook(item, captions: captions, selected: selected)
         let highlight = style.mode == .wordByWord ? cue?.word(at: t) : nil
         if let cue, let r = CaptionRenderer.shared.render(cue.text, highlight: highlight, style: style,
                                                          scale: item.transform.scale, canvas: pixels) {
@@ -199,9 +200,6 @@ struct PreviewCanvas: View {
             let inset = r.margin / scale
             Image(decorative: r.image, scale: scale)
                 .opacity(captions.onVideo ? 1 : 0.55)
-                .overlay {
-                    if selected { OverlaySelectionBox().padding(inset) }
-                }
                 .overlay(alignment: .topLeading) {
                     if selected, let tag = anchorText(item) {
                         AnchorTag(text: captions.onVideo ? tag : tag + " · file only", color: Color(Theme.layer(.caption).stroke))
@@ -213,6 +211,53 @@ struct PreviewCanvas: View {
                 .offset(x: f.minX / scale, y: f.minY / scale)
                 .onTapGesture { session.tapItem(item.id) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: true))
+            if selected {
+                // The box the lines wrap in: as wide as the style's width, centred where the
+                // captions are, as tall as the caption. Its side handles change the width.
+                let left = (transform.x - style.maxWidth / 2) * canvas.width
+                let width = style.maxWidth * canvas.width
+                let top = f.minY / scale + inset, height = max(10, (f.maxY - f.minY) / scale - 2 * inset)
+                CaptionBoxFrame(width: width, height: height) { right, translation, ended in
+                    resizeCaptionBox(item, captions: captions, fromRight: right, by: translation.width, ended: ended, canvas: canvas)
+                }
+                .offset(x: left, y: top)
+            }
+        }
+    }
+
+    /// Where a captions item is and how it looks right now: with a move, a style change or a
+    /// box resize in progress applied.
+    private func captionLook(_ item: Item, captions: Captions, selected: Bool) -> (Transform, CaptionStyle) {
+        var transform = selected ? dragged(item.transform) : item.transform
+        var style = session.captionStyleDraft?.item == item.id ? session.captionStyleDraft!.style : captions.style
+        if selected, let box = captionBox { transform.x = box.x; style.maxWidth = box.width }
+        return (transform, style)
+    }
+
+    /// Dragging a side of a captions box: the other side stays put, the width changes and the
+    /// lines re-wrap as you drag. Saved as one undoable edit (width and place) when it ends.
+    private func resizeCaptionBox(_ item: Item, captions: Captions, fromRight: Bool, by dx: CGFloat, ended: Bool, canvas: CGSize) {
+        if ended {
+            if let box = captionBox, abs(box.width - captions.style.maxWidth) > 0.001 || abs(box.x - item.transform.x) > 0.001 {
+                session.updateCaptions(item.id, label: "Caption width") { c, changed in
+                    c.style.maxWidth = box.width
+                    changed.transform.x = box.x
+                }
+            }
+            captionBox = nil
+            return
+        }
+        session.selection = .item(item.id)
+        let style = session.captionStyleDraft?.item == item.id ? session.captionStyleDraft!.style : captions.style
+        let left = item.transform.x - style.maxWidth / 2, right = item.transform.x + style.maxWidth / 2
+        let move = Double(dx / canvas.width)
+        let minWidth = CaptionStyle.widths.lowerBound, maxWidth = CaptionStyle.widths.upperBound
+        if fromRight {
+            let r = min(max(right + move, left + minWidth), left + maxWidth)
+            captionBox = ((left + r) / 2, r - left)
+        } else {
+            let l = max(min(left + move, right - minWidth), right - maxWidth)
+            captionBox = ((l + right) / 2, right - l)
         }
     }
 
@@ -489,6 +534,41 @@ struct ResizeHandles: View {
         case 0, 7: .frameResize(position: .topLeft, directions: .all)
         default: .frameResize(position: .topRight, directions: .all)
         }
+    }
+}
+
+/// The box a selected caption wraps in: a dashed outline with a handle in the middle of each
+/// side, to make it narrower or wider (e.g. a narrow box on the left of the frame).
+struct CaptionBoxFrame: View {
+    let width: CGFloat
+    let height: CGFloat
+    /// (the right side?, drag in points, finished?)
+    let onDrag: (_ right: Bool, _ translation: CGSize, _ ended: Bool) -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle()
+                .stroke(Color(Theme.accent), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .frame(width: width, height: height)
+                .allowsHitTesting(false)
+            ForEach([false, true], id: \.self) { right in
+                ZStack {
+                    Color.white.opacity(0.001).frame(width: 16, height: 24)        // easy to grab
+                    RoundedRectangle(cornerRadius: 2).fill(.white)
+                        .overlay(RoundedRectangle(cornerRadius: 2).stroke(Color(Theme.accent), lineWidth: 1))
+                        .frame(width: 6, height: 16)
+                        .allowsHitTesting(false)
+                }
+                .contentShape(Rectangle())
+                .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { onDrag(right, $0.translation, false) }
+                    .onEnded { onDrag(right, $0.translation, true) })
+                .help("Drag to make the captions' box narrower or wider")
+                .offset(x: (right ? width : 0) - 8, y: height / 2 - 12)
+            }
+        }
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 }
 

@@ -149,6 +149,8 @@ struct CaptionInspector: View {
             slider("Size", value: \.size, range: 24...130, format: { "\(Int($0)) px" })
             slider("Words per caption", value: \.maxCharactersDouble, range: 10...84,
                    format: { $0 < 30 ? "few" : $0 < 60 ? "some" : "many" })
+            // The box the lines wrap in (also dragged by its sides on the preview).
+            slider("Box width", value: \.maxWidth, range: CaptionStyle.widths, format: { "\(Int(($0 * 100).rounded()))% of the frame" })
             Picker("Weight", selection: Binding(get: { Self.weights.min { abs($0.1 - style.weight) < abs($1.1 - style.weight) }!.1 },
                                                 set: { w in change("Caption weight") { $0.weight = w } })) {
                 ForEach(Self.weights, id: \.1) { Text($0.0).tag($0.1) }

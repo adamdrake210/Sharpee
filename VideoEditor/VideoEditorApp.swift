@@ -620,6 +620,17 @@ enum LaunchOptions {
                 app.session.seek(to: to)
                 if let combo = ComboStore.shared.combos.last { app.session.insertCombo(combo.id) }
             }
+            // -testCaptionBox "0.3,0.4": selects the first captions item and gives it a box that
+            // wide (fraction of the frame) centred at that x, as dragging its sides does.
+            if let v = defaults.string(forKey: "testCaptionBox")?.split(separator: ",").compactMap({ Double($0) }), v.count == 2,
+               let item = app.session.video.layers.flatMap(\.items).first(where: { if case .captions = $0.content { true } else { false } }) {
+                app.session.updateCaptions(item.id, label: "Caption width") { c, changed in
+                    c.style.maxWidth = v[1]
+                    changed.transform.x = v[0]
+                }
+                app.session.selection = .item(item.id)
+                if let r = app.session.resolved.itemTimes[item.id] { app.session.seek(to: r.start + 2) }
+            }
             // -testInsertEndCard YES: puts the playhead at the end and inserts the "End Card" combo.
             if defaults.bool(forKey: "testInsertEndCard"),
                let card = ComboStore.shared.combos.first(where: { $0.name == EndCard.comboName }) {

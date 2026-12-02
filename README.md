@@ -556,6 +556,11 @@ Both show in the preview and the export.
   words per caption, weight, colours, outline, shadow, capitals, box, position. **Save Style…**
   keeps a style for every project; **Make Default** makes new captions (or new translated
   subtitles) use it. Drag the captions on the preview to move them.
+- **The captions' box:** selected captions show a dashed box, the area their lines wrap in.
+  Drag its left or right handle to make it narrower or wider (the other side stays put), e.g.
+  a narrow box on the left of the frame keeps the captions there, on more, shorter lines.
+  Inspector ▸ Look ▸ **Box width** sets it exactly (15–100% of the frame). It's part of the
+  caption style, so Save Style keeps it.
 - New captions sit just above the subtitles, and subtitles near the bottom edge, so both can
   show at once.
 - **Cover more or fewer words:** drag the start or end of a captions block (or any layer item)
