@@ -695,6 +695,22 @@ enum LaunchOptions {
             if defaults.object(forKey: "testBlur") != nil {
                 app.session.setAllScenesBlur(Blur(radius: defaults.double(forKey: "testBlur")))
             }
+            // -testLayerBlur 10: background blur on every camera video on a layer, at that strength.
+            if defaults.object(forKey: "testLayerBlur") != nil {
+                let s = app.session
+                let ops: [EditOperation] = s.video.layers.flatMap(\.items).compactMap { item in
+                    guard case .media(let id, _) = item.content, s.project.source(id)?.kind.canBlurBackground == true else { return nil }
+                    var copy = item
+                    copy.blur = Blur(radius: defaults.double(forKey: "testLayerBlur"))
+                    return .updateItem(s.videoID, copy)
+                }
+                if !ops.isEmpty { s.perform(ops, label: "Blur background") }
+                // Select the (last) blurred one and show a moment of it.
+                if case .updateItem(_, let item)? = ops.last {
+                    s.selection = .item(item.id)
+                    if let t = s.resolved.itemTimes[item.id]?.start { s.seek(to: t + 20) }
+                }
+            }
             // -testPictureDelay 0.3: "Fix sync" on the first recording (its picture 0.3 s late).
             if defaults.object(forKey: "testPictureDelay") != nil,
                let source = app.session.project.sources.first(where: { !$0.isBlank }) {

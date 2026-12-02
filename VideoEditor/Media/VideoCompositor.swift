@@ -145,7 +145,7 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
 
         // Videos and images on layers, back to front.
         if let layers = instruction?.layers {
-            image = layers.draw(over: image, at: time, canvas: canvas) { request.sourceFrame(byTrackID: $0) }
+            image = layers.draw(over: image, at: time, canvas: canvas, segmenter: segmenter) { request.sourceFrame(byTrackID: $0) }
         }
 
         if let captions = instruction?.captions, let text = captions.image(at: time.seconds, canvas: canvas) {

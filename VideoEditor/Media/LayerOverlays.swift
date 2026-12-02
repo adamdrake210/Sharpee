@@ -23,6 +23,12 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         /// Position (top-left) and width as a fraction of the frame's width.
         let transform: Transform
         let chromaKey: ChromaKey?
+        /// Background blur (FX-001): its strength, or nil for none.
+        var blur: Double? = nil
+        /// The recording's prepared outlines (nil until made: the person is then found live),
+        /// and recording time = composition time + `sourceOffset`.
+        var masks: MaskStore? = nil
+        var sourceOffset: Double = 0
     }
 
     /// Back to front.
@@ -39,7 +45,8 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
     }
 
     /// Draws every overlay showing at `time` over `image`.
-    func draw(over image: CIImage, at time: CMTime, canvas: CGSize,
+    /// `segmenter`: finds the person live for a blur whose outlines aren't made yet.
+    func draw(over image: CIImage, at time: CMTime, canvas: CGSize, segmenter: PersonSegmenter,
               frame: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage {
         var result = image
         for o in overlays where o.time.containsTime(time) {
@@ -47,7 +54,17 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             if let still = o.still {
                 picture = still
             } else if let buffer = frame(o.trackID) {
-                picture = VideoCompositor.sdrImage(buffer).oriented(o.orientation)
+                picture = VideoCompositor.sdrImage(buffer)
+                // Background blur works on the frame as stored, before it's turned upright, so
+                // the mask lines up with it (as for scenes, see VideoCompositor).
+                if let radius = o.blur, radius > 0 {
+                    if let mask = o.masks?.mask(at: time.seconds + o.sourceOffset) {
+                        picture = PersonSegmenter.blend(picture, mask: PersonSegmenter.fit(mask, to: picture.extent), radius: radius)
+                    } else {
+                        picture = segmenter.blurBackground(picture, frame: buffer, track: o.trackID, radius: radius)
+                    }
+                }
+                picture = picture.oriented(o.orientation)
             } else {
                 continue
             }

@@ -6,12 +6,21 @@ import EditorCore
 /// time), and saved in the project (`MaskStore`). Until they're ready, the person is found
 /// live and the preview shows "Blur · draft quality".
 extension EditorSession {
-    /// Recordings with a blurred scene in any of the project's videos.
+    /// Recordings with a blurred scene, or a blurred video on a layer, in any of the project's videos.
     private var blurredSources: [SourceID] {
         var ids: [SourceID] = []
         for video in project.videos {
-            for segment in video.spine where segment.blur != nil && !ids.contains(segment.source) {
-                ids.append(segment.source)
+            for id in Self.blurredSources(in: video) where !ids.contains(id) { ids.append(id) }
+        }
+        return ids
+    }
+
+    /// The recordings `video` shows blurred: its blurred scenes' and its blurred layer videos'.
+    static func blurredSources(in video: Video) -> [SourceID] {
+        var ids = video.spine.filter { $0.blur != nil }.map(\.source)
+        for layer in video.layers {
+            for item in layer.items where item.blur != nil {
+                if case .media(let id, _) = item.content { ids.append(id) }
             }
         }
         return ids
@@ -19,14 +28,15 @@ extension EditorSession {
 
     /// Whether this video shows a blur whose prepared outline isn't ready yet.
     var blurIsDraft: Bool {
-        video.spine.contains { $0.blur != nil && blurMasks[$0.source] == nil }
+        Self.blurredSources(in: video).contains { blurMasks[$0] == nil }
     }
 
-    /// Whether this video has a blurred scene whose outline is still being made (or waiting its
-    /// turn). Export waits for it, so the final video always has the sharp edges. A recording
-    /// whose outline couldn't be made doesn't hold export up: it's exported with live blur.
+    /// Whether this video has a blurred scene or layer video whose outline is still being made
+    /// (or waiting its turn). Export waits for it, so the final video always has the sharp
+    /// edges. A recording whose outline couldn't be made doesn't hold export up: it's exported
+    /// with live blur.
     var blurStillPreparing: Bool {
-        video.spine.contains { $0.blur != nil && blurMasks[$0.source] == nil && !failedMasks.contains($0.source) }
+        Self.blurredSources(in: video).contains { blurMasks[$0] == nil && !failedMasks.contains($0) }
     }
 
     /// Opens finished mask files, and starts making the next missing one.

@@ -480,6 +480,9 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// is shown wherever its speech now is, so cutting a sentence under it cuts the matching
     /// screen footage too (design doc §3.8). nil = an ordinary item placed by `start`/`end`.
     public var speechSync: [SyncSpan]?
+    /// Background blur (FX-001) on a camera video on a layer, e.g. a take recorded along to the
+    /// scenes: keeps the person sharp and blurs what's behind them. nil = none.
+    public var blur: Blur?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {

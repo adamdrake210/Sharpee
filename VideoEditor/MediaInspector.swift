@@ -15,6 +15,7 @@ struct MediaInspector: View {
     @State private var fadeInDraft: Double?
     @State private var fadeOutDraft: Double?
     @State private var duckDraft: Double?
+    @State private var blurDraft: Double?
 
     /// Pictures get green screen and size; sounds only a level.
     private var isVisual: Bool { !layer.kind.isAudio && source?.kind != .audio }
@@ -54,6 +55,7 @@ struct MediaInspector: View {
                     if hasSound, isVisual, let source, source.kind != .image {
                         SyncSection(session: session, source: source)
                     }
+                    if isVisual, source?.kind.canBlurBackground == true { blurSection }
                     if isVisual {
                     InspectorSection(title: "Green screen") {
                         Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
@@ -120,7 +122,7 @@ struct MediaInspector: View {
         }
         .onChange(of: item.id) {
             scaleDraft = nil; rangeDraft = nil; volumeDraft = nil
-            fadeInDraft = nil; fadeOutDraft = nil; duckDraft = nil
+            fadeInDraft = nil; fadeOutDraft = nil; duckDraft = nil; blurDraft = nil
         }
     }
 
@@ -208,6 +210,67 @@ struct MediaInspector: View {
                 Text("Of its volume, while you speak. It comes back up in pauses longer than a second.")
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    // MARK: Background blur (FX-001)
+
+    /// The other videos on layers showing the same recording, e.g. the other pieces of a take
+    /// that was split, so one click can blur them all.
+    private var otherPieces: [Item] {
+        guard case .media(let id, _) = item.content else { return [] }
+        return session.video.layers.flatMap(\.items).filter { other in
+            guard other.id != item.id, case .media(let otherID, _) = other.content else { return false }
+            return otherID == id
+        }
+    }
+
+    /// Blur behind the person in a camera video on a layer (like a scene's), e.g. a take
+    /// recorded along to the scenes. It stays locked to its take.
+    private var blurSection: some View {
+        let blur = item.blur
+        let radius = blurDraft ?? blur?.radius ?? Blur.defaultRadius
+        let others = otherPieces
+        return InspectorSection(title: "Background blur") {
+            Toggle("Blur the background", isOn: Binding(get: { blur != nil }, set: { on in
+                change(on ? "Blur background" : "Remove background blur") { $0.blur = on ? Blur(radius: radius) : nil }
+            }))
+            .font(.system(size: 12))
+            .help("Keeps you sharp and blurs what's behind you, in this video")
+            if let blur {
+                HStack(spacing: 8) {
+                    Text("Strength").font(.system(size: 11))
+                    Slider(value: Binding(get: { radius }, set: { blurDraft = $0.rounded() }), in: Blur.radii) { editing in
+                        if !editing, let r = blurDraft {
+                            blurDraft = nil
+                            if r != blur.radius { change("Blur strength") { $0.blur = Blur(radius: r) } }
+                        }
+                    }
+                    .controlSize(.small)
+                    Text("\(Int(radius))")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(Color(Theme.secondaryLabel))
+                        .frame(width: 24, alignment: .trailing)
+                }
+            }
+            if !others.isEmpty {
+                HStack(spacing: 6) {
+                    Text("Every piece of it").font(.system(size: 11))
+                    Spacer()
+                    Button("Same for all") {
+                        // This item's setting on every piece of the recording, as one undo step.
+                        let ops = ([item] + others).map { piece -> EditOperation in
+                            var copy = piece
+                            copy.blur = blur
+                            return .updateItem(session.videoID, copy)
+                        }
+                        session.perform(ops, label: blur == nil ? "Remove background blur" : "Blur background")
+                    }
+                    .disabled(others.allSatisfy { $0.blur == blur })
+                    .help("Give all \(others.count + 1) pieces of this recording on the timeline the same blur")
+                }
+                .controlSize(.small)
             }
         }
     }

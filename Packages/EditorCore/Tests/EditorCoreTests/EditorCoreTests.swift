@@ -1959,6 +1959,32 @@ extension Fragment.Paste {
         #expect(abs((r.lockedPieces[a.id]?.first?.recordingStart ?? 0) - 1) < 1e-6)
     }
 
+    /// Background blur on a camera take on a layer stays on through edits: it's kept when the
+    /// take is cut or split, and project files from before it existed still open.
+    @Test func aLockedCameraTakeKeepsItsBlur() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let (screen, camera, sound) = files()
+        for op in Recordings.placeScreenAndCamera(screen: screen, camera: camera, placement: .scene, sound: .both,
+                                                  at: 15, video: vid, project: p) { try p.apply(op) }
+        var item = try #require(p.videos[0].layers.flatMap(\.items).first { item in
+            if case .media(let id, _) = item.content { id == camera.id } else { false }
+        })
+        #expect(item.speechSync != nil)
+        item.blur = Blur(radius: 20)
+        try p.apply(.updateItem(vid, item))
+        try p.apply(.deleteRange(vid, TimeRange(17, 18)))
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        let blurred = try #require(p.videos[0].item(item.id)?.item)
+        #expect(blurred.blur?.radius == 20 && blurred.speechSync != nil)
+        let (a, b) = try #require(r.split(blurred, at: 20))
+        #expect(a.blur == blurred.blur && b.blur == blurred.blur)
+        // An item saved without the field reads as "no blur".
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(blurred)) as! [String: Any]
+        json["blur"] = nil
+        let old = try JSONDecoder().decode(Item.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.blur == nil)
+    }
+
     @Test func aScreenTakeGetsItsCamerasWords() throws {
         var (p, vid, _) = makeSimpleProject()
         let (screen, camera, sound) = files()

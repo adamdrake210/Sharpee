@@ -124,7 +124,8 @@ nonisolated enum CompositionBuilder {
         }
 
         var layerVolumes: [VolumeTrack] = []
-        let layers = try buildLayers(resolved, sources: sources, voices: voices, composition: composition, volumes: &layerVolumes)
+        let layers = try buildLayers(resolved, sources: sources, voices: voices, masks: masks,
+                                     composition: composition, volumes: &layerVolumes)
 
         // Volumes (AUD-001): the main audio track gets a level per piece (scene volume, or a
         // muted stretch of a clip). Not `setVolume(_:at:)`: AVFoundation slides the volume
@@ -258,7 +259,8 @@ nonisolated enum CompositionBuilder {
     /// returns what the compositor needs to draw the pictures. Sound from layer videos and
     /// sound/music items plays along with the scenes' sound.
     private static func buildLayers(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
-                                    voices: [SourceID: AVAssetTrack], composition: AVMutableComposition, volumes: inout [VolumeTrack]) throws -> LayerOverlays? {
+                                    voices: [SourceID: AVAssetTrack], masks: [SourceID: MaskStore],
+                                    composition: AVMutableComposition, volumes: inout [VolumeTrack]) throws -> LayerOverlays? {
         func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600_000) }
         // Tracks with the time each one is free from.
         var videoLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
@@ -351,8 +353,13 @@ nonisolated enum CompositionBuilder {
                         }
                     }
                     if trackID != kCMPersistentTrackID_Invalid {
+                        // Background blur: the strength, the recording's prepared outlines (if
+                        // made yet), and how to turn composition time into recording time (the
+                        // picture is taken `pictureDelay` later in the file, see insertPicture).
                         overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: trackID, still: nil,
-                                              orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey))
+                                              orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey,
+                                              blur: item.blur?.radius, masks: item.blur == nil ? nil : masks[id],
+                                              sourceOffset: offset.seconds + file.pictureDelay - start.seconds))
                     }
                 }
             }
