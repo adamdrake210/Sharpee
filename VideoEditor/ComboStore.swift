@@ -17,6 +17,20 @@ final class ComboStore {
            let saved = try? JSONDecoder().decode([Combo].self, from: data) {
             combos = saved
         }
+        addEndCardOnce()
+    }
+
+    /// The end card was once a setting (Settings ▸ General ▸ End card). The first time this
+    /// version runs, it becomes the combo "End Card", made from those settings, so it can be
+    /// inserted anywhere and changed like any combo. Only once: a deleted combo stays deleted.
+    private func addEndCardOnce() {
+        let done = "EndCardComboMade"
+        guard !UserDefaults.standard.bool(forKey: done) else { return }
+        if !combos.contains(where: { $0.name == EndCard.comboName }), let combo = EndCardRenderer.makeCombo(from: EndCardStore.card) {
+            combos.append(combo)
+            save()
+        }
+        UserDefaults.standard.set(true, forKey: done)
     }
 
     private func save() {

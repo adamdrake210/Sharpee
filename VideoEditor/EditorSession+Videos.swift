@@ -37,12 +37,6 @@ extension EditorSession {
                                 subtitleStyle: CaptionLibrary.defaultStyle(translated: true, short: true))
         guard !short.spine.isEmpty else { lastError = "Those stretches are empty."; return nil }
         var ops: [EditOperation] = [.addVideo(short)]
-        // The end card (Settings ▸ General), in the same undo step.
-        let card = EndCardStore.card
-        if card.enabled, let image = try? EndCardRenderer.source(for: card, width: short.canvas.width, height: short.canvas.height) {
-            let length = short.spine.reduce(0) { $0 + $1.range.duration }
-            ops += card.operations(video: short.id, image: image, project: project, videoDuration: length)
-        }
         // Fast-paced (Settings ▸ General ▸ Shorts): silent pauses shortened to a sliver (measured
         // from the sound, so it's precise), then any gap still clearly long, e.g. with a breath
         // or an "ehm" in it, cut down too.
@@ -55,23 +49,20 @@ extension EditorSession {
             if ops.allSatisfy({ (try? scratch.apply($0)) != nil }), (try? scratch.apply(pauses)) != nil { ops.append(pauses) }
             ops.append(.tightenGaps(short.id, longerThan: max(0.3, gap), to: gap))
         }
+        // The "End Card" combo at the end, in the same undo step (delete or rename the combo
+        // to stop this).
+        if let card = ComboStore.shared.combos.first(where: { $0.name == EndCard.comboName }) {
+            var scratch = project
+            if ops.allSatisfy({ (try? scratch.apply($0)) != nil }) {
+                let end = ResolvedVideo(project: scratch, video: scratch.video(short.id)!).duration
+                ops += card.fragment.pasteOperations(into: scratch, video: short.id, at: end, group: GroupID(),
+                                                     comboName: card.name).ops
+            }
+        }
         perform(ops, label: "New Short \"\(short.name)\"")
         guard project.video(short.id) != nil else { return nil }
         switchVideo(short.id)
         return short.id
-    }
-
-    /// Adds the end card (Settings ▸ General ▸ End card) at the end of the open video.
-    func addEndCard() {
-        var card = EndCardStore.card
-        card.enabled = true
-        do {
-            let image = try EndCardRenderer.source(for: card, width: video.canvas.width, height: video.canvas.height)
-            perform(card.operations(video: videoID, image: image, project: project, videoDuration: resolved.duration), label: "Add end card")
-            seek(to: max(0, resolved.duration - card.seconds + 0.1))
-        } catch {
-            lastError = "Couldn't make the end card: \(error.localizedDescription)"
-        }
     }
 
     /// Duplicate Video: an exact copy of a video in this project (one undo step), opened, to

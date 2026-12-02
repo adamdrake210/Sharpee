@@ -178,9 +178,14 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
         return ctx.makeImage().map { Rendered(image: $0, margin: margin) }
     }
 
+    /// Font families installed on this Mac (read once per launch).
+    private static let installedFamilies = Set(CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? [])
+
     /// The font: `family` (nil = the system font) at a weight on Core Text's −1…1 scale.
     static func font(_ family: String?, size: CGFloat, weight: Double) -> CTFont {
-        guard let family else { return CaptionRenderer.font(size: size, weight: weight) }
+        // No family, or one that isn't installed on this Mac: the system font at that weight
+        // (Core Text would otherwise fall back to a regular face, losing the weight).
+        guard let family, installedFamilies.contains(family) else { return CaptionRenderer.font(size: size, weight: weight) }
         let attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family,
                                            kCTFontTraitsAttribute: [kCTFontWeightTrait: weight] as CFDictionary]
         let wanted = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)

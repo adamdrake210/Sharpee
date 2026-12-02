@@ -620,6 +620,14 @@ enum LaunchOptions {
                 app.session.seek(to: to)
                 if let combo = ComboStore.shared.combos.last { app.session.insertCombo(combo.id) }
             }
+            // -testInsertEndCard YES: puts the playhead at the end and inserts the "End Card" combo.
+            if defaults.bool(forKey: "testInsertEndCard"),
+               let card = ComboStore.shared.combos.first(where: { $0.name == EndCard.comboName }) {
+                app.session.selection = .none
+                app.session.seek(to: app.session.resolved.duration)
+                app.session.insertCombo(card.id)
+                app.session.seek(to: app.session.resolved.duration - 2)
+            }
             // -testChaptersTo file.txt: writes the chapters (as copied) to a file, so testing
             // doesn't overwrite the clipboard.
             if let path = defaults.string(forKey: "testChaptersTo") {

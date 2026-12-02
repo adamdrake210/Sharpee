@@ -1470,22 +1470,26 @@ extension Fragment.Paste {
 }
 
 @Suite struct EndCardTests {
-    @Test func theCardGoesOnTheEndAsItsOwnScene() throws {
+    /// The End Card combo goes on the end of a video as its own scene, with its two titles
+    /// over it, and can be inserted again (the background file is added once).
+    @Test func theEndCardComboGoesOnTheEnd() throws {
         var (p, vid, _) = makeSimpleProject()
         let card = EndCard()
-        let image = SourceMedia(name: "endcard.png", location: .referenced(path: "/cards/\(card.fileName(width: 1080, height: 1920))", bookmark: nil),
-                                kind: .image, duration: 3600, fps: 30, pixelWidth: 1080, pixelHeight: 1920)
-        for op in card.operations(video: vid, image: image, project: p, videoDuration: 15) { try p.apply(op) }
-        let r = ResolvedVideo(project: p, video: p.videos[0])
+        let background = SourceMedia(name: "End card background.png", location: .referenced(path: "/cards/background-EA3323.png", bookmark: nil),
+                                     kind: .image, duration: 3600, fps: 30, pixelWidth: 1080, pixelHeight: 1920)
+        let fragment = card.fragment(background: background, titleAt: Transform(x: 0.2, y: 0.45), subtitleAt: Transform(x: 0.3, y: 0.52))
+        for op in fragment.pasteOperations(into: p, video: vid, at: 15, comboName: EndCard.comboName).ops { try p.apply(op) }
+        var r = ResolvedVideo(project: p, video: p.videos[0])
         #expect(r.duration == 20)
-        #expect(p.videos[0].spine.last?.startsScene == true && p.videos[0].spine.last?.source == image.id)
-        // The same card again reuses the image.
-        for op in card.operations(video: vid, image: image, project: p, videoDuration: 20) { try p.apply(op) }
-        #expect(p.sources.filter { $0.kind == .image }.count == 1)
-        // Another text or size is another file; the same settings give the same name.
-        var other = card; other.subtitle = "https://czech-learner.com"
-        #expect(other.fileName(width: 1080, height: 1920) != card.fileName(width: 1080, height: 1920))
-        #expect(card.fileName(width: 1080, height: 1920) == EndCard().fileName(width: 1080, height: 1920))
+        #expect(p.videos[0].spine.last?.startsScene == true && p.videos[0].spine.last?.source == background.id)
+        let titles = p.videos[0].layers.flatMap(\.items).filter { if case .title = $0.content { true } else { false } }
+        #expect(titles.count == 2)
+        #expect(titles.allSatisfy { r.itemTimes[$0.id].map { abs($0.start - 15) < 1e-6 && abs($0.end - 20) < 1e-6 } ?? false })
+        #expect(titles.compactMap(\.titleLook).map(\.font) == ["Manrope", "Manrope"])
+        // Again: the same background file.
+        for op in fragment.pasteOperations(into: p, video: vid, at: 20, comboName: EndCard.comboName).ops { try p.apply(op) }
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.duration == 25 && p.sources.filter { $0.kind == .image }.count == 1)
     }
 }
 

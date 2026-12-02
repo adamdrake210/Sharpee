@@ -353,12 +353,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Agents can do the same with the `create_short` tool (word numbers or times, in play order),
   and other tools can ask with `POST /api/shorts {"brief": "…", "max_seconds": 45}` (SHORT-003),
   which waits and returns the Short's name, length and Claude's reasoning.
-- **End card:** every new Short ends with a 5-second branded screen (default: red #EA3323,
-  "Czech Learner" over "czech-learner.com", in Manrope). Settings ▸ General ▸ **End card**:
-  on/off, colour, both lines, font, sizes, length, with a preview. Project menu ▸ **Add End
-  Card** puts it on any video. The font must be installed (Manrope: fonts.google.com, download,
-  double-click, Install); until then the system font is used. The card is drawn at the video's
-  size and cached in `~/Library/Application Support/VideoEditor/EndCards`.
+- **End card:** the combo **End Card** in the library (a red scene with "Czech Learner" over
+  "czech-learner.com", 5 s). Put the playhead at the end of any video and insert it (; or the
+  library) to add it. Every new Short made with AI gets it at the end too (delete or rename the
+  combo to stop that). Its titles are ordinary titles: change the text, font or size in the
+  inspector, then Edit combo ▸ Update to keep the change. (It was made once from the old
+  Settings ▸ General ▸ End card settings, which are gone. Fonts like Manrope must be installed;
+  until then the system font is used at the same weight.)
 - **Fast-paced:** new Shorts are cut tight: silent pauses shortened to 0.1 s, then any gap still
   over 0.3 s (a breath, an "ehm") cut down too, so sentences follow each other quickly
   (Settings ▸ General ▸ Shorts: on/off and the longest pause). The AI's `shorten_pauses` tool

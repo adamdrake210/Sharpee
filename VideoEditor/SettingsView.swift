@@ -67,7 +67,6 @@ struct SettingsView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
                 ShortsPacingSettings()
-                EndCardSettings()
             }
             .formStyle(.grouped)
             .tabItem { Label("General", systemImage: "gearshape") }

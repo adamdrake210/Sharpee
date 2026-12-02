@@ -1,28 +1,25 @@
 import AppKit
-import CoreText
 import ImageIO
 import UniformTypeIdentifiers
 import EditorCore
 
-/// The end card settings (Settings ▸ General ▸ End card), kept in the app's preferences.
+/// The old end card settings (once in Settings ▸ General), kept in the app's preferences.
+/// They're only read to make the "End Card" combo the first time (`EndCardRenderer.makeCombo`).
 @MainActor
 enum EndCardStore {
     private static let key = "EndCard"
 
     static var card: EndCard {
-        get {
-            guard let data = UserDefaults.standard.data(forKey: key),
-                  let card = try? JSONDecoder().decode(EndCard.self, from: data) else { return EndCard() }
-            return card
-        }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let card = try? JSONDecoder().decode(EndCard.self, from: data) else { return EndCard() }
+        return card
     }
 }
 
-/// Draws an end card as a PNG at a video's exact size (so it's sharp: the compositor shows it
-/// 1:1), cached by its settings in `~/Library/Application Support/VideoEditor/EndCards`.
-/// (`-EndCardsFolder <path>` uses another folder, for testing.)
-nonisolated enum EndCardRenderer {
+/// Makes the "End Card" combo: a picture of the background colour (in
+/// `~/Library/Application Support/VideoEditor/EndCards`; `-EndCardsFolder <path>` for testing)
+/// as a scene, with the two lines as titles centred on a Short's frame.
+enum EndCardRenderer {
     static var folder: URL {
         if let path = UserDefaults.standard.string(forKey: "EndCardsFolder") {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
@@ -30,75 +27,47 @@ nonisolated enum EndCardRenderer {
         return URL.applicationSupportDirectory.appending(path: "VideoEditor/EndCards")
     }
 
-    /// The card's image file for a frame size, drawn if it isn't there yet.
-    static func image(for card: EndCard, width: Int, height: Int) throws -> URL {
-        let url = folder.appending(path: card.fileName(width: width, height: height))
-        if FileManager.default.fileExists(atPath: url.path) { return url }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        guard let image = draw(card, width: width, height: height),
-              let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-            throw CocoaError(.fileWriteUnknown)
+    /// The frame the card is laid out for: a Short (it fills any frame, being one colour).
+    static let canvas = CGSize(width: 1080, height: 1920)
+
+    /// The combo for a card, or nil if the background couldn't be drawn.
+    static func makeCombo(from card: EndCard) -> Combo? {
+        guard let background = try? background(card.background) else { return nil }
+        // Titles are placed by their top-left corner (fractions of the frame): measure each
+        // line, then centre them as one block, the second line a little under the first.
+        func size(_ text: String, _ style: TitleStyle) -> CGSize {
+            guard let r = TitleRenderer.shared.render(text, style: style, scale: 1, canvas: canvas) else { return .zero }
+            return CGSize(width: CGFloat(r.image.width) - 2 * r.margin, height: CGFloat(r.image.height) - 2 * r.margin)
         }
-        CGImageDestinationAddImage(dest, image, nil)
-        guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
-        return url
+        let t = size(card.title, card.titleStyle)
+        let s = card.subtitle.isEmpty ? .zero : size(card.subtitle, card.subtitleStyle)
+        let gap = s == .zero ? 0 : card.subtitleSize * 0.4
+        let top = (canvas.height - (t.height + gap + s.height)) / 2
+        let titleAt = Transform(x: (canvas.width - t.width) / 2 / canvas.width, y: top / canvas.height)
+        let subtitleAt = Transform(x: (canvas.width - s.width) / 2 / canvas.width, y: (top + t.height + gap) / canvas.height)
+        return Combo(name: EndCard.comboName, fragment: card.fragment(background: background, titleAt: titleAt, subtitleAt: subtitleAt))
     }
 
-    /// The image source for the card (an image the size of the frame).
-    static func source(for card: EndCard, width: Int, height: Int) throws -> SourceMedia {
-        let url = try image(for: card, width: width, height: height)
-        return SourceMedia(name: "End card.png", location: .referenced(path: url.path, bookmark: nil),
-                           kind: .image, duration: SourceMedia.stillDuration, fps: 30, pixelWidth: width, pixelHeight: height)
-    }
-
-    /// The card's picture: the colour, the title and below it the subtitle, centred.
-    static func draw(_ card: EndCard, width: Int, height: Int) -> CGImage? {
-        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
-        ctx.setFillColor(color(card.background))
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let unit = CGFloat(min(width, height)) / 1080                    // one 1080p pixel
-        let title = line(card.title, font: font(card.font, size: card.titleSize * unit, weight: .heavy))
-        let subtitle = line(card.subtitle, font: font(card.font, size: card.subtitleSize * unit, weight: .semibold))
-        // The two lines as one block, centred (Core Graphics' y axis points up).
-        let gap = card.subtitleSize * unit * 0.7
-        let th = lineHeight(title), sh = card.subtitle.isEmpty ? 0 : lineHeight(subtitle)
-        let top = (CGFloat(height) + th + gap + sh) / 2                     // top of the block
-        draw(title, in: ctx, centreX: CGFloat(width) / 2, top: top)
-        if !card.subtitle.isEmpty { draw(subtitle, in: ctx, centreX: CGFloat(width) / 2, top: top - th - gap) }
-        return ctx.makeImage()
-    }
-
-    /// The font family at a weight (Manrope ExtraBold for the title…), or the system font if
-    /// that family isn't installed.
-    static func font(_ family: String, size: CGFloat, weight: NSFont.Weight) -> NSFont {
-        if NSFontManager.shared.availableFontFamilies.contains(family) {
-            let descriptor = NSFontDescriptor(fontAttributes: [.family: family])
-                .addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight]])
-            if let font = NSFont(descriptor: descriptor, size: size) { return font }
+    /// A picture of one colour (drawn once per colour), as a still image source.
+    static func background(_ hex: String) throws -> SourceMedia {
+        let w = Int(canvas.width), h = Int(canvas.height)
+        let url = folder.appending(path: "background-\(hex.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).uppercased()).png")
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { throw CocoaError(.fileWriteUnknown) }
+            ctx.setFillColor(color(hex))
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            guard let image = ctx.makeImage(),
+                  let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            CGImageDestinationAddImage(dest, image, nil)
+            guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
         }
-        return NSFont.systemFont(ofSize: size, weight: weight)
-    }
-
-    static func isInstalled(_ family: String) -> Bool { NSFontManager.shared.availableFontFamilies.contains(family) }
-
-    private static func line(_ text: String, font: NSFont) -> CTLine {
-        let attributed = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.white])
-        return CTLineCreateWithAttributedString(attributed)
-    }
-
-    private static func lineHeight(_ line: CTLine) -> CGFloat {
-        var ascent: CGFloat = 0, descent: CGFloat = 0
-        CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-        return ascent + descent
-    }
-
-    private static func draw(_ line: CTLine, in ctx: CGContext, centreX: CGFloat, top: CGFloat) {
-        var ascent: CGFloat = 0, descent: CGFloat = 0
-        let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
-        ctx.textPosition = CGPoint(x: centreX - width / 2, y: top - ascent)
-        CTLineDraw(line, ctx)
+        return SourceMedia(name: "End card background.png", location: .referenced(path: url.path, bookmark: nil),
+                           kind: .image, duration: SourceMedia.stillDuration, fps: 30, pixelWidth: w, pixelHeight: h)
     }
 
     /// "#EA3323" → a colour (white if it can't be read).
