@@ -35,6 +35,8 @@ enum Theme {
     static let statusOK = dynamic("#2E9E46", "#5BD06A")
     static let snapGuide = dynamic("#E0287A", "#FF4F9A")
     static let cutMarker = dynamic("#E0560B", "#FF8A4A")
+    /// Markers with instructions (FLOW-002): flags on the ruler.
+    static let marker = dynamic("#B5179E", "#F062D8")
     static let zoomMarker = dynamic("#C99A06", "#FFD60A")
     static let zoomMarkerFill = dynamic(light: hex("#FFD60A", alpha: 0.55), dark: hex("#FFD60A", alpha: 0.30))
     static let gapHatch = dynamic(light: NSColor(white: 0, alpha: 0.16), dark: NSColor(white: 1, alpha: 0.16))

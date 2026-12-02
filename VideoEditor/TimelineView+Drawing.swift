@@ -656,7 +656,42 @@ extension TimelineView {
                      font: font, color: Theme.secondaryLabel)
             t += step
         }
+        drawMarkers(in: ruler)
         NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// Markers with instructions (FLOW-002): a small flag on the ruler at each, coloured by
+    /// state (to do, done, couldn't do), with the start of its note beside it when there's room.
+    private func drawMarkers(in ruler: NSRect) {
+        let placed = session.placedMarkers
+        let font = NSFont.systemFont(ofSize: 10, weight: .medium)
+        for (i, (marker, time)) in placed.enumerated() where time >= viewport.visibleStart - 1 && time <= viewport.visibleEnd {
+            let mx = x(for: time).rounded()
+            let color: NSColor = switch marker.status {
+            case .todo: Theme.marker
+            case .done: .systemGreen
+            case .failed: .systemOrange
+            }
+            color.setFill()
+            NSRect(x: mx, y: 2, width: 1.5, height: ruler.height - 3).fill()      // the pole
+            let flag = NSBezierPath()                                               // the flag
+            flag.move(to: NSPoint(x: mx + 1.5, y: 2))
+            flag.line(to: NSPoint(x: mx + 10, y: 5.5))
+            flag.line(to: NSPoint(x: mx + 1.5, y: 9))
+            flag.close()
+            flag.fill()
+            // The note, up to the next marker (or 160 pt).
+            let next = i + 1 < placed.count ? x(for: placed[i + 1].time) : mx + 170
+            let room = min(next - mx - 18, 160)
+            guard room > 24 else { continue }
+            // On a backdrop, so it reads over the ruler's time labels.
+            let width = min(room, (marker.note as NSString).size(withAttributes: [.font: font]).width + 4)
+            Theme.contentBackground.setFill()
+            NSRect(x: mx + 10, y: 0, width: width + 2, height: 13).fill()
+            let label = NSRect(x: mx + 12, y: 0, width: width, height: 13)
+            (marker.note as NSString).draw(with: label, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                           attributes: [.font: font, .foregroundColor: color])
+        }
     }
 
     // MARK: - Row headers

@@ -52,6 +52,7 @@ struct LibrarySidebar: View {
                     } label: {
                         LibrarySectionRow(name: "Media", symbol: "folder", count: session.project.sources.filter { !$0.isBlank }.count)
                     }
+                    MarkersSection(session: session)
                     DisclosureGroup(isExpanded: $takesExpanded) {
                         Text("No takes yet").foregroundStyle(.secondary).font(.system(size: 12))
                     } label: {

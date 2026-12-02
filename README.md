@@ -413,6 +413,24 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - ⌘V pastes whatever was copied last: items copied with ⌘C in the app, or an image copied
   since anywhere else.
 
+## Markers with instructions
+
+While watching, press **M** (in the transcript or timeline; also Edit Video ▸ Add Marker) to
+drop a marker at the playhead and type (or dictate, Edit ▸ Start Dictation) what should happen
+there: "rock intro here", "title: Why Czech is hard + boom", "caption this sentence". Playback
+pauses while you type and carries on when you press Return.
+
+- Markers show as flags on the timeline ruler with their note (click: go there, double-click:
+  edit), and in the sidebar's **Markers** list (click: go there; double-click or right-click:
+  Edit Note…, Do Again, Delete).
+- **Run Markers** (sidebar or Edit Video menu) has Claude carry out every marker still to do in
+  one go, in the command bar. It's one undo step. Each marker then turns green (done, with what
+  Claude did) or orange (couldn't do, with why). **Clear Done** removes the green ones.
+- Markers stay at their words when earlier parts are cut, are saved with the video, and come
+  along when a video is duplicated. They're never played or exported.
+- AI agents (MCP) can read, add and complete markers too: `list_markers`, `add_marker`,
+  `complete_marker`.
+
 ## Combos (saved groups of items)
 
 - Select items (e.g. a styled title and the sound under it) and choose **Save as Combo…**

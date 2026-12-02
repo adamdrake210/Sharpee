@@ -220,6 +220,8 @@ public struct Video: Codable, Sendable, Identifiable, Hashable {
     /// a layer = the sounds on it, e.g. a "Voiceover" layer over footage whose sound is muted.
     /// Deleting words then cuts that layer's sounds, never the scenes (TranscriptLayer.swift).
     public var transcriptLayer: LayerID?
+    /// Markers with instructions (FLOW-002); read and change them through `markers`.
+    var markerList: [Marker]?
 
     /// Turns the video into a vertical Short (9:16, 1080×1920) or a landscape video (16:9,
     /// 1920×1080). The footage fills the new frame; positions of titles and overlays are kept

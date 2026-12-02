@@ -73,6 +73,8 @@ final class EditorSession {
 
     /// The command bar (⌘K) is open, and its assistant (QUICK-008).
     var commandBarShown = false
+    /// The marker whose note is being typed (M, or Edit Note…), shown as a small sheet.
+    var markerDraft: MarkerDraft?
     let assistant = AssistantRun()
 
     /// The combo name prompt (Save as Combo, Rename) is showing (FLOW-001).

@@ -2061,3 +2061,36 @@ extension Fragment.Paste {
         #expect(Subtitles.cues(project: p, video: p.videos[0]).map(\.text).joined(separator: " ") == "Ahoj jak se")
     }
 }
+
+@MainActor @Suite struct MarkerTests {
+    /// A marker stays at its words when earlier parts are cut, is saved with the video, and
+    /// a project saved before markers existed still opens.
+    @Test func markersFollowCutsAndAreSaved() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let r0 = ResolvedVideo(project: p, video: p.videos[0])
+        let marker = Marker(at: r0.anchor(at: 9.2), note: "title: Why Czech is hard")   // in w6 (9.0–10.0)
+        try p.apply(.addMarker(vid, marker))
+        try p.apply(.deleteRange(vid, TimeRange(1.5, 4.5)))                              // w1 and w2 go
+        let placed = ResolvedVideo(project: p, video: p.videos[0]).placedMarkers
+        #expect(placed.count == 1 && abs(placed[0].time - 6.2) < 1e-6)
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).word(at: placed[0].time) == words[6].id)
+
+        var done = marker
+        done.status = .failed; done.reply = "No combo called boom."
+        try p.apply(.updateMarker(vid, done))
+        let data = try JSONEncoder().encode(p)
+        let back = try JSONDecoder().decode(Project.self, from: data)
+        #expect(back.videos[0].markers == [done])
+
+        // Older files have no "markerList" key.
+        var plain = p
+        try plain.apply(.deleteMarkers(vid, [marker.id]))
+        let json = String(decoding: try JSONEncoder().encode(plain), as: UTF8.self)
+        #expect(!json.contains("markerList"))
+        #expect(try JSONDecoder().decode(Project.self, from: Data(json.utf8)).videos[0].markers.isEmpty)
+
+        // A copy of the video has its own markers.
+        let copy = p.videos[0].duplicated(name: "Copy")
+        #expect(copy.markers.count == 1 && copy.markers[0].id != marker.id && copy.markers[0].note == marker.note)
+    }
+}

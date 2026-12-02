@@ -383,6 +383,14 @@ final class TimelineView: NSView {
         return best
     }
 
+    /// The marker whose flag is under a point on the ruler.
+    private func marker(at p: NSPoint) -> (marker: Marker, time: Double)? {
+        session.placedMarkers.last { m in
+            let mx = x(for: m.time)
+            return p.x >= mx - 3 && p.x <= mx + 11
+        }
+    }
+
     /// The clip edge (spine segment start or end) within 5 pt of a point on the scene row.
     private func clipEdge(at p: NSPoint) -> (segment: ResolvedVideo.PlacedSegment, atStart: Bool)? {
         guard case .spine = hit(at: p) else { return nil }
@@ -622,6 +630,11 @@ final class TimelineView: NSView {
                 dragMode = .select(anchor: t, dragged: false)
             }
         case .ruler, .empty:
+            // A marker's flag on the ruler: click goes there, double-click edits its note.
+            if p.y < metrics.rulerHeight, let marker = marker(at: p) {
+                if event.clickCount == 2 { session.editMarker(marker.marker.id) } else { session.seek(to: marker.time) }
+                return
+            }
             // The edge grab area reaches a few points outside the item.
             if let (clip, atStart) = itemEdge(at: p) {
                 session.selection = .item(clip.item.id)
@@ -861,6 +874,7 @@ final class TimelineView: NSView {
             case "l": session.skip(5); return
             case "s": session.splitAtPlayhead(); return
             case "t": session.addTitle(); return
+            case "m": session.addMarkerAtPlayhead(); return
             case "z": session.toggleZoomAtPlayhead(); return
             case ";": session.comboPaletteShown = true; return
             default: break

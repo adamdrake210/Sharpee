@@ -138,6 +138,18 @@ enum AgentTools {
             Tool(name: "seek",
                  description: "Moves the playhead (shows the user that moment).",
                  properties: ["time": number("Seconds")], required: ["time"]),
+            Tool(name: "list_markers",
+                 description: "The user's markers on the open video: instructions dropped at moments while watching (\"rock intro here\", \"title: Why Czech is hard + boom\", \"caption this sentence\"). Each has an id, time (seconds), note, status (todo, done, failed), the reply given when it was completed, and the words heard around it (▮ marks the marker's place). Carry out the todo ones, then call complete_marker for each.",
+                 properties: [:]),
+            Tool(name: "add_marker",
+                 description: "Drops a marker with a note at a time, e.g. a suggestion for the user to look at.",
+                 properties: ["time": number("Seconds"), "note": string("The note")], required: ["time", "note"]),
+            Tool(name: "complete_marker",
+                 description: "After carrying out a marker's instruction (or trying to): status done with a few words on what you did, or failed with the reason (shown to the user on the marker).",
+                 properties: ["id": string("Marker id from list_markers"),
+                              "status": ["type": "string", "enum": ["done", "failed"]],
+                              "reply": string("What you did, or why it couldn't be done")],
+                 required: ["id", "status"]),
             Tool(name: "undo",
                  description: "Undoes this agent's last run of edits, if it's the last thing that changed.",
                  properties: [:]),
@@ -229,6 +241,27 @@ enum AgentTools {
         case "seek":
             s.seek(to: double(args["time"]) ?? 0)
             return ["playhead": s.playhead]
+        case "list_markers":
+            return s.placedMarkers.map { m -> [String: Any] in
+                var d: [String: Any] = ["id": m.marker.id.uuid.uuidString, "time": round(m.time), "note": m.marker.note,
+                                        "status": m.marker.status.rawValue, "heard_there": s.markerContext(at: m.time)]
+                if let r = m.marker.reply { d["reply"] = r }
+                return d
+            }
+        case "add_marker":
+            let note = (args["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let t = double(args["time"]), !note.isEmpty else { throw Failure("Give a time and a note.") }
+            let marker = Marker(at: s.resolved.anchor(at: min(max(0, t), s.resolved.duration)), note: note)
+            s.perform(.addMarker(s.videoID, marker), label: "Add marker")
+            return ["id": marker.id.uuid.uuidString]
+        case "complete_marker":
+            guard let id = (args["id"] as? String).flatMap(UUID.init(uuidString:)).map(MarkerID.init),
+                  var m = s.video.marker(id) else { throw Failure("Unknown marker id. Use the ids from list_markers.") }
+            m.status = args["status"] as? String == "failed" ? .failed : .done
+            let reply = (args["reply"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            m.reply = reply?.isEmpty == false ? reply : nil
+            s.perform(.updateMarker(s.videoID, m), label: m.status == .done ? "Marker done" : "Marker not done")
+            return ["ok": true]
         case "undo":
             guard let last = s.editor.history.last, last.origin == s.agentOrigin else {
                 throw Failure("The last change wasn't made by this agent, so it wasn't undone.")
@@ -301,7 +334,9 @@ enum AgentTools {
                 "canvas": "\(s.video.canvas.width)x\(s.video.canvas.height)", "playhead": round(s.playhead),
                 "selection": selection, "scenes": scenes, "layers": layers,
                 // A voiceover carries the speech: the footage's pauses aren't the ones heard.
-                "speech_from_voiceover": s.video.hasVoiceover(in: s.project)]
+                "speech_from_voiceover": s.video.hasVoiceover(in: s.project),
+                // Instructions the user left on the timeline (list_markers).
+                "markers_to_do": s.markersToDo]
     }
 
     static func transcript(_ s: EditorSession, from: Double?, to: Double?, video: Video? = nil) -> String {

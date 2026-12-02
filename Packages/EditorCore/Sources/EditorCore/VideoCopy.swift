@@ -10,6 +10,7 @@ extension Video {
         copy.id = VideoID()
         copy.name = name
         for i in copy.spine.indices { copy.spine[i].id = SegmentID() }
+        for i in copy.markers.indices { copy.markers[i].id = MarkerID() }
         // Items of one combo stay together, in a new combo of their own.
         var groups: [GroupID: GroupID] = [:]
         for l in copy.layers.indices {

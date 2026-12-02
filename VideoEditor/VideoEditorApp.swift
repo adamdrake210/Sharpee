@@ -56,6 +56,7 @@ struct EditorRootView: View {
             .ignoresSafeArea(.container, edges: .bottom)
             .toolbar { EditorToolbar(session: session) }
             .comboPrompt(session)
+            .markerNoteSheet(session)
             .modifier(RenameProjectPrompt(session: session))
             .modifier(VideoPrompts(session: session))
             .onAppear {
@@ -166,6 +167,14 @@ struct EditorCommands: Commands {
             // timeline views, like C.
             Button("Add Title (T)") { session.addTitle() }
                 .disabled(!session.canAddTitle)
+            Divider()
+            // Markers with instructions (FLOW-002). M is handled by the transcript and
+            // timeline views, like T.
+            Button("Add Marker (M)") { session.addMarkerAtPlayhead() }
+            Button(session.markersToDo == 0 ? "Run Markers" : "Run \(session.markersToDo) Markers") { session.runMarkers() }
+                .disabled(session.markersToDo == 0 || session.assistant.isRunning)
+            Button("Clear Done Markers") { session.clearDoneMarkers() }
+                .disabled(!session.video.markers.contains { $0.status == .done })
             // The sound of the selected words or stretch (AUD-001).
             Button("Mute Selection") { session.setSelectionVolume(0) }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
@@ -572,6 +581,16 @@ enum LaunchOptions {
                     }
                 }
             }
+            // -testMarkers "5|title: Hello;12|rock intro here": drops markers with those notes.
+            // -testRunMarkers YES then runs them; -testMarkerSheet YES opens M's note sheet.
+            for spec in (defaults.string(forKey: "testMarkers") ?? "").split(separator: ";") {
+                let parts = spec.split(separator: "|", maxSplits: 1).map(String.init)
+                guard parts.count == 2, let t = Double(parts[0]) else { continue }
+                app.session.perform(.addMarker(app.session.videoID, Marker(at: app.session.resolved.anchor(at: t), note: parts[1])),
+                                    label: "Add marker")
+            }
+            if defaults.bool(forKey: "testRunMarkers") { app.session.runMarkers() }
+            if defaults.bool(forKey: "testMarkerSheet") { app.session.seek(to: 8); app.session.addMarkerAtPlayhead() }
             // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
             // then adds a video to it (as Add Video… would).
             if let name = defaults.string(forKey: "testNewEmptyProject") {

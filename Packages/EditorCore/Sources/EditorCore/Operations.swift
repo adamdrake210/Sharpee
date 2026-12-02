@@ -32,6 +32,9 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
     case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
     case setVertical(VideoID, Bool)                                 // Short 9:16 or landscape 16:9
+    case addMarker(VideoID, Marker)                                 // FLOW-002
+    case updateMarker(VideoID, Marker)                              // replace by ID (note, status, place)
+    case deleteMarkers(VideoID, [MarkerID])
     case setTranscriptLayer(VideoID, LayerID?)                      // the transcript shows a voiceover's words; nil = the scenes'
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
@@ -69,7 +72,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
 }
 
 public enum EditError: Error, Equatable, CustomStringConvertible {
-    case unknownVideo, unknownWord, unknownLayer, unknownItem, unknownSegment
+    case unknownVideo, unknownWord, unknownLayer, unknownItem, unknownSegment, unknownMarker
     case wordsInDifferentRecordings
     case emptyText
     case nothingToCut
@@ -84,6 +87,7 @@ public enum EditError: Error, Equatable, CustomStringConvertible {
         case .unknownVideo: "That video doesn't exist."
         case .unknownWord: "That word doesn't exist."
         case .unknownLayer: "That layer doesn't exist."
+        case .unknownMarker: "That marker doesn't exist."
         case .unknownItem: "That item doesn't exist."
         case .unknownSegment: "That clip doesn't exist."
         case .wordsInDifferentRecordings: "The words must come from the same recording."
@@ -229,6 +233,21 @@ extension Project {
 
         case .setVertical(let videoID, let vertical):
             try editVideo(videoID) { video, _ in video.setVertical(vertical) }
+
+        case .addMarker(let videoID, let marker):
+            try editVideo(videoID) { video, _ in video.markers.append(marker) }
+
+        case .updateMarker(let videoID, let marker):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.markers.firstIndex(where: { $0.id == marker.id }) else { throw EditError.unknownMarker }
+                video.markers[i] = marker
+            }
+
+        case .deleteMarkers(let videoID, let ids):
+            try editVideo(videoID) { video, _ in
+                let gone = Set(ids)
+                video.markers.removeAll { gone.contains($0.id) }
+            }
 
         case .setTranscriptLayer(let videoID, let layerID):
             try editVideo(videoID) { video, _ in
