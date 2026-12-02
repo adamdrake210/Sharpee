@@ -169,6 +169,15 @@ final class TimelineView: NSView {
         playheadClip.clipsToBounds = true
         addSubview(playheadClip)
         playheadClip.addSubview(playheadView)
+        // -testDragItemEnd "Vanoce|1.5": after opening, drags the end of the first item whose
+        // label starts with "Vanoce" 1.5 s to the left, through the same code as the mouse.
+        if let spec = UserDefaults.standard.string(forKey: "testDragItemEnd")?.split(separator: "|"), spec.count == 2,
+           let seconds = Double(spec[1]) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(6))
+                self?.testDragEnd(label: String(spec[0]), by: seconds)
+            }
+        }
 
         thumbnails.onChange = { [weak self] in self?.needsDisplay = true }
         registerForMediaDrops()
@@ -426,15 +435,23 @@ final class TimelineView: NSView {
             }
             return (resolved.anchor(at: v), v)
         }
-        let wordAnchored: Bool = {
-            if case .captions = resize.item.content { return true }
-            if case .word = (resize.atStart ? resize.item.start : resize.item.end) { return true }
+        // Captions of the scenes' words cover whole words: their edges jump from word to word.
+        // Everything else (titles, voiceover captions…) moves freely, with the usual snapping
+        // (word edges nearby, cuts, other items). Requiring a word edge left a title over
+        // footage with few words (e.g. muted under a voiceover) unable to get shorter.
+        let coversSceneWords: Bool = {
+            if case .captions(let c) = resize.item.content { return c.layer == nil }
             return false
         }()
-        guard wordAnchored else {
-            let v = snapped(t)
-            let clamped = resize.atStart ? min(v, resize.original.end - 0.1) : max(v, resize.original.start + 0.1)
-            return (.absolute(max(0, clamped)), max(0, clamped))
+        guard coversSceneWords else {
+            let v = snapped(t, excluding: resize.item.id)
+            let clamped = max(0, resize.atStart ? min(v, resize.original.end - 0.1) : max(v, resize.original.start + 0.1))
+            // An edge attached to speech stays attached (to the speech at its new place), so it
+            // still follows cuts; one at a fixed time stays fixed.
+            if case .absolute = (resize.atStart ? resize.item.start : resize.item.end) {
+                return (.absolute(clamped), clamped)
+            }
+            return (resolved.anchor(at: clamped), clamped)
         }
         var best: (WordID, Double)?
         for id in resolved.keptWords {
@@ -448,6 +465,17 @@ final class TimelineView: NSView {
             return (resize.atStart ? resize.item.start : resize.item.end, resize.atStart ? resize.original.start : resize.original.end)
         }
         return (.word(id, edge: resize.atStart ? .start : .end, offset: 0), edge)
+    }
+
+    /// Test hook for -testDragItemEnd (see init): resizes an item's end as a mouse drag would.
+    private func testDragEnd(label: String, by seconds: Double) {
+        guard let clip = data.rows.lazy.flatMap(\.clips).first(where: { $0.item.label.hasPrefix(label) }) else { return }
+        var resize = ItemResize(item: clip.item, atStart: false, original: clip.time, anchor: clip.item.end, time: clip.time)
+        let (anchor, edge) = itemEdgeTarget(resize, pointer: clip.time.end - seconds)
+        resize.anchor = anchor
+        resize.time = TimeRange(clip.time.start, edge)
+        session.selection = .item(clip.item.id)
+        session.moveItemEdge(resize.item, atStart: false, to: resize.anchor, from: resize.original, newTime: resize.time)
     }
 
     /// Where the round fade handles of a selected sound or music clip are: at its top corners,
