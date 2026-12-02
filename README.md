@@ -480,6 +480,8 @@ pauses while you type and carries on when you press Return.
 ## AI agents (MCP and REST)
 
 While the app is open, AI agents can read and edit the open project (AI-002, AI-007, AI-008).
+The full guide for agents (connecting, concepts, recipes, limits and every tool) is
+[docs/agent-api.md](docs/agent-api.md).
 
 - **Connect Claude Code:** Settings (⌘,) ▸ Agent API ▸ **Copy Command**, run it once in
   Terminal (`claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp --header

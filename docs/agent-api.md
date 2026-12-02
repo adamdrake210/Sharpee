@@ -1,0 +1,453 @@
+# Video Editor: guide for AI agents
+
+This is for an AI agent (Claude Code, Grokbot, a script) that wants to read or edit videos in
+Adam's video editor. It covers how to connect, how the editor thinks about a video, what
+the tools do, and what they can't do yet.
+
+The editor is a native macOS app for talking-head videos, in the style of Descript. A
+**project** holds a long-form YouTube video and its Shorts. They are edited by cutting words
+in a transcript and by putting titles, images, sounds and captions on layers over the
+footage. The app has a small local server for agents.
+
+> The tool reference at the end is generated from the app (`GET /api`), so it matches what the
+> app offers. If something here disagrees with `GET /api` or MCP `tools/list`, trust the app.
+
+---
+
+## 1. Before you start
+
+- **The app must be running, with a project open.** Agents work on the project and video
+  open in the window, which Adam sees change as you work. There's no headless mode, and no
+  tool opens a different project (see *Limits*).
+- **The agent API must be on:** Settings (⌘,) ▸ Agent API ▸ "Let AI agents edit the open
+  project". It's on by default.
+- **Only programs on this Mac can connect.** The server listens on `127.0.0.1` only.
+
+| | |
+|---|---|
+| MCP endpoint | `http://127.0.0.1:47800/mcp` (streamable HTTP; plain JSON responses, no SSE stream) |
+| REST base | `http://127.0.0.1:47800/api` |
+| Port | 47800 by default (Settings ▸ Agent API can change it) |
+| Auth | `Authorization: Bearer <token>` on every request (or `X-Token: <token>`) |
+
+### The token
+
+The token is a random secret. It's shown in Settings ▸ Agent API (**Copy Command**). An agent
+on this Mac can also read it:
+
+```sh
+defaults read com.adamdrake.VideoEditor AgentToken
+```
+
+**New Token** in Settings replaces it, and agents using the old one get `401` until they
+read it again. Requests from a web page (with an `Origin` header that isn't localhost) are
+refused.
+
+---
+
+## 2. Connecting
+
+### MCP (preferred if your agent speaks MCP)
+
+Any MCP client that supports the **streamable HTTP** transport with a custom header:
+
+```sh
+# Claude Code
+claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+Generic config shape (for clients configured with JSON):
+
+```json
+{
+  "mcpServers": {
+    "video-editor": {
+      "type": "http",
+      "url": "http://127.0.0.1:47800/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+The server implements `initialize`, `ping`, `tools/list` and `tools/call` (protocol versions
+2025-06-18, 2025-03-26 and 2024-11-05). The `initialize` reply includes **instructions**:
+how to start, plus a list of Adam's **editing skills** (see §4). Read them. The
+`clientInfo.name` you send in `initialize` (e.g. `grokbot` → "Grokbot") is the name your edits
+get in the editor's History.
+
+### REST (any HTTP client, curl)
+
+The same tools, as plain HTTP. Set `X-Agent-Name` to name yourself in History.
+
+```sh
+TOKEN=$(defaults read com.adamdrake.VideoEditor AgentToken)
+H=(-H "Authorization: Bearer $TOKEN" -H "X-Agent-Name: Grokbot")
+
+curl -s "${H[@]}" http://127.0.0.1:47800/api                      # list every tool + JSON schema
+curl -s "${H[@]}" http://127.0.0.1:47800/api/overview              # = get_overview
+curl -s "${H[@]}" "http://127.0.0.1:47800/api/transcript?from=0&to=30"   # = get_transcript
+curl -s "${H[@]}" http://127.0.0.1:47800/api/library               # = list_library
+
+# Any tool: POST /api/tools/<name> with the arguments as a JSON object
+curl -s "${H[@]}" -H "Content-Type: application/json" \
+  -d '{"text": "Why Czech is hard", "start": 12.5, "end": 16}' \
+  http://127.0.0.1:47800/api/tools/add_title
+```
+
+Replies are `{"ok": true, "result": …}`. On failure they're `{"ok": false, "error": "…"}` with
+status 400 (your mistake, e.g. an unknown id; the message says what to do) or 500.
+
+There's also one higher-level call, which hands a whole job to the app's own assistant:
+
+```sh
+# The app's built-in Claude makes a Short from a brief and waits (up to 5 min).
+curl -s "${H[@]}" -H "Content-Type: application/json" \
+  -d '{"brief": "the healthcare story, start with the strongest line", "max_seconds": 45}' \
+  http://127.0.0.1:47800/api/shorts
+# → {"ok": true, "short": "Short 3", "duration": 41.2, "reply": "…what it picked and why…"}
+```
+
+`/api/shorts` uses the app's Anthropic key and Claude, not your model. Use the tools (e.g.
+`create_short`) to do the work yourself.
+
+---
+
+## 3. How the editor sees a video
+
+- **Times are seconds on the edited timeline:** what's left after cuts, as the timeline ruler
+  shows it. After a cut, later times change, so call `get_overview` / `get_transcript`
+  again rather than reusing old times.
+- **Videos.** A project has a long-form video (`kind: long-form`, 1920×1080) and any number
+  of Shorts (`kind: short`, 1080×1920). Tools act on the **open** video; `switch_video`
+  opens another (by name). `get_overview.videos` lists them.
+- **Scenes.** The footage itself, in play order: stretches of recordings between
+  splits. Cutting removes footage; `set_scene` changes a scene's zoom or volume.
+- **Words.** `get_transcript` lists the spoken words, one per line: `number start text`.
+  Numbers are positions in play order (0 is the first word), and they change after cuts.
+  Tools that take `from_word` / `to_word` use these numbers.
+- **Layers and items.** Everything over the footage sits on layers: titles, images, videos,
+  sounds, music, captions. Each item has an `id` (a UUID from `get_overview`) and start/end
+  times. Items are attached to the words spoken where they start, so they move with the
+  speech when earlier parts are cut.
+- **Voiceovers.** If `get_overview.speech_from_voiceover` is true, the words heard come from a
+  recorded voiceover on a sound layer, and the footage's own sound is muted. Don't shorten
+  pauses or cut by the footage's words then: it would push the voiceover out of sync
+  (`shorten_pauses` refuses). See *Limits* about the transcript in this case.
+- **Selection and playhead.** `get_overview` reports where Adam's playhead is and what he
+  has selected. When he says "here" or "this", that's what he means.
+- **Markers.** Adam can drop markers with instructions while watching ("title: Why Czech is
+  hard + boom", "rock intro here"). `get_overview.markers_to_do` counts the open ones;
+  `list_markers` gives each with the words heard around it. Do them, then report back on each
+  with `complete_marker` (done + what you did, or failed + why).
+- **Library.** Media usable in any project (logos, music, sound effects, intro clips),
+  **combos** (saved groups, e.g. "End Card": a red end screen with the channel name;
+  "Title + boom") and **title styles**. `list_library` lists them; `add_media` and
+  `insert_combo` use them by name.
+
+### Undo and History
+
+Every edit goes through the same operations as Adam's own, appears in History under your
+name, and can be undone. Your calls in a row (within about 2 minutes, with nothing else in
+between) are **one undo step**, so Adam can take back your whole run with one ⌘Z. `undo`
+reverts your last run if nothing else has changed since.
+
+---
+
+## 4. Adam's editing skills: read them first
+
+Adam writes **skills**: Markdown notes on how he wants particular kinds of edit done (e.g.
+"Shorts editing: use when making or editing a YouTube Short"). They're listed in the MCP
+`initialize` instructions, and by `list_skills`. **Before an edit a skill covers, call
+`read_skill` and follow it.** His words win over general advice.
+
+---
+
+## 5. Recipes
+
+**Look first.** `get_overview` → `get_transcript` (or a stretch of it) → `list_library` if
+you need media, combos or styles → `list_skills` / `read_skill`.
+
+**Make a Short from the long-form.** Read the long-form's transcript (`get_transcript`,
+`video: "<long-form name>"` if a Short is open). Pick whole sentences, and optionally a strong
+line from later as a hook. Then call `create_short` with `stretches` as word numbers in play
+order. The new Short opens, with an end card if the "End Card" combo exists. Then add titles
+and captions, and check `get_overview`.
+
+**Edit an existing Short.** `switch_video` to it → `get_overview` / `get_transcript` → `cut`
+(word numbers or times), `add_title`, `add_captions`, `insert_combo`, `update_item`,
+`set_scene`.
+
+**Try a different edit without touching Adam's.** `duplicate_video` (optionally with a
+name), then edit the copy, which it opens.
+
+**A title with a sound.** `list_library` → `insert_combo` with the combo name and `from` /
+`to` around the sentence (it stretches over it). Or `add_title` with `text`, `start`, `end`,
+`style`.
+
+**A logo for the whole video.** `add_media` with `file: "logo512"`, `whole_video: true`,
+`position: "bottom_right"`, `scale: 0.15`.
+
+**Captions.** `add_captions` with `from` / `to` (seconds) or `whole_video: true`. Add
+`translate_to: "en"` for English subtitles of Czech speech (translated in the background by the app).
+
+**End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
+the video's `duration`.
+
+**Do Adam's markers.** `list_markers` → do each `todo` one at its `time` (use `heard_there` for
+"here" / "this sentence") → `complete_marker` for every one.
+
+**Tighten a long-form's pauses.** `shorten_pauses` (e.g. `longer_than: 0.6, to: 0.3`). Not on
+voiceover videos.
+
+---
+
+## 6. Limits (what agents can't do yet)
+
+- **Only the open project.** No tool lists or opens projects. Adam opens the project; you can
+  switch between its videos.
+- **No export.** You can't render or export a video; Adam exports from the app.
+- **You can't see the picture.** There's no frame grab. You work from the transcript, the
+  layers and the item positions (`x`, `y`, `scale` as fractions of the frame).
+- **Voiceover transcripts.** On a video whose speech is a voiceover, `get_transcript` still
+  lists the footage's own (muted) words, not the voiceover's. Use `list_markers.heard_there`
+  and item times instead, and be careful cutting by word number there.
+- **No History or audit log** reading yet, and no deleting videos.
+- **One thing at a time.** Calls run one after another on the app's main thread. Don't send
+  several edits in parallel.
+- **The app's settings** (API keys, export settings, styles) can't be changed through the API.
+
+---
+
+## 7. Tool reference
+
+Generated from the app's `GET /api`. Times are seconds on the edited timeline; word
+numbers come from `get_transcript`; item ids from `get_overview`.
+
+| Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
+|---|---|---|---|---|---|
+| get_overview, get_transcript, list_library, list_skills, read_skill | create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | seek, undo |
+
+### `get_overview`
+
+The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). Call this first.
+
+No arguments.
+
+### `get_transcript`
+
+The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time, or another video of the project (by name).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | number |  | Start of the stretch, seconds (default 0) |
+| `to` | number |  | End of the stretch, seconds (default the end) |
+| `video` | string |  | A video of the project by name (default: the open one) |
+
+### `create_short`
+
+Makes a vertical Short (1080×1920) in the same project from stretches of the long-form video, played in the order given (e.g. a hook first). Give whole sentences as word numbers from get_transcript of the long-form (from_word…to_word, inclusive), or times in seconds. Cuts, zooms, titles and captions inside the stretches come along; the crop follows the speaker's face. Pauses are tightened unless the speech is a voiceover. The new Short is opened. To copy a whole video as it is (e.g. to compare edits), use duplicate_video instead.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from_video` | string |  | Make it from this video instead of the long-form |
+| `name` | string |  | Name of the Short (default "Short N") |
+| `stretches` | array of {from, from_word, to, to_word} | yes | In play order |
+
+### `insert_clips`
+
+Copies stretches of this video's footage (picture and sound) and puts the copies in again at a point, one after another, each as its own scene: e.g. a "coming up" teaser of three short moments at the start (at: 0). Give stretches as word numbers from get_transcript (from_word…to_word, inclusive, whole sentences sound best) or times in seconds. The originals stay where they are and keep their words; everything after the insert point moves later. Returns where each copy now plays, e.g. to put a title over them.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number |  | Where the copies go, seconds (default 0, the start) |
+| `stretches` | array of {from, from_word, to, to_word} | yes | In play order |
+
+### `copy_items`
+
+Copies items on layers (titles, images, sounds… by id from get_overview) to another time, keeping the timing between them, as copy and paste does.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number | yes | Where the first copied item starts, seconds |
+| `ids` | array of string | yes | Item ids |
+
+### `duplicate_video`
+
+Makes an exact copy of a video of this project (default: the open one), with all its scenes, cuts, titles, captions, voiceovers and sounds, and opens the copy, e.g. to try a different edit and compare with the original. Nothing is tightened or changed. One undo step.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string |  | Name of the copy (default "<name> copy") |
+| `video` | string |  | The video to copy, by name (default: the open one) |
+
+### `switch_video`
+
+Opens another video of the project (the long-form or a Short, by name) so the other tools work on it.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Video name |
+
+### `list_skills`
+
+The user's editing skills: written instructions for kinds of edit (e.g. "Shorts editing"), each with when to use it.
+
+No arguments.
+
+### `read_skill`
+
+Reads one of the user's editing skills in full. Read the matching skill before that kind of edit and follow it.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Skill name |
+
+### `list_library`
+
+The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.
+
+No arguments.
+
+### `add_media`
+
+Puts an image, video or sound from the library (by name, e.g. "logo512") or a file path onto a layer over the video. Images and videos can be placed in a named spot (e.g. bottom_right for a logo) with a size. Use whole_video for something that stays for the whole video, like a logo or watermark.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `end` | number |  | When it ends, seconds (default: 5 s for an image, the file's length otherwise) |
+| `file` | string | yes | Library file name (with or without extension) or a full file path |
+| `position` | string (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`, `full_screen`) |  | Where an image or video goes (default: centred, or full screen for a video) |
+| `scale` | number |  | Width as a fraction of the frame's width, e.g. 0.15 for a small logo (default 0.15 with a corner position, 0.4 otherwise) |
+| `start` | number |  | When it appears, seconds (default the playhead) |
+| `volume` | number |  | Sound level 0–2 (1 = 100%) for a video or sound |
+| `whole_video` | boolean |  | From the start to the end of the video (ignores start/end) |
+
+### `add_title`
+
+Adds a title (text over the video, a lower third by default) for a stretch of time. Titles also become YouTube chapters.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `end` | number |  | Seconds (default start + 4) |
+| `start` | number |  | Seconds (default the playhead) |
+| `style` | string (`Bold lower · yellow`, `Clean lower · white`, `Wide bar`) |  | Title style (default: Adam's default style; saved styles are his own). "Bold lower · yellow" puts the first letter (or the text before " — ") in a yellow tile, good for "Ř — the hardest sound"; for plain text like "Coming up..." use "Clean lower · white" or "Wide bar". |
+| `text` | string | yes | The title's text (\n for a new line) |
+
+### `update_item`
+
+Changes an item on a layer (from get_overview): its time, place, size, text or volume. Only the given fields change.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `end` | number |  | New end, seconds |
+| `id` | string | yes | Item id |
+| `position` | string (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`, `full_screen`) |  | Move an image or video to this spot |
+| `scale` | number |  | Width as a fraction of the frame's width |
+| `start` | number |  | New start, seconds |
+| `text` | string |  | New text of a title |
+| `volume` | number |  | Sound level 0–2 |
+| `x` | number |  | Left edge, fraction of the frame's width (0–1) |
+| `y` | number |  | Top edge, fraction of the frame's height (0–1) |
+
+### `delete_items`
+
+Removes items from the layers (ids from get_overview).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `ids` | array of string | yes | Item ids |
+
+### `cut`
+
+Cuts part of the video out (picture and sound), either a stretch of time or a run of words (numbers from get_transcript, inclusive). Everything after moves up.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | number |  | Start, seconds |
+| `from_word` | integer |  | First word to cut |
+| `to` | number |  | End, seconds |
+| `to_word` | integer |  | Last word to cut |
+
+### `insert_combo`
+
+Inserts a saved combo (by name, see list_library) at a time, or fitted to a stretch (titles stretch over it, sounds keep their length).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number |  | Seconds (default the playhead) |
+| `from` | number |  | Fit to a stretch: start, seconds |
+| `name` | string | yes | Combo name |
+| `to` | number |  | Fit to a stretch: end, seconds |
+
+### `shorten_pauses`
+
+Shortens every pause between words in the open video that's longer than longer_than seconds to `to` seconds (0 removes them). With include_sounds, every gap between words is cut down, breaths and "ehm"s included: e.g. longer_than 0.12, to 0.08, include_sounds true for a fast-paced Short (new Shorts are already tightened to about 0.1 s, unless their speech is a voiceover). Refused when the speech comes from a voiceover (get_overview: speech_from_voiceover), since cutting the footage's pauses would push the voiceover out of sync. One undo step.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `include_sounds` | boolean |  | Also cut gaps that have a breath or noise in them (default false: only silent pauses) |
+| `longer_than` | number | yes | Pauses longer than this, seconds |
+| `to` | number | yes | …become this long, seconds |
+
+### `set_scene`
+
+Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none) and the recording's volume (0–2).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `at` | number | yes | A time inside the scene, seconds |
+| `volume` | number |  | Sound level 0–2 (1 = 100%) |
+| `zoom` | number |  | Zoom amount, 1–2 (1 = none) |
+
+### `add_captions`
+
+Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | number |  | Start, seconds |
+| `to` | number |  | End, seconds |
+| `translate_to` | string (`en`, `cs`) |  | Subtitles translated into English (en) or Czech (cs); omit for the words as spoken |
+| `whole_video` | boolean |  | Caption the whole video |
+
+### `seek`
+
+Moves the playhead (shows the user that moment).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `time` | number | yes | Seconds |
+
+### `list_markers`
+
+The user's markers on the open video: instructions dropped at moments while watching ("rock intro here", "title: Why Czech is hard + boom", "caption this sentence"). Each has an id, time (seconds), note, status (todo, done, failed), the reply given when it was completed, and the words heard around it (▮ marks the marker's place). Carry out the todo ones, then call complete_marker for each.
+
+No arguments.
+
+### `add_marker`
+
+Drops a marker with a note at a time, e.g. a suggestion for the user to look at.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `note` | string | yes | The note |
+| `time` | number | yes | Seconds |
+
+### `complete_marker`
+
+After carrying out a marker's instruction (or trying to): status done with a few words on what you did, or failed with the reason (shown to the user on the marker).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | string | yes | Marker id from list_markers |
+| `reply` | string |  | What you did, or why it couldn't be done |
+| `status` | string (`done`, `failed`) | yes |  |
+
+### `undo`
+
+Undoes this agent's last run of edits, if it's the last thing that changed.
+
+No arguments.
+
