@@ -62,7 +62,11 @@ enum TitleLibrary {
 extension EditorSession {
     /// A title's look as shown right now: the style being adjusted in the inspector, if any.
     func titleLook(_ item: Item) -> TitleStyle? {
-        if let draft = titleStyleDraft, draft.item == item.id { return draft.style }
+        if let draft = titleStyleDraft, draft.item == item.id {
+            var look = draft.style
+            look.boxWidth = item.titleWidth
+            return look
+        }
         return item.titleLook
     }
 

@@ -45,7 +45,9 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
         let key = Key(text: text, style: style, scale: scale, width: Int(canvas.width), height: Int(canvas.height), shown: shown)
         if let hit = cache.withLock({ $0.images[key] }) { return hit }
         let unit = min(canvas.width, canvas.height) / 1080 * scale            // one 1080p pixel
-        guard let drawn = Self.draw(text, shown: shown, style: style, unit: unit) else { return nil }
+        // A set box width is a fraction of the frame's width.
+        let boxWidth = style.boxWidth.map { CGFloat($0) * canvas.width }
+        guard let drawn = Self.draw(text, shown: shown, style: style, unit: unit, boxWidth: boxWidth) else { return nil }
         cache.withLock { c in
             c.images[key] = drawn
             c.order.append(key)
@@ -65,7 +67,9 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
     /// One function for every style: an optional letter tile on the left, then the text, on a
     /// box or bare (with a shadow, outline or line under it as the style says).
     /// Measurements are from the original built-in styles, in proportion to the letter size.
-    private static func draw(_ text: String, shown: Int, style: TitleStyle, unit: CGFloat) -> Rendered? {
+    /// `boxWidth` (pixels, tile included): the title is exactly that wide and its words wrap
+    /// to fit; nil = as wide as its lines.
+    private static func draw(_ text: String, shown: Int, style: TitleStyle, unit: CGFloat, boxWidth: CGFloat?) -> Rendered? {
         let size = style.size * unit
         let font = Self.font(style.font, size: size, weight: style.weight)
         var lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -109,9 +113,21 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
             }
             return CTLineCreateWithAttributedString(a)
         }
+        let hasBox = style.boxColor != nil
+        let padX = !hasBox ? 0 : (tile == nil ? size * 0.96 : size * 0.65)
+        let tileWidth = tile == nil ? 0 : size * 2.57
+        // With a set width: the room the text has inside the box, and the lines wrapped into it.
+        let room = boxWidth.map { max(size, $0 - tileWidth - 2 * padX) }
+        var placed: [(text: String, wrapped: Bool)] = []
+        for l in lines {
+            let pieces = room.map { wrap(l, font: font, width: $0) } ?? [l]
+            for (i, piece) in pieces.enumerated() { placed.append((piece, i > 0)) }
+        }
+
         var textLines: [CTLine] = [], outlines: [CTLine] = []
         let strokePercent = style.outlineWidth > 0 ? CGFloat(style.outlineWidth * 2 / max(1, style.size) * 100) : 0
-        for l in lines {
+        for (l, wrapped) in placed {
+            if wrapped { remaining -= 1 }                     // the space the line broke at
             textLines.append(ctLine(l, font: font, color: color, visible: remaining))
             if strokePercent > 0 {
                 outlines.append(ctLine(l, font: font, color: color, visible: remaining,
@@ -120,16 +136,15 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
             remaining -= l.count
         }
 
-        let hasBox = style.boxColor != nil
         let lineHeight = size * 1.26
         let textHeight = lineHeight * CGFloat(textLines.count)
-        let textWidth = textLines.map(width).max() ?? 0
+        // The text's width: its longest line, or all the room a set width gives (so centred
+        // lines centre in the box).
+        let textWidth: CGFloat = room ?? (textLines.map { Self.width($0) }.max() ?? 0)
         // A box (or tile) is at least 2.8 letters tall, with 0.76 of a letter above and below.
         let boxed = hasBox || tile != nil
         let height = boxed ? max(size * 2.78, textHeight + size * 1.52) : textHeight
-        let padX = !hasBox ? 0 : (tile == nil ? size * 0.96 : size * 0.65)
         let bodyWidth = textLines.isEmpty ? 0 : textWidth + 2 * padX
-        let tileWidth = tile == nil ? 0 : size * 2.57
         let ruleSize = CGSize(width: size * 2.2, height: max(2, size * 0.11)), ruleGap = size * 0.26
         let ruleSpace = style.underline ? ruleGap + ruleSize.height : 0
         // Room round the edge for a shadow, an outline or the blur of animations.
@@ -205,6 +220,28 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
     }
 
     private static func width(_ l: CTLine) -> CGFloat { CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) }
+
+    /// Breaks `line` between words into lines no wider than `width` (a single word longer than
+    /// that gets a line of its own).
+    private static func wrap(_ line: String, font: CTFont, width maxWidth: CGFloat) -> [String] {
+        func measure(_ s: String) -> CGFloat {
+            width(CTLineCreateWithAttributedString(NSAttributedString(string: s, attributes: [
+                kCTFontAttributeName as NSAttributedString.Key: font])))
+        }
+        var result: [String] = []
+        var current = ""
+        for word in line.split(separator: " ", omittingEmptySubsequences: true).map(String.init) {
+            let candidate = current.isEmpty ? word : current + " " + word
+            if current.isEmpty || measure(candidate) <= maxWidth {
+                current = candidate
+            } else {
+                result.append(current)
+                current = word
+            }
+        }
+        if !current.isEmpty { result.append(current) }
+        return result.isEmpty ? [line] : result
+    }
 
     /// Draws lines at `x` (centred in `blockWidth` if given), the block centred vertically in
     /// a box of `height` whose top edge is at `top` (Core Graphics' y axis points up).

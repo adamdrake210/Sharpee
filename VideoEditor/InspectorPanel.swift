@@ -99,6 +99,8 @@ struct TitleInspector: View {
     let layer: Layer
     @State private var textDraft = ""
     @State private var editingItem: ItemID?
+    /// The box width slider's value while dragging (saved on release).
+    @State private var widthDraft: Double?
 
     var body: some View {
         guard case .title(let text, _) = item.content else { return AnyView(EmptyView()) }
@@ -203,7 +205,53 @@ struct TitleInspector: View {
             }
             .controlSize(.small)
             .help("Put the title in the middle, left to right")
+            boxWidthRow
         }
+    }
+
+    /// The title's box width: as wide as its text, or a set width its words wrap to fit
+    /// (also by dragging the box's sides in the preview).
+    private var boxWidthRow: some View {
+        let saved = item.titleWidth
+        let canvas = CGSize(width: session.video.canvas.width, height: session.video.canvas.height)
+        // A title as wide as its text starts the slider at the width it is now.
+        let natural: Double = {
+            guard case .title(let text, _) = item.content, var look = item.titleLook else { return 0.5 }
+            look.boxWidth = nil
+            return TitleRenderer.shared.width(text, style: look, scale: item.transform.scale, canvas: canvas) ?? 0.5
+        }()
+        let value = widthDraft ?? saved ?? min(max(natural, TitleStyle.widths.lowerBound), TitleStyle.widths.upperBound)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Box width").font(.system(size: 11))
+                Spacer()
+                Text(saved == nil && widthDraft == nil ? "Fits the text" : "\(Int((value * 100).rounded()))% of the frame")
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+            }
+            HStack(spacing: 6) {
+                Slider(value: Binding(get: { value }, set: { widthDraft = ($0 * 100).rounded() / 100 }),
+                       in: TitleStyle.widths) { editing in
+                    if !editing, let w = widthDraft {
+                        widthDraft = nil
+                        if w != saved { setBoxWidth(w) }
+                    }
+                }
+                .controlSize(.small)
+                Button("Fit Text") { setBoxWidth(nil) }
+                    .controlSize(.small)
+                    .disabled(saved == nil)
+                    .help("Make the box as wide as the text again (one line per line you typed)")
+            }
+        }
+        .onChange(of: item.id) { widthDraft = nil }
+    }
+
+    private func setBoxWidth(_ width: Double?) {
+        var changed = item
+        changed.titleWidth = width
+        // Keep a wider box inside the frame: move the title left if it would run off the right.
+        if let width { changed.transform.x = max(0, min(changed.transform.x, 1 - width)) }
+        session.updateItem(changed, label: width == nil ? "Fit title to text" : "Title width")
     }
 
     private var comboSection: some View {

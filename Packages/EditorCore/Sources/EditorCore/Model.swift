@@ -483,6 +483,9 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// Background blur (FX-001) on a camera video on a layer, e.g. a take recorded along to the
     /// scenes: keeps the person sharp and blurs what's behind them. nil = none.
     public var blur: Blur?
+    /// A title's box width, as a fraction of the frame's width (`TitleStyle.widths`): the text
+    /// wraps onto more lines to fit, and a box is drawn that wide. nil = as wide as the text.
+    public var titleWidth: Double?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {

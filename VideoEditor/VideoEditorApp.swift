@@ -695,6 +695,17 @@ enum LaunchOptions {
             if defaults.object(forKey: "testBlur") != nil {
                 app.session.setAllScenesBlur(Blur(radius: defaults.double(forKey: "testBlur")))
             }
+            // -testTitleWidth 0.3: the first title gets a box 30% of the frame wide, and is
+            // selected with the playhead in it.
+            if defaults.object(forKey: "testTitleWidth") != nil {
+                let s = app.session
+                if var title = s.video.layers.flatMap(\.items).first(where: { if case .title = $0.content { true } else { false } }) {
+                    title.titleWidth = defaults.double(forKey: "testTitleWidth")
+                    s.updateItem(title, label: "Title width")
+                    s.selection = .item(title.id)
+                    if let t = s.resolved.itemTimes[title.id] { s.seek(to: t.start + min(1.5, t.duration / 2)) }
+                }
+            }
             // -testLayerBlur 10: background blur on every camera video on a layer, at that strength.
             if defaults.object(forKey: "testLayerBlur") != nil {
                 let s = app.session

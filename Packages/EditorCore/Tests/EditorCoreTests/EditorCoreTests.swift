@@ -727,6 +727,23 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(r.itemTimes[fixed.id] == TimeRange(5, 9))
     }
 
+    /// A title's box width is the title's own: its look carries it for drawing, but it isn't
+    /// saved into the style (so saving or sharing the style doesn't spread it).
+    @Test func aTitlesBoxWidthIsItsOwn() throws {
+        var item = Item(start: .absolute(0), end: .absolute(2), content: .title(text: "Hello there", style: "Wide bar"))
+        #expect(item.titleLook?.boxWidth == nil)
+        item.titleWidth = 0.3
+        #expect(item.titleLook?.boxWidth == 0.3)
+        var look = try #require(item.titleLook)
+        item.setTitleLook(look)
+        #expect(item.titleStyle?.boxWidth == nil && item.titleLook?.boxWidth == 0.3)
+        look.boxWidth = 0.5
+        let saved = try JSONDecoder().decode(TitleStyle.self, from: JSONEncoder().encode(look))
+        #expect(saved.boxWidth == nil)
+        let back = try JSONDecoder().decode(Item.self, from: JSONEncoder().encode(item))
+        #expect(back.titleWidth == 0.3)
+    }
+
     @Test func insertingABlankSceneMidSceneSplitsIt() throws {
         var (p, vid, _) = makeSimpleProject()
         try p.apply(.insertBlankScene(vid, at: 4, duration: 1))

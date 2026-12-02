@@ -211,6 +211,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   - **Library ▸ Title styles:** click a style to use it on the selected title (or to add a
     title in it); right-click to make it the default or delete it.
 - **Centre Across** (inspector ▸ Position) centres a title left to right.
+- **A title's box width:** a selected title shows its box as a dashed outline with a handle
+  on each side. Drag one to make the box narrower (the words wrap onto more lines) or wider
+  (a box behind the text stretches); the other side stays put, and it stops at the frame's
+  edges. Or use inspector ▸ Position ▸ **Box width** (10–100% of the frame); **Fit Text**
+  makes it as wide as the text again. The width belongs to the title, not its style.
 - Drag a title on the preview to move it; size and position are in the inspector.
 - **Images and videos on layers:** drag them on the preview to move them, and drag any of the
   eight handles around a selected one to resize it. It keeps its shape; the opposite corner

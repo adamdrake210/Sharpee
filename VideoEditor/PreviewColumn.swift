@@ -53,6 +53,10 @@ struct PreviewCanvas: View {
     @State private var snappedToGuide = false
     /// While a captions box's side is dragged: its new centre and width (fractions of the frame).
     @State private var captionBox: (x: Double, width: Double)?
+    /// A title's box while one of its sides is dragged: its left edge and width (0…1).
+    @State private var titleBox: (x: Double, width: Double)?
+    /// The title's width when the drag began (for a title that was as wide as its text).
+    @State private var titleBoxStart: Double?
     @Environment(\.displayScale) private var displayScale
 
     /// Title-safe margin: 5% in from each edge.
@@ -217,7 +221,7 @@ struct PreviewCanvas: View {
                 let left = (transform.x - style.maxWidth / 2) * canvas.width
                 let width = style.maxWidth * canvas.width
                 let top = f.minY / scale + inset, height = max(10, (f.maxY - f.minY) / scale - 2 * inset)
-                CaptionBoxFrame(width: width, height: height) { right, translation, ended in
+                CaptionBoxFrame(width: width, height: height, help: "Drag to make the captions' box narrower or wider") { right, translation, ended in
                     resizeCaptionBox(item, captions: captions, fromRight: right, by: translation.width, ended: ended, canvas: canvas)
                 }
                 .offset(x: left, y: top)
@@ -267,19 +271,30 @@ struct PreviewCanvas: View {
         let selected = session.isSelected(item.id)
         let scale = max(1, displayScale)
         let pixels = CGSize(width: canvas.width * scale, height: canvas.height * scale)
-        let transform = selected ? dragged(item.transform) : item.transform
+        let (transform, style) = titleShape(item, style: style, selected: selected)
         let a = titleAnimation(item)
         if let r = TitleRenderer.shared.render(text, style: style, scale: item.transform.scale, canvas: pixels, reveal: a.reveal) {
             let f = r.frame(transform: transform, canvas: pixels)
             let inset = r.margin / scale
+            // The title's own width (inside the margin), in points and as a fraction of the frame.
+            let width = (f.width - 2 * r.margin) / scale
+            let shownWidth = Double(width / canvas.width)
             let unit = min(canvas.width, canvas.height) / 1080          // animations move in 1080p pixels
             Image(decorative: r.image, scale: scale)
                 .blur(radius: a.blur * unit / 2)
                 .scaleEffect(a.scale)
                 .offset(x: a.shift * unit, y: -a.rise * unit)
                 .opacity(a.opacity)
-                .overlay {
-                    if selected { OverlaySelectionBox().padding(inset) }
+                .overlay(alignment: .topLeading) {
+                    if selected {
+                        // The title's box; its side handles make it narrower (the words wrap)
+                        // or wider.
+                        CaptionBoxFrame(width: width, height: max(10, (f.height - 2 * r.margin) / scale),
+                                        help: "Drag to make the title's box narrower or wider") { right, translation, ended in
+                            resizeTitleBox(item, width: shownWidth, fromRight: right, by: translation.width, ended: ended, canvas: canvas)
+                        }
+                        .offset(x: inset, y: inset)
+                    }
                 }
                 .overlay(alignment: .topLeading) {
                     if selected, let tag = anchorText(item) {
@@ -292,6 +307,46 @@ struct PreviewCanvas: View {
                 .offset(x: f.minX / scale, y: f.minY / scale)
                 .onTapGesture { session.tapItem(item.id) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
+        }
+    }
+
+    /// Where a title is and how wide right now: with a move or a box resize in progress applied.
+    private func titleShape(_ item: Item, style: TitleStyle, selected: Bool) -> (Transform, TitleStyle) {
+        var transform = selected ? dragged(item.transform) : item.transform
+        var style = style
+        if selected, let box = titleBox { transform.x = box.x; style.boxWidth = box.width }
+        return (transform, style)
+    }
+
+    /// Dragging a side of a title's box: the other side stays put, the width changes and the
+    /// words re-wrap as you drag. `width`: the box's width as drawn (0…1). Saved as one
+    /// undoable edit (width and place) when it ends.
+    private func resizeTitleBox(_ item: Item, width: Double, fromRight: Bool, by dx: CGFloat, ended: Bool, canvas: CGSize) {
+        if ended {
+            if let box = titleBox, box.width != item.titleWidth || abs(box.x - item.transform.x) > 0.001 {
+                var changed = item
+                changed.titleWidth = box.width
+                changed.transform.x = box.x
+                session.updateItem(changed, label: "Title width")
+            }
+            titleBox = nil
+            titleBoxStart = nil
+            return
+        }
+        session.selection = .item(item.id)
+        // Measured from the width when the drag started (the translation is from there too).
+        if titleBoxStart == nil { titleBoxStart = item.titleWidth ?? width }
+        let start = titleBoxStart ?? width
+        let left = item.transform.x, right = left + start
+        let move = Double(dx / canvas.width)
+        let minWidth = TitleStyle.widths.lowerBound, maxWidth = TitleStyle.widths.upperBound
+        // The sides stop at the frame's edges.
+        if fromRight {
+            let r = min(max(right + move, left + minWidth), left + maxWidth, max(1, right))
+            titleBox = (left, r - left)
+        } else {
+            let l = max(min(left + move, right - minWidth), right - maxWidth, min(0, left))
+            titleBox = (l, right - l)
         }
     }
 
@@ -542,6 +597,7 @@ struct ResizeHandles: View {
 struct CaptionBoxFrame: View {
     let width: CGFloat
     let height: CGFloat
+    let help: String
     /// (the right side?, drag in points, finished?)
     let onDrag: (_ right: Bool, _ translation: CGSize, _ ended: Bool) -> Void
 
@@ -564,7 +620,7 @@ struct CaptionBoxFrame: View {
                 .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                     .onChanged { onDrag(right, $0.translation, false) }
                     .onEnded { onDrag(right, $0.translation, true) })
-                .help("Drag to make the captions' box narrower or wider")
+                .help(help)
                 .offset(x: (right ? width : 0) - 8, y: height / 2 - 12)
             }
         }

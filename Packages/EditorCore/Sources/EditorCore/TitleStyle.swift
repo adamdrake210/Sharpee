@@ -33,6 +33,12 @@ public struct TitleStyle: Codable, Sendable, Hashable {
     public var outlineColor: String = "#000000"
     /// A soft dark shadow under the letters.
     public var shadow: Bool = false
+    /// The title's box width (a fraction of the frame's width), copied from the title
+    /// (`Item.titleWidth`) when it's drawn; nil = as wide as the text. Not saved with a style,
+    /// so one title's width doesn't spread to others.
+    public var boxWidth: Double? = nil
+    /// The widths a title's box can be dragged to.
+    public static let widths: ClosedRange<Double> = 0.1...1
 
     public init(name: String) { self.name = name }
 
@@ -95,7 +101,9 @@ extension Item {
     /// built-in style it names. nil for anything that isn't a title.
     public var titleLook: TitleStyle? {
         guard case .title(_, let name) = content else { return nil }
-        return titleStyle ?? TitleStyle.builtIn(named: name) ?? .yellowTile
+        var look = titleStyle ?? TitleStyle.builtIn(named: name) ?? .yellowTile
+        look.boxWidth = titleWidth
+        return look
     }
 
     /// Gives a title a new look (keeping the style's name on the content too, for labels and
@@ -104,5 +112,6 @@ extension Item {
         guard case .title(let text, _) = content else { return }
         content = .title(text: text, style: style.name)
         titleStyle = style
+        titleStyle?.boxWidth = nil           // the width is the title's own (`titleWidth`)
     }
 }
