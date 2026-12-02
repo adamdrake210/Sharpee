@@ -698,6 +698,35 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(p.videos[0].spine.map(\.startsScene) == [false, true, true, true])
     }
 
+    /// A scene put in at the very start moves everything after it later: items attached to
+    /// words follow the speech anyway, and items and markers at fixed times move with them, so
+    /// e.g. a voiceover in fixed-time pieces stays in sync.
+    @Test func insertingASceneAtTheStartMovesFixedTimeItemsToo() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let layer = Layer(name: "Titles", kind: .title)
+        try p.apply(.addLayer(vid, layer))
+        let fixed = Item(start: .absolute(0), end: .absolute(4), content: .title(text: "Fixed", style: "x"))
+        let spoken = Item(start: .word(words[2].id, edge: .start, offset: 0), end: .absolute(9),
+                          content: .title(text: "Spoken", style: "x"))
+        for item in [fixed, spoken] { try p.apply(.insertItem(vid, layer.id, item)) }
+        try p.apply(.addMarker(vid, Marker(at: .absolute(5), note: "here")))
+        var r = ResolvedVideo(project: p, video: p.videos[0])
+        let spokenStart = try #require(r.itemTimes[spoken.id]).start
+
+        try p.apply(.insertBlankScene(vid, at: 0, duration: 3))
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.itemTimes[fixed.id] == TimeRange(3, 7))
+        #expect(r.itemTimes[spoken.id] == TimeRange(spokenStart + 3, 12))
+        #expect(r.placedMarkers.first?.time == 8)
+        // Inserting at a split: only what's at or after it moves.
+        try p.apply(.insertBlankScene(vid, at: 3, duration: 2))
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.itemTimes[fixed.id] == TimeRange(5, 9))
+        try p.apply(.insertBlankScene(vid, at: 10, duration: 1))     // after "Fixed" ends
+        r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.itemTimes[fixed.id] == TimeRange(5, 9))
+    }
+
     @Test func insertingABlankSceneMidSceneSplitsIt() throws {
         var (p, vid, _) = makeSimpleProject()
         try p.apply(.insertBlankScene(vid, at: 4, duration: 1))

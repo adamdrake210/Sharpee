@@ -153,6 +153,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   length, and the transition's stretch is tinted.
 - The small **+** above it ("Insert scene") puts a 3 s **blank scene** (black, silent) between
   the two scenes, to fill with titles or images. Drag its end to make it longer or shorter.
+  There's a **+** at the very start of the first scene too, for putting scenes in before it
+  (e.g. an intro). Everything after an inserted scene moves later with it: titles, sounds
+  and markers attached to words, and also those at fixed times (e.g. a voiceover's pieces).
 - The fade is centred on the cut and uses the picture just beyond it on each side, so the
   video doesn't get shorter and words keep their times. The sound still cuts straight. Where
   there's no picture beyond the cut (e.g. the very start of a recording) the fade is shorter,

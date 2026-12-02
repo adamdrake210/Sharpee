@@ -575,8 +575,36 @@ enum Spine {
     }
 
     /// Puts `segment` in as a scene of its own at `time`: on a scene boundary it goes between
-    /// the two scenes; elsewhere the scene there is split first.
+    /// the two scenes; elsewhere the scene there is split first. Everything after it on the
+    /// layers moves later to make room (`makeRoom`).
     static func insertScene(in video: inout Video, project: Project, segment: Segment, at time: Double) throws {
+        try putScene(in: &video, project: project, segment: segment, at: time)
+        makeRoom(in: &video, at: time, length: segment.range.duration)
+    }
+
+    /// Items and markers attached to words already move with the speech when a scene is put in
+    /// before them; those at a fixed time (e.g. the first pieces of a voiceover, or a title
+    /// placed by time) are moved here by the same `length`, so they stay with what they were
+    /// over instead of the new scene sliding under them. A fixed start at or after `time`
+    /// moves; a fixed end after it moves (so an item running across the insert point gets longer).
+    static func makeRoom(in video: inout Video, at time: Double, length: Double) {
+        guard length > 0 else { return }
+        func moved(_ anchor: Anchor, includingAt: Bool) -> Anchor {
+            guard case .absolute(let t) = anchor, t > time + 0.001 || (includingAt && t >= time - 0.001) else { return anchor }
+            return .absolute(t + length)
+        }
+        for l in video.layers.indices {
+            for i in video.layers[l].items.indices where video.layers[l].items[i].speechSync == nil {
+                let item = video.layers[l].items[i]
+                video.layers[l].items[i].start = moved(item.start, includingAt: true)
+                video.layers[l].items[i].end = moved(item.end, includingAt: false)
+            }
+        }
+        video.markers = video.markers.map { var m = $0; m.at = moved(m.at, includingAt: true); return m }
+    }
+
+    /// `insertScene` without moving what's on the layers.
+    private static func putScene(in video: inout Video, project: Project, segment: Segment, at time: Double) throws {
         let resolved = ResolvedVideo(project: project, video: video)
         guard time >= 0, time <= resolved.duration + 0.001 else { throw EditError.outsideVideo }
         // Where it goes: before the piece starting at `time` (splitting one if needed).
@@ -606,7 +634,8 @@ enum Spine {
     static func insertScenes(in video: inout Video, project: Project, pieces: [Segment], at time: Double,
                              transitionOut: Transition?) throws {
         let first = pieces[0]
-        try insertScene(in: &video, project: project, segment: first, at: time)
+        try putScene(in: &video, project: project, segment: first, at: time)
+        makeRoom(in: &video, at: time, length: pieces.reduce(0) { $0 + $1.range.duration })
         guard let i = video.spine.firstIndex(where: { $0.id == first.id }) else { throw EditError.unknownSegment }
         video.spine[i].transition = i > 0 ? first.transition : nil
         video.spine.insert(contentsOf: pieces.dropFirst(), at: i + 1)

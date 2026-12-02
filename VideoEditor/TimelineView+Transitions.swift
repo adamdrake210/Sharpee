@@ -4,25 +4,61 @@ import EditorCore
 
 /// Scene boundaries on the timeline (EDIT-007): the round transition button between two
 /// scenes, the popover it opens to add a transition (OVL-003) or join the scenes again, and
-/// the small "+" above it that inserts a blank scene there (EDIT-008).
+/// the small "+" above it that inserts a blank scene there (EDIT-008). The very start of the
+/// video has a "+" too, to put scenes in before the first one.
 extension TimelineView {
     static let transitionButtonSize: CGFloat = 22
     static let insertButtonSize: CGFloat = 15
 
-    /// The "+" for a boundary: centred on the cut, in the label strip at the top of the scenes.
-    func insertButtonRect(_ b: TimelineData.SceneBoundary) -> NSRect? {
+    /// A place a "+" inserts a scene: between two scenes, or the very start of the video.
+    struct InsertPoint {
+        let time: Double
+        /// The scene piece that starts there (identifies the button for hovering).
+        let segment: SegmentID
+        var isStart: Bool { time == 0 }
+    }
+
+    /// Every "+": the start of the video, then each scene boundary.
+    var insertPoints: [InsertPoint] {
+        guard let first = session.resolved.segments.first else { return [] }
+        return [InsertPoint(time: 0, segment: first.segment.id)]
+            + data.boundaries.map { InsertPoint(time: $0.time, segment: $0.segment) }
+    }
+
+    /// The "+" for an insert point, in the label strip at the top of the scenes: centred on a
+    /// cut, or just inside the start of the first scene (so it isn't half off the edge).
+    func insertButtonRect(_ point: InsertPoint) -> NSRect? {
         guard let i = data.rows.firstIndex(where: { $0.kind == .scene }) else { return nil }
         let row = rowRects()[i]
         let size = Self.insertButtonSize
         let cy = row.minY + 3 + metrics.clipLabelHeight / 2
-        return NSRect(x: x(for: b.time) - size / 2, y: cy - size / 2, width: size, height: size)
+        let cx = point.isStart ? x(for: 0) + size / 2 + 3 : x(for: point.time)
+        return NSRect(x: cx - size / 2, y: cy - size / 2, width: size, height: size)
     }
 
-    /// The boundary whose "+" is under a point.
-    func insertButton(at p: NSPoint) -> TimelineData.SceneBoundary? {
+    /// The "+" under a point.
+    func insertButton(at p: NSPoint) -> InsertPoint? {
         guard p.x >= lanesX else { return nil }
-        return data.boundaries.first { b in
-            insertButtonRect(b).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
+        return insertPoints.first { point in
+            insertButtonRect(point).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
+        }
+    }
+
+    /// Draws every visible "+".
+    func drawInsertButtons() {
+        for point in insertPoints where isTimeVisible(point.time) {
+            guard let plus = insertButtonRect(point), plus.minX >= lanesX - 1 else { continue }
+            let hovered = hoveredInsert == point.segment
+            let circle = NSBezierPath(ovalIn: plus)
+            (hovered ? Theme.accent : Theme.controlBackground).setFill()
+            circle.fill()
+            Theme.clipBorder.setStroke()
+            circle.lineWidth = 1
+            circle.stroke()
+            // A plus sign.
+            (hovered ? Theme.onAccent : Theme.label).setFill()
+            NSRect(x: plus.midX - 3.5, y: plus.midY - 0.75, width: 7, height: 1.5).fill()
+            NSRect(x: plus.midX - 0.75, y: plus.midY - 3.5, width: 1.5, height: 7).fill()
         }
     }
 
@@ -46,26 +82,14 @@ extension TimelineView {
         }
     }
 
-    /// Draws every visible boundary's button. With a crossfade, the button is filled, shows
-    /// the fade's length, and the fade's stretch is tinted on the filmstrip.
+    /// Draws every visible boundary's button (and every "+"). With a crossfade, the button is
+    /// filled, shows the fade's length, and the fade's stretch is tinted on the filmstrip.
     func drawTransitionButtons(in row: NSRect) {
         let m = metrics
         let top = row.minY + 3, height = row.height - 6
         let filmHeight = height - m.clipLabelHeight - m.wordsHeight - m.waveformHeight
+        drawInsertButtons()
         for b in data.boundaries where isTimeVisible(b.time) {
-            if let plus = insertButtonRect(b) {
-                let hovered = hoveredInsert == b.segment
-                let circle = NSBezierPath(ovalIn: plus)
-                (hovered ? Theme.accent : Theme.controlBackground).setFill()
-                circle.fill()
-                Theme.clipBorder.setStroke()
-                circle.lineWidth = 1
-                circle.stroke()
-                // A plus sign.
-                (hovered ? Theme.onAccent : Theme.label).setFill()
-                NSRect(x: plus.midX - 3.5, y: plus.midY - 0.75, width: 7, height: 1.5).fill()
-                NSRect(x: plus.midX - 0.75, y: plus.midY - 3.5, width: 1.5, height: 7).fill()
-            }
             guard let rect = transitionButtonRect(b) else { continue }
             let hasFade = b.transition != nil
 

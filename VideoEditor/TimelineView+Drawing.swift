@@ -278,8 +278,9 @@ extension TimelineView {
             let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
             // The label stays in view when the run starts off screen, and steps around zoom
             // markers (which share the top strip) so they never overlap.
-            // (12 pt in, clear of the "Insert scene" button at the scene's start.)
-            var labelX = max(r.minX, lanesX) + (run.time.start > 0 ? 12 : 7)
+            // (Clear of the "Insert scene" button at the scene's start: centred on a cut, or
+            // just inside the start of the video.)
+            var labelX = max(r.minX, lanesX) + (run.time.start > 0 ? 12 : r.minX >= lanesX - 1 ? Self.insertButtonSize + 8 : 7)
             var labelEnd = r.maxX
             for z in data.zooms where z.time.overlaps(run.time) {
                 let zx0 = x(for: z.time.start), zx1 = x(for: z.time.end)
