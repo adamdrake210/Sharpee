@@ -568,11 +568,9 @@ enum AgentTools {
         if (args["whole_video"] as? Bool) == true {
             s.addCaptionsToWholeVideo(translateTo: language)
         } else if let from = double(args["from"]), let to = double(args["to"]) {
-            let r = s.resolved
-            let words = r.keptWords.filter { id in r.wordTimes[id].map { $0.end > from && $0.start < to } ?? false }
-            guard let a = words.first, let b = words.last else { throw Failure("No words between those times.") }
-            s.selection = .words(from: a, through: b)
-            s.addCaptionsToSelection(translateTo: language)
+            // The voiceover's words when the transcript shows a voiceover, else the scenes'.
+            guard to > from, s.addCaptions(between: TimeRange(from, to), translateTo: language)
+            else { throw Failure("No words between those times.") }
         } else {
             throw Failure("Give from/to (seconds) or whole_video.")
         }

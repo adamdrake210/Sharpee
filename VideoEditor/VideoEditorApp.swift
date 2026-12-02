@@ -560,6 +560,17 @@ enum LaunchOptions {
                         app.session.deleteSelection()
                     }
                 }
+                // -testCaptionTranscriptWords "0,12": selects those words and presses C.
+                if let n = defaults.string(forKey: "testCaptionTranscriptWords")?.split(separator: ",").compactMap({ Int($0) }), n.count == 2 {
+                    let words = app.session.scriptTokens.compactMap { t -> (WordID, Double)? in
+                        if case .word(let id, _, let time) = t { (id, time.start) } else { nil }
+                    }
+                    if n[1] < words.count {
+                        app.session.selection = .words(from: words[n[0]].0, through: words[n[1]].0)
+                        app.session.addCaptionsToSelection()
+                        app.session.seek(to: words[n[0]].1 + 1)
+                    }
+                }
             }
             // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
             // then adds a video to it (as Add Video… would).

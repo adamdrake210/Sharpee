@@ -23,8 +23,16 @@ public enum Subtitles {
     public static func cues(project: Project, video: Video) -> [Cue] {
         let resolved = ResolvedVideo(project: project, video: video)
         var words: [(time: TimeRange, word: Word)] = []
-        for id in resolved.keptWords {
-            if let t = resolved.wordTimes[id], let w = project.word(id)?.word { words.append((t, w)) }
+        if let layer = video.transcriptLayer {
+            // The video's speech comes from a voiceover: its words, each once.
+            var seen: Set<WordID> = []
+            for lw in resolved.layerWords(layer, project: project) where seen.insert(lw.word.id).inserted {
+                words.append((lw.time, lw.word))
+            }
+        } else {
+            for id in resolved.keptWords {
+                if let t = resolved.wordTimes[id], let w = project.word(id)?.word { words.append((t, w)) }
+            }
         }
         let groups = Self.groups(words.map { ($0.time, $0.word.text) }, maxCharacters: maxCharacters,
                                  breakAfter: { words[$0].word.sentenceEnd })

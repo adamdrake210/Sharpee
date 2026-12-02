@@ -96,6 +96,9 @@ public struct Captions: Codable, Sendable, Hashable {
     /// false: only written to the subtitle file on export, not drawn on the video (e.g. an
     /// English track for the whole video that YouTube viewers can switch on).
     public var onVideo: Bool = true
+    /// nil: the scenes' own words. A sound layer (e.g. "Voiceover"): the words heard from the
+    /// sounds on it instead, for a video whose speech comes from a voiceover.
+    public var layer: LayerID?
 
     public init(style: CaptionStyle = .clean, translateTo: Language? = nil) {
         self.style = style; self.translateTo = translateTo
@@ -150,6 +153,16 @@ public enum CaptionCues {
     static func words(_ item: Item, resolved: ResolvedVideo, project: Project) -> [(time: TimeRange, word: Word)] {
         guard let range = resolved.itemTimes[item.id] else { return [] }
         var out: [(TimeRange, Word)] = []
+        // Captions of a voiceover: the words heard from the sounds on its layer.
+        if case .captions(let c) = item.content, let layer = c.layer {
+            var seen: Set<WordID> = []
+            for lw in resolved.layerWords(layer, project: project) {
+                let mid = (lw.time.start + lw.time.end) / 2
+                guard mid >= range.start - 0.001, mid <= range.end + 0.001, seen.insert(lw.word.id).inserted else { continue }
+                out.append((lw.time, lw.word))
+            }
+            return out
+        }
         for id in resolved.keptWords {
             guard let t = resolved.wordTimes[id] else { continue }
             let mid = (t.start + t.end) / 2
@@ -320,7 +333,26 @@ extension Project {
         let range = TimeRange(resolved.wordTimes[first]!.start, resolved.wordTimes[last]!.end)
         let item = Item(start: .word(first, edge: .start, offset: 0), end: .word(last, edge: .end, offset: 0),
                         content: .captions(captions), transform: captions.defaultTransform(on: videos[v].canvas))
+        placeCaptions(item, in: v, range: range, resolved: resolved)
+    }
 
+    /// Adds a captions item showing the words of a voiceover layer (`captions.layer`) heard
+    /// between timeline times `range`. Its ends are attached to the scenes' speech at those
+    /// times, like the voiceover's own sounds, so it moves with them when earlier parts are cut.
+    mutating func addLayerCaptions(_ videoID: VideoID, range: TimeRange, captions: Captions) throws {
+        guard let v = videos.firstIndex(where: { $0.id == videoID }) else { throw EditError.unknownVideo }
+        guard let layer = captions.layer, videos[v].layer(layer) != nil else { throw EditError.unknownLayer }
+        guard range.duration > 0 else { throw EditError.outsideVideo }
+        let resolved = ResolvedVideo(project: self, video: videos[v])
+        let item = Item(start: resolved.anchor(at: range.start), end: resolved.anchor(at: range.end),
+                        content: .captions(captions), transform: captions.defaultTransform(on: videos[v].canvas))
+        placeCaptions(item, in: v, range: range, resolved: resolved)
+    }
+
+    /// Puts a new captions item on the front-most captions layer that's free over `range`, or
+    /// on a new captions layer at the front.
+    private mutating func placeCaptions(_ item: Item, in v: Int, range: TimeRange, resolved: ResolvedVideo) {
+        guard case .captions(let captions) = item.content else { return }
         let free = videos[v].layers.indices.reversed().first { l in
             let layer = videos[v].layers[l]
             return layer.kind == .caption && !layer.items.contains { other in

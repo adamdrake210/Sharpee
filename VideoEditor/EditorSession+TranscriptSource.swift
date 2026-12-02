@@ -40,7 +40,21 @@ extension EditorSession {
     /// Delete with words selected in a voiceover's transcript: cuts those words out of the
     /// voiceover, leaving a silence there; the scenes stay as they are.
     func cutTranscriptLayerWords(from a: WordID, through b: WordID) {
-        guard let layer = transcriptLayer else { return }
+        guard let layer = transcriptLayer, let range = transcriptLayerTimes(from: a, through: b) else { return }
+        let ops = resolved.cutLayer(layer.id, range: range)
+        guard !ops.isEmpty else { return }
+        perform(ops, label: "Cut words from \(layer.name)")
+    }
+
+    /// The selected voiceover words as a stretch of the timeline (start of the first to end of
+    /// the last), when the transcript shows a voiceover.
+    var selectedLayerTimeRange: TimeRange? {
+        guard transcriptLayer != nil, case .words(let a, let b) = selection else { return nil }
+        return transcriptLayerTimes(from: a, through: b)
+    }
+
+    /// Where the voiceover words `a`…`b` (either order) play on the timeline.
+    private func transcriptLayerTimes(from a: WordID, through b: WordID) -> TimeRange? {
         var times: [TimeRange] = []
         var inside = false
         for token in scriptTokens {
@@ -50,9 +64,7 @@ extension EditorSession {
             if isEnd && (inside || a == b) { break }
             if isEnd { inside = true }
         }
-        guard let start = times.map(\.start).min(), let end = times.map(\.end).max() else { return }
-        let ops = resolved.cutLayer(layer.id, range: TimeRange(start, end))
-        guard !ops.isEmpty else { return }
-        perform(ops, label: "Cut words from \(layer.name)")
+        guard let start = times.map(\.start).min(), let end = times.map(\.end).max() else { return nil }
+        return TimeRange(start, end)
     }
 }

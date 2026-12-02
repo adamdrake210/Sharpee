@@ -62,6 +62,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case deleteItems(VideoID, [ItemID])
     case moveLayer(VideoID, LayerID, StackMove)                     // QUICK-010: ⇧] / ⇧[
     case addCaptions(VideoID, from: WordID, through: WordID, Captions) // QUICK-004, CAP-001/002/005
+    /// Captions of a voiceover's words (`Captions.layer`) between two timeline times.
+    case addLayerCaptions(VideoID, TimeRange, Captions)
 
     public enum StackMove: String, Codable, Sendable { case forward, backward, toFront, toBack }
 }
@@ -348,6 +350,8 @@ extension Project {
 
         case .addCaptions(let videoID, let from, let through, let captions):
             try addCaptions(videoID, from: from, through: through, captions: captions)
+        case .addLayerCaptions(let videoID, let range, let captions):
+            try addLayerCaptions(videoID, range: range, captions: captions)
 
         case .moveLayer(let videoID, let layerID, let move):
             try editVideo(videoID) { video, _ in

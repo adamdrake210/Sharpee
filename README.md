@@ -273,7 +273,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   (each take is transcribed in the background like any recording). Edit them like the video's
   words: click to jump, select and **Delete** to cut those words out of the voiceover (leaving
   a silence there; the picture and scenes stay as they are), correct a word's spelling. The same
-  menu has **Mute the Video's Own Sound** and switches back to the video's words. Recording a
+  menu has **Mute the Video's Own Sound** and switches back to the video's words. Select
+  voiceover words and press **C** (or Captions ▸ Caption Whole Video) for captions of the
+  voiceover's words; they follow the voiceover, and the exported .srt uses its words too. Recording a
   voiceover with the video's sound set to **Mute** switches the transcript to it by itself.
   (One source at a time for now: the scenes or one voiceover layer.)
 - **Record a display, an app or a window:** the recorder's Record menu lists the whole

@@ -94,29 +94,81 @@ extension EditorSession {
         return (resolved.keptWords[min(i, j)], resolved.keptWords[max(i, j)])
     }
 
-    var canAddCaptions: Bool { selectedWordRange != nil }
-    var hasWords: Bool { !resolved.keptWords.isEmpty }
+    /// Words are selected that captions can be made from: the scenes' own words, or a
+    /// voiceover's when the transcript shows one.
+    var canAddCaptions: Bool { transcriptLayer != nil ? selectedLayerTimeRange != nil : selectedWordRange != nil }
+    var hasWords: Bool { !captionableWords.isEmpty }
+
+    /// Where every word the transcript shows plays (the voiceover's, or the scenes' own).
+    private var captionableWords: [TimeRange] {
+        if let layer = transcriptLayer { return resolved.layerWords(layer.id, project: project).map(\.time) }
+        return resolved.keptWords.compactMap { resolved.wordTimes[$0] }
+    }
 
     /// C: captions over the selected words, in the default style (QUICK-004). With
     /// `translateTo`, subtitles in that language instead (CAP-005), translated straight away.
     func addCaptionsToSelection(translateTo: Language? = nil) {
-        guard let (from, through) = selectedWordRange else { return }
-        addCaptions(from: from, through: through, translateTo: translateTo,
-                    label: translateTo == nil ? "Add captions" : "Add \(translateTo!.name) subtitles")
+        let label = translateTo == nil ? "Add captions" : "Add \(translateTo!.name) subtitles"
+        if transcriptLayer != nil {
+            guard let range = selectedLayerTimeRange else { return }
+            addCaptions(over: range, translateTo: translateTo, label: label)
+        } else {
+            guard let (from, through) = selectedWordRange else { return }
+            addCaptions(from: from, through: through, translateTo: translateTo, label: label)
+        }
     }
 
-    /// Captions (or translated subtitles) for every kept word of the video.
+    /// Captions (or translated subtitles) for every word of the video.
     func addCaptionsToWholeVideo(translateTo: Language? = nil) {
-        guard let first = resolved.keptWords.first, let last = resolved.keptWords.last else { return }
-        addCaptions(from: first, through: last, translateTo: translateTo,
-                    label: translateTo == nil ? "Caption whole video" : "\(translateTo!.name) subtitles for whole video")
+        let label = translateTo == nil ? "Caption whole video" : "\(translateTo!.name) subtitles for whole video"
+        if transcriptLayer != nil {
+            let words = captionableWords
+            guard let start = words.map(\.start).min(), let end = words.map(\.end).max() else { return }
+            addCaptions(over: TimeRange(start, end), translateTo: translateTo, label: label)
+        } else {
+            guard let first = resolved.keptWords.first, let last = resolved.keptWords.last else { return }
+            addCaptions(from: first, through: last, translateTo: translateTo, label: label)
+        }
+    }
+
+    /// Captions of the words heard between timeline times `range` (the AI's add_captions):
+    /// the voiceover's words when the transcript shows one, otherwise the scenes' own.
+    func addCaptions(between range: TimeRange, translateTo: Language?) -> Bool {
+        let label = translateTo == nil ? "Add captions" : "Add \(translateTo!.name) subtitles"
+        if transcriptLayer != nil {
+            let words = captionableWords.filter { $0.end > range.start && $0.start < range.end }
+            guard let start = words.map(\.start).min(), let end = words.map(\.end).max() else { return false }
+            addCaptions(over: TimeRange(start, end), translateTo: translateTo, label: label)
+        } else {
+            let r = resolved
+            let words = r.keptWords.filter { id in r.wordTimes[id].map { $0.end > range.start && $0.start < range.end } ?? false }
+            guard let a = words.first, let b = words.last else { return false }
+            addCaptions(from: a, through: b, translateTo: translateTo, label: label)
+        }
+        return true
+    }
+
+    private func newCaptions(translateTo: Language?) -> Captions {
+        Captions(style: CaptionLibrary.defaultStyle(translated: translateTo != nil, short: video.kind == .short),
+                 translateTo: translateTo)
     }
 
     private func addCaptions(from: WordID, through: WordID, translateTo: Language?, label: String) {
+        addCaptions(.addCaptions(videoID, from: from, through: through, newCaptions(translateTo: translateTo)),
+                    translateTo: translateTo, label: label)
+    }
+
+    /// Captions of the voiceover's words over a stretch of the timeline.
+    private func addCaptions(over range: TimeRange, translateTo: Language?, label: String) {
+        guard let layer = transcriptLayer else { return }
+        var captions = newCaptions(translateTo: translateTo)
+        captions.layer = layer.id
+        addCaptions(.addLayerCaptions(videoID, range, captions), translateTo: translateTo, label: label)
+    }
+
+    private func addCaptions(_ op: EditOperation, translateTo: Language?, label: String) {
         let before = Set(video.layers.flatMap(\.items).map(\.id))
-        let captions = Captions(style: CaptionLibrary.defaultStyle(translated: translateTo != nil, short: video.kind == .short),
-                                translateTo: translateTo)
-        perform(.addCaptions(videoID, from: from, through: through, captions), label: label)
+        perform(op, label: label)
         // Select the new item, so the inspector shows its settings.
         if let item = video.layers.flatMap(\.items).first(where: { !before.contains($0.id) }) {
             selection = .item(item.id)

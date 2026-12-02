@@ -2025,3 +2025,39 @@ extension Fragment.Paste {
         #expect(short.transcriptLayer != nil && short.transcriptLayer == short.layers.first?.id)
     }
 }
+
+@MainActor @Suite struct VoiceoverCaptionTests {
+    /// Captions of a voiceover show its words (not the muted scenes'), follow the voiceover
+    /// when earlier footage is cut, and the spoken subtitle file uses them too.
+    @Test func captionsOfAVoiceoverShowItsWords() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let voice = SourceMedia(name: "Take 1 voice", location: .recorded(relativePath: "recordings/Take 1 voice.m4a"),
+                                kind: .audio, duration: 3, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        let spoken = [("Ahoj", 0.2, 0.6), ("jak", 0.8, 1.2), ("se", 1.5, 2.0)].map { t, a, b in
+            Word(text: t, range: TimeRange(a, b), language: .cs)
+        }
+        p.transcripts.append(Transcript(source: voice.id, words: spoken))
+        for op in Recordings.voiceoverOperations(voice, at: 2, footageVolume: 0, video: vid, project: p) { try p.apply(op) }
+        let layer = try #require(p.videos[0].layers.first).id
+        try p.apply(.setTranscriptLayer(vid, layer))
+
+        // "jak se" plays from 2.8 to 4.0 (the voiceover starts at 2).
+        var captions = Captions()
+        captions.layer = layer
+        try p.apply(.addLayerCaptions(vid, TimeRange(2.8, 4.0), captions))
+        func cueText() throws -> String {
+            let r = ResolvedVideo(project: p, video: p.videos[0])
+            let item = try #require(p.videos[0].layers.first { $0.kind == .caption }?.items.first)
+            guard case .captions(let c) = item.content else { return "" }
+            return CaptionCues.cues(item: item, captions: c, resolved: r, project: p).map(\.text).joined(separator: " ")
+        }
+        #expect(try cueText() == "jak se")
+
+        // Cutting the first second of footage moves the voiceover and its captions together.
+        try p.apply(.deleteRange(vid, TimeRange(0, 1)))
+        #expect(try cueText() == "jak se")
+
+        // The spoken subtitle file is the voiceover's words.
+        #expect(Subtitles.cues(project: p, video: p.videos[0]).map(\.text).joined(separator: " ") == "Ahoj jak se")
+    }
+}
