@@ -46,7 +46,9 @@ extension EditorSession {
         // Fast-paced (Settings ▸ General ▸ Shorts): silent pauses shortened to a sliver (measured
         // from the sound, so it's precise), then any gap still clearly long, e.g. with a breath
         // or an "ehm" in it, cut down too.
-        if ShortsSettings.tightenPauses {
+        // Not when the speech is a voiceover: the footage's own pauses aren't what's heard,
+        // and cutting them would push the voiceover out of sync.
+        if ShortsSettings.tightenPauses, !short.hasVoiceover(in: project) {
             let gap = ShortsSettings.longestPause
             var scratch = project
             let pauses = EditOperation.shortenPauses(short.id, longerThan: gap, to: gap)
@@ -70,6 +72,21 @@ extension EditorSession {
         } catch {
             lastError = "Couldn't make the end card: \(error.localizedDescription)"
         }
+    }
+
+    /// Duplicate Video: an exact copy of a video in this project (one undo step), opened, to
+    /// try another edit and compare. Returns the copy's ID.
+    @discardableResult
+    func duplicateVideo(_ id: VideoID, name: String? = nil) -> VideoID? {
+        guard let original = project.video(id) else { return nil }
+        var n = 1, fallback = "\(original.name) copy"
+        while videos.contains(where: { $0.name == fallback }) { n += 1; fallback = "\(original.name) copy \(n)" }
+        let wanted = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let copy = original.duplicated(name: wanted.isEmpty ? fallback : wanted)
+        perform(.addVideo(copy), label: "Duplicate \"\(original.name)\"")
+        guard project.video(copy.id) != nil else { return nil }
+        switchVideo(copy.id)
+        return copy.id
     }
 
     func renameVideo(_ id: VideoID, to name: String) {

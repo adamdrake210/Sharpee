@@ -614,9 +614,16 @@ final class EditorSession {
 
     /// Shortens (or, with `length` 0, removes) every pause longer than `minimum`. One undo step.
     func shortenPauses(longerThan minimum: Double, to length: Double) {
+        if video.hasVoiceover(in: project) {
+            lastError = Self.voiceoverPausesMessage
+            return
+        }
         let label = length == 0 ? "Remove pauses" : "Shorten pauses"
         perform(.shortenPauses(videoID, longerThan: minimum, to: length), label: label)
     }
+
+    /// Why pauses aren't shortened in a video spoken by a voiceover.
+    static let voiceoverPausesMessage = "This video's speech is a voiceover, so the footage's own pauses aren't the ones you hear: shortening them would cut picture under the voiceover and push it out of sync. To tighten it, take pauses out of the voiceover itself: select it on the timeline, press S at each end of a pause and delete the middle."
 
     /// S: split the clip under the playhead, starting a new scene there (EDIT-007). With a
     /// sound or video on a layer selected (e.g. a voiceover) under the playhead, that's split

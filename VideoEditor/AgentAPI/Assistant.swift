@@ -165,6 +165,7 @@ final class AssistantRun {
         case "list_skills": "Looking at the skills…"
         case "insert_clips": "Copying the moments…"
         case "copy_items": "Copying items…"
+        case "duplicate_video": "Copying the video…"
         case "switch_video": "Opening \(input["name"] as? String ?? "a video")…"
         case "undo": "Undoing…"
         default: "Working…"

@@ -40,7 +40,7 @@ enum AgentTools {
                               "to": number("End of the stretch, seconds (default the end)"),
                               "video": string("A video of the project by name (default: the open one)")]),
             Tool(name: "create_short",
-                 description: "Makes a vertical Short (1080×1920) in the same project from stretches of the long-form video, played in the order given (e.g. a hook first). Give whole sentences as word numbers from get_transcript of the long-form (from_word…to_word, inclusive), or times in seconds. Cuts, zooms, titles and captions inside the stretches come along; the crop follows the speaker's face. The new Short is opened.",
+                 description: "Makes a vertical Short (1080×1920) in the same project from stretches of the long-form video, played in the order given (e.g. a hook first). Give whole sentences as word numbers from get_transcript of the long-form (from_word…to_word, inclusive), or times in seconds. Cuts, zooms, titles and captions inside the stretches come along; the crop follows the speaker's face. Pauses are tightened unless the speech is a voiceover. The new Short is opened. To copy a whole video as it is (e.g. to compare edits), use duplicate_video instead.",
                  properties: ["stretches": ["type": "array", "description": "In play order",
                                             "items": ["type": "object", "properties": [
                                                 "from_word": ["type": "integer"], "to_word": ["type": "integer"],
@@ -61,6 +61,10 @@ enum AgentTools {
                  properties: ["ids": ["type": "array", "items": ["type": "string"], "description": "Item ids"],
                               "at": number("Where the first copied item starts, seconds")],
                  required: ["ids", "at"]),
+            Tool(name: "duplicate_video",
+                 description: "Makes an exact copy of a video of this project (default: the open one), with all its scenes, cuts, titles, captions, voiceovers and sounds, and opens the copy, e.g. to try a different edit and compare with the original. Nothing is tightened or changed. One undo step.",
+                 properties: ["video": string("The video to copy, by name (default: the open one)"),
+                              "name": string("Name of the copy (default \"<name> copy\")")]),
             Tool(name: "switch_video",
                  description: "Opens another video of the project (the long-form or a Short, by name) so the other tools work on it.",
                  properties: ["name": string("Video name")], required: ["name"]),
@@ -116,7 +120,7 @@ enum AgentTools {
                               "from": number("Fit to a stretch: start, seconds"), "to": number("Fit to a stretch: end, seconds")],
                  required: ["name"]),
             Tool(name: "shorten_pauses",
-                 description: "Shortens every pause between words in the open video that's longer than longer_than seconds to `to` seconds (0 removes them). With include_sounds, every gap between words is cut down, breaths and \"ehm\"s included: e.g. longer_than 0.12, to 0.08, include_sounds true for a fast-paced Short (new Shorts are already tightened to about 0.1 s). One undo step.",
+                 description: "Shortens every pause between words in the open video that's longer than longer_than seconds to `to` seconds (0 removes them). With include_sounds, every gap between words is cut down, breaths and \"ehm\"s included: e.g. longer_than 0.12, to 0.08, include_sounds true for a fast-paced Short (new Shorts are already tightened to about 0.1 s, unless their speech is a voiceover). Refused when the speech comes from a voiceover (get_overview: speech_from_voiceover), since cutting the footage's pauses would push the voiceover out of sync. One undo step.",
                  properties: ["longer_than": number("Pauses longer than this, seconds"),
                               "to": number("…become this long, seconds"),
                               "include_sounds": ["type": "boolean", "description": "Also cut gaps that have a breath or noise in them (default false: only silent pauses)"]],
@@ -179,6 +183,11 @@ enum AgentTools {
             }
             let copied = s.insertFragment(fragment, at: at, label: ids.count == 1 ? "Copy item" : "Copy \(ids.count) items")
             return ["copies": copied.map(\.uuid.uuidString)]
+        case "duplicate_video":
+            let original = try (args["video"] as? String).map { try findVideo($0, in: s) } ?? s.video
+            guard let id = s.duplicateVideo(original.id, name: args["name"] as? String),
+                  let copy = s.project.video(id) else { throw Failure("Couldn't copy the video.") }
+            return ["copy": copy.name, "open": copy.name, "copied_from": original.name, "duration": round(s.resolved.duration)]
         case "switch_video":
             let video = try findVideo(args["name"] as? String ?? "", in: s)
             s.switchVideo(video.id)
@@ -206,6 +215,9 @@ enum AgentTools {
             guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
                 throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")
             }
+            // The footage's pauses aren't the ones heard under a voiceover: cutting them would
+            // push the voiceover out of sync.
+            guard !s.video.hasVoiceover(in: s.project) else { throw Failure(EditorSession.voiceoverPausesMessage) }
             let before = s.resolved.duration
             if (args["include_sounds"] as? Bool) == true {
                 s.perform(.tightenGaps(s.videoID, longerThan: over, to: to), label: "Tighten gaps")
@@ -287,7 +299,9 @@ enum AgentTools {
         }
         return ["project": s.project.name, "video": s.video.name, "videos": videos, "duration": round(r.duration),
                 "canvas": "\(s.video.canvas.width)x\(s.video.canvas.height)", "playhead": round(s.playhead),
-                "selection": selection, "scenes": scenes, "layers": layers]
+                "selection": selection, "scenes": scenes, "layers": layers,
+                // A voiceover carries the speech: the footage's pauses aren't the ones heard.
+                "speech_from_voiceover": s.video.hasVoiceover(in: s.project)]
     }
 
     static func transcript(_ s: EditorSession, from: Double?, to: Double?, video: Video? = nil) -> String {

@@ -360,7 +360,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - **Fast-paced:** new Shorts are cut tight: silent pauses shortened to 0.1 s, then any gap still
   over 0.3 s (a breath, an "ehm") cut down too, so sentences follow each other quickly
   (Settings ▸ General ▸ Shorts: on/off and the longest pause). The AI's `shorten_pauses` tool
-  can tighten further (`include_sounds` cuts gaps with noises in them).
+  can tighten further (`include_sounds` cuts gaps with noises in them). Not when the speech is
+  a **voiceover** (a recorded voice on a sound layer, or Words from: Voiceover): the footage's
+  own pauses aren't what's heard, so cutting them would push the voiceover out of sync; new
+  Shorts aren't tightened then, and Shorten Pauses (and the AI's tool) explain why instead.
 - **Laid out for vertical:** in a Short, titles move to the top and captions to about two thirds
   down (translated subtitles just below), out of the parts YouTube covers on a phone. Shorts have
   their own default caption styles: **Bold pop** (big, word by word, the spoken word yellow) and
@@ -369,7 +372,8 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   title/description and buttons will sit (off at first; preview only, never exported).
 - **Switch** between the long-form and the Shorts in the sidebar's **Videos** list (This
   project ▸ Videos, click one) or in the same menu (the project name ▾ at the top left) (the open one is ticked);
-  **Rename Video…** and **Delete Video…** are there too (⌘Z undoes either).
+  **Duplicate Video** (an exact copy, opened, to try another edit and compare), **Rename
+  Video…** and **Delete Video…** are there too (⌘Z undoes any of them).
 - Export works as usual and names the file "<project> - <Short name>.mp4". Titles and
   captions keep the same pixel size as in the long-form (sized from the frame's shorter side).
 
@@ -460,7 +464,8 @@ While the app is open, AI agents can read and edit the open project (AI-002, AI-
   Terminal (`claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp --header
   "Authorization: Bearer …"`). Then ask Claude Code things like "put the logo512 from the
   library in the bottom right corner of the whole video".
-- **Tools:** get_overview, get_transcript, list_library, **insert_clips** (copy moments of the
+- **Tools:** get_overview (incl. `speech_from_voiceover`), get_transcript, list_library,
+  **duplicate_video** (exact copy of a video, opened; nothing tightened), **insert_clips** (copy moments of the
   video's footage to a point, e.g. a "coming up" teaser at the start), **copy_items**, add_media (library name or path, a
   named position like bottom_right, size, whole video), add_title, update_item, delete_items,
   cut (time or word numbers), insert_combo, set_scene (zoom, volume), add_captions (as spoken, or

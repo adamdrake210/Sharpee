@@ -81,7 +81,11 @@ public enum Shorts {
                 }
                 copy.items.append(new)
             }
-            if !copy.items.isEmpty { short.layers.append(copy) }
+            if !copy.items.isEmpty {
+                short.layers.append(copy)
+                // A transcript from a voiceover stays one in the Short.
+                if long.transcriptLayer == layer.id { short.transcriptLayer = copy.id }
+            }
         }
         return short
     }

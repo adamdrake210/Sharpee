@@ -93,6 +93,8 @@ struct ProjectSwitcherButton: View {
             Divider()
             Button("Add End Card") { session.addEndCard() }
                 .help("The end card from Settings ▸ General (e.g. red with your channel name and website), for \(Int(EndCardStore.card.seconds)) s at the end")
+            Button("Duplicate Video") { session.duplicateVideo(session.videoID) }
+                .help("An exact copy of this video in the project, to try another edit and compare")
             Button("Rename Video…") { session.renamingVideo = true }
             Button("Delete Video…") { session.deletingVideo = true }
                 .disabled(session.videos.count < 2)

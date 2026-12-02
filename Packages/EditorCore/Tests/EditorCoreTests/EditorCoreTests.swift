@@ -1997,3 +1997,31 @@ extension Fragment.Paste {
         #expect(Recordings.reattachOperations(project: p).isEmpty)
     }
 }
+
+@MainActor @Suite struct VideoCopyTests {
+    /// A copy plays the same, with its own IDs; a voiceover is noticed (and its transcript kept).
+    @Test func duplicatingKeepsTheEditWithNewIdsAndSeesTheVoiceover() throws {
+        var (p, vid, _) = makeSimpleProject()
+        #expect(!p.videos[0].hasVoiceover(in: p))
+        try p.apply(.deleteRange(vid, TimeRange(3, 6)))
+        let voice = SourceMedia(name: "Take 1 voice", location: .recorded(relativePath: "recordings/Take 1 voice.m4a"),
+                                kind: .audio, duration: 3, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        for op in Recordings.voiceoverOperations(voice, at: 2, footageVolume: 0, video: vid, project: p) { try p.apply(op) }
+        let layer = try #require(p.videos[0].layers.first).id
+        try p.apply(.setTranscriptLayer(vid, layer))
+        let original = p.videos[0]
+        #expect(original.hasVoiceover(in: p))
+        let copy = original.duplicated(name: "Copy")
+        try p.apply(.addVideo(copy))
+        #expect(copy.id != original.id && copy.name == "Copy")
+        #expect(Set(copy.spine.map(\.id)).isDisjoint(with: original.spine.map(\.id)))
+        #expect(copy.layers[0].id != layer && copy.transcriptLayer == copy.layers[0].id)
+        #expect(copy.layers[0].items[0].id != original.layers[0].items[0].id)
+        let a = ResolvedVideo(project: p, video: original), b = ResolvedVideo(project: p, video: copy)
+        #expect(a.duration == b.duration && Array(a.itemTimes.values) .sorted { $0.start < $1.start } == Array(b.itemTimes.values).sorted { $0.start < $1.start })
+        #expect(copy.hasVoiceover(in: p))
+        // A Short of it keeps the voiceover transcript.
+        let short = Shorts.make(from: a, ranges: [TimeRange(0, 8)], name: "S")
+        #expect(short.transcriptLayer != nil && short.transcriptLayer == short.layers.first?.id)
+    }
+}
