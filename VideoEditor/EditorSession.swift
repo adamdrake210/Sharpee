@@ -189,6 +189,10 @@ final class EditorSession {
     /// The file of the last finished export (shows "Export finished" with Show in Finder).
     var exportedFile: URL?
     @ObservationIgnored private var exportTask: Task<Void, Never>?
+    /// The file the running (or last) export writes, and how the last one ended (nil error:
+    /// finished). For agents asking how their export is going (`get_export`).
+    @ObservationIgnored private(set) var exportFile: URL?
+    @ObservationIgnored private(set) var exportEnded: (finished: Bool, error: String?)?
 
     /// Why export isn't possible right now, or nil when it is.
     var exportBlocker: String? {
@@ -227,6 +231,8 @@ final class EditorSession {
         let english = Subtitles.translatedCues(project: project, video: video, language: .en)
         let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
         exportProgress = 0
+        exportFile = url
+        exportEnded = nil
         exportTask = Task { [weak self] in
             do {
                 try await exporter.run { p in
@@ -242,10 +248,13 @@ final class EditorSession {
                 }
                 self?.exportProgress = nil
                 self?.exportedFile = url
+                self?.exportEnded = (true, nil)
             } catch is CancellationError {
                 self?.exportProgress = nil
+                self?.exportEnded = (false, "The export was cancelled.")
             } catch {
                 self?.exportProgress = nil
+                self?.exportEnded = (false, error.localizedDescription)
                 self?.lastError = error.localizedDescription
             }
         }
@@ -255,6 +264,7 @@ final class EditorSession {
         exportTask?.cancel()
         exportTask = nil
         exportProgress = nil
+        if exportFile != nil, exportEnded == nil { exportEnded = (false, "The export was cancelled.") }
     }
 
     /// Face paths for following the speaker in Shorts (SHORT-004), and the ones being found.

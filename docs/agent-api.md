@@ -217,6 +217,11 @@ name), then edit the copy, which it opens.
 **End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
 the video's `duration`.
 
+**Finish: export it.** `export_video` (optionally `video`, `file`, `format`), then
+`get_export` with `wait: 30` until `state` is `finished` (or `failed`, with why). A 1-minute
+Short takes about 10–20 s. Without `file` it goes to `~/Movies/<project> - <Short>.mp4`. Tell
+Adam the path.
+
 **Do Adam's markers.** `list_markers` → do each `todo` one at its `time` (use `heard_there` for
 "here" / "this sentence") → `complete_marker` for every one.
 
@@ -230,7 +235,9 @@ voiceover videos.
 - **One project at a time.** Tools work on the open project; `open_project` switches to
   another (Adam sees it switch). It's refused while the open project is exporting or
   otherwise busy with its files. No tool makes, renames or deletes projects.
-- **No export.** You can't render or export a video; Adam exports from the app.
+- **Export settings.** `export_video` always makes 1080p from the original files, with the
+  app's loudness setting ("YouTube-ready" in File ▸ Export). It never overwrites a file, and one
+  export runs at a time.
 - **You can't see the picture.** There's no frame grab. You work from the transcript, the
   layers and the item positions (`x`, `y`, `scale` as fractions of the frame).
 - **Voiceover pauses.** On a voiceover video you can cut words out of the voiceover, but
@@ -249,7 +256,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, seek, undo |
 
 ### `get_overview`
 
@@ -312,6 +319,25 @@ Opens another video of the project (the long-form or a Short, by name) so the ot
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `name` | string | yes | Video name |
+
+### `export_video`
+
+Starts exporting a video of the open project to a movie file (1080p, from the original files, with everything on its layers, as File ▸ Export does), plus a .srt subtitles file next to it. Returns at once with the file's path; the export runs in the background (roughly a fifth of the video's length or less), so follow it with get_export. The user can keep editing meanwhile; the export uses the edit as it was when it started. Never overwrites a file.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `video` | string |  | The video to export, by name (default: the open one; it's opened) |
+| `file` | string |  | Where to save it: a path ending in .mp4 or .mov (default: ~/Movies/<project> - <video>.mp4, numbered if taken) |
+| `format` | string |  | h264 plays everywhere (default); hevc makes smaller files: `h264` or `hevc` |
+| `subtitles` | boolean |  | Also write a .srt from the transcript (default true) |
+
+### `get_export`
+
+How the open project's export is going: running (with progress 0–1), finished (the file and its size), or failed (why). With wait, waits up to that many seconds (at most 50) for it to finish before answering.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `wait` | number |  | Seconds to wait for the export to finish (default 0, at most 50) |
 
 ### `list_projects`
 

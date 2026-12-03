@@ -78,6 +78,15 @@ enum AgentTools {
                  properties: ["project": string("A project link, name or path"),
                               "video": string("A video of that project to open, by name (default: the link's video, or the last one)")],
                  required: ["project"]),
+            Tool(name: "export_video",
+                 description: "Starts exporting a video of the open project to a movie file (1080p, from the original files, with everything on its layers, as File ▸ Export does), plus a .srt subtitles file next to it. Returns at once with the file's path; the export runs in the background (roughly a fifth of the video's length or less), so follow it with get_export. The user can keep editing meanwhile; the export uses the edit as it was when it started. Never overwrites a file.",
+                 properties: ["video": string("The video to export, by name (default: the open one; it's opened)"),
+                              "file": string("Where to save it: a path ending in .mp4 or .mov (default: ~/Movies/<project> - <video>.mp4, numbered if taken)"),
+                              "format": ["type": "string", "enum": ["h264", "hevc"], "description": "h264 plays everywhere (default); hevc makes smaller files"],
+                              "subtitles": ["type": "boolean", "description": "Also write a .srt from the transcript (default true)"]]),
+            Tool(name: "get_export",
+                 description: "How the open project's export is going: running (with progress 0–1), finished (the file and its size), or failed (why). With wait, waits up to that many seconds (at most 50) for it to finish before answering.",
+                 properties: ["wait": number("Seconds to wait for the export to finish (default 0, at most 50)")]),
             Tool(name: "list_skills",
                  description: "The user's editing skills: written instructions for kinds of edit (e.g. \"Shorts editing\"), each with when to use it.",
                  properties: [:]),
@@ -216,6 +225,8 @@ enum AgentTools {
             let video = try findVideo(args["name"] as? String ?? "", in: s)
             s.switchVideo(video.id)
             return ["open": video.name, "duration": round(s.resolved.duration)]
+        case "export_video": return try exportVideo(args, session: s)
+        case "get_export": return await exportStatus(s, wait: double(args["wait"]) ?? 0)
         case "list_projects": return listProjects(s)
         case "open_project": return try openProject(args, session: s)
         case "list_library": return library()
@@ -540,6 +551,70 @@ enum AgentTools {
     }
 
     /// A video of the project by name (any case; a unique part of the name is enough).
+    // MARK: Export
+
+    /// export_video: starts File ▸ Export without the panel.
+    private static func exportVideo(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        if let name = args["video"] as? String {
+            let video = try findVideo(name, in: s)
+            if video.id != s.videoID { s.switchVideo(video.id) }
+        }
+        if let blocker = s.exportBlocker { throw Failure(blocker + " Try again when it's finished.") }
+        let file: URL
+        if let path = args["file"] as? String, !path.isEmpty {
+            file = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+            guard ["mp4", "mov"].contains(file.pathExtension.lowercased()) else { throw Failure("The file must end in .mp4 or .mov.") }
+            var isFolder: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path, isDirectory: &isFolder), isFolder.boolValue else {
+                throw Failure("The folder \(file.deletingLastPathComponent().path) doesn't exist.")
+            }
+            guard !FileManager.default.fileExists(atPath: file.path) else {
+                throw Failure("\(file.path) already exists, and exports never overwrite. Choose another name.")
+            }
+        } else {
+            // As the Export panel suggests: "My talk.mp4", or "My talk - Short 1.mp4" for a Short.
+            let base = s.video.kind == .short ? "\(s.project.name) - \(s.video.name)" : s.project.name
+            var n = 1
+            var candidate: URL
+            repeat {
+                candidate = URL.moviesDirectory.appending(path: (n == 1 ? base : "\(base) \(n)") + ".mp4")
+                n += 1
+            } while FileManager.default.fileExists(atPath: candidate.path)
+            file = candidate
+        }
+        let codec: ExportCodec = (args["format"] as? String) == "hevc" ? .hevc : .h264
+        s.export(to: file, codec: codec, subtitles: (args["subtitles"] as? Bool) ?? true)
+        guard s.exportProgress != nil else { throw Failure(s.exportBlocker ?? "The export couldn't start.") }
+        return ["started": true, "video": s.video.name, "file": file.path, "duration": round(s.resolved.duration),
+                "next": "Call get_export (e.g. with wait: 30) until it's finished."]
+    }
+
+    /// get_export: the running or last export.
+    private static func exportStatus(_ s: EditorSession, wait: Double) async -> Any {
+        // Wait (in short steps, so the app stays responsive) while it runs.
+        let until = Date().addingTimeInterval(min(max(0, wait), 50))
+        while s.exportProgress != nil, Date() < until { try? await Task.sleep(for: .milliseconds(250)) }
+        guard let file = s.exportFile else { return ["state": "none", "note": "Nothing has been exported in this project since it opened."] }
+        if let progress = s.exportProgress {
+            return ["state": "running", "file": file.path, "progress": round(progress)]
+        }
+        switch s.exportEnded {
+        case (true, _)?:
+            var result: [String: Any] = ["state": "finished", "file": file.path]
+            if let bytes = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber {
+                result["size_mb"] = round(bytes.doubleValue / 1_000_000)
+            }
+            let extras = ["srt", "en.srt"].map { file.deletingPathExtension().appendingPathExtension($0) }
+                .filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.path)
+            if !extras.isEmpty { result["subtitles"] = extras }
+            return result
+        case (false, let error)?:
+            return ["state": "failed", "file": file.path, "error": error ?? "Unknown error"]
+        case nil:
+            return ["state": "running", "file": file.path, "progress": 0]
+        }
+    }
+
     // MARK: Projects
 
     /// list_projects: what's on the home screen, with links and each project's videos.

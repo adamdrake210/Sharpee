@@ -514,7 +514,9 @@ The full guide for agents (connecting, concepts, recipes, limits and every tool)
   video's footage to a point, e.g. a "coming up" teaser at the start), **copy_items**, add_media (library name or path, a
   named position like bottom_right, size, whole video), add_title, update_item, delete_items,
   cut (time or word numbers; `voiceover: true` cuts only the voiceover), insert_combo, set_scene (zoom, volume), add_captions (as spoken, or
-  translated with translate_to: en/cs), seek, undo.
+  translated with translate_to: en/cs), **export_video** (starts File ▸ Export without the
+  panel; default `~/Movies/<project> - <video>.mp4`, never overwrites) and **get_export**
+  (progress, then the file; can wait up to 50 s), seek, undo.
 - **REST:** the same tools at `http://127.0.0.1:47800/api` (`GET /api` lists them;
   `GET /api/overview|transcript|library`; `POST /api/tools/<name>` with a JSON body), with the
   same `Authorization: Bearer <token>` header. `X-Agent-Name` names the agent in History.
