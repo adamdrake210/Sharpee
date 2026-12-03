@@ -1924,6 +1924,21 @@ extension Fragment.Paste {
         #expect(Script.tokens(project: q, video: q.videos[0]).contains { if case .word(_, "w0", _) = $0 { true } else { false } })
     }
 
+    @Test func theVoiceoversWordsForAgentsWithOrWithoutTheTranscriptShowingThem() throws {
+        let (p, _, _, _) = try project()
+        let words = ResolvedVideo(project: p, video: p.videos[0]).voiceoverWords(project: p)
+        #expect(words.map(\.word.text) == ["v0", "v1", "v2", "v3"])
+        #expect(abs(words[1].time.start - 4) < 1e-9)
+        // The transcript showing the scenes' words: the recorded voiceover is still found.
+        var q = p
+        try q.apply(.setTranscriptLayer(q.videos[0].id, nil))
+        #expect(q.videos[0].hasVoiceover(in: q))
+        #expect(ResolvedVideo(project: q, video: q.videos[0]).voiceoverWords(project: q).count == 4)
+        // No voiceover: nothing.
+        let (plain, _, _) = makeSimpleProject()
+        #expect(ResolvedVideo(project: plain, video: plain.videos[0]).voiceoverWords(project: plain).isEmpty)
+    }
+
     @Test func cuttingWordsCutsOnlyTheVoiceover() throws {
         var (p, vid, layer, _) = try project()
         let spine = p.videos[0].spine

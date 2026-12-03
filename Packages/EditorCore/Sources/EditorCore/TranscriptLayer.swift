@@ -39,6 +39,15 @@ extension ResolvedVideo {
         return words.sorted { $0.time.start < $1.time.start }
     }
 
+    /// The words heard from the video's voiceover (`Video.voiceoverLayers`), in play order;
+    /// empty when there's no voiceover or it isn't transcribed yet. The same part of a take
+    /// used twice is listed each time it plays.
+    public func voiceoverWords(project: Project, skip: Set<SourceID> = []) -> [LayerWord] {
+        video.voiceoverLayers(in: project)
+            .flatMap { layerWords($0, project: project, skip: skip) }
+            .sorted { $0.time.start < $1.time.start }
+    }
+
     /// The edit that cuts `range` (timeline time) out of the sounds on a layer, leaving silence
     /// there and everything else where it was: a sound inside it is deleted, one overlapping an
     /// end is shortened, and one around it is split in two. The scenes aren't touched.

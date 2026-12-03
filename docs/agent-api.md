@@ -146,9 +146,13 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
   times. Items are attached to the words spoken where they start, so they move with the
   speech when earlier parts are cut.
 - **Voiceovers.** If `get_overview.speech_from_voiceover` is true, the words heard come from a
-  recorded voiceover on a sound layer, and the footage's own sound is muted. Don't shorten
-  pauses or cut by the footage's words then: it would push the voiceover out of sync
-  (`shorten_pauses` refuses). See *Limits* about the transcript in this case.
+  recorded voiceover on a sound layer, and the footage's own sound is muted. `get_transcript`
+  then lists the **voiceover's** words as heard (number, start, end, text), and word numbers
+  in `create_short` / `insert_clips` mean those words. To take words out of the voiceover, use
+  `cut` with `voiceover: true` (it leaves a silence; the picture stays). Don't cut footage
+  or shorten its pauses there: it would push the voiceover out of sync (`shorten_pauses`
+  refuses, and `cut` by word numbers without `voiceover: true` is refused).
+  `words_from: "footage"` lists the footage's own muted words if you need them.
 - **Selection and playhead.** `get_overview` reports where Adam's playhead is and what he
   has selected. When he says "here" or "this", that's what he means.
 - **Markers.** Adam can drop markers with instructions while watching ("title: Why Czech is
@@ -229,9 +233,8 @@ voiceover videos.
 - **No export.** You can't render or export a video; Adam exports from the app.
 - **You can't see the picture.** There's no frame grab. You work from the transcript, the
   layers and the item positions (`x`, `y`, `scale` as fractions of the frame).
-- **Voiceover transcripts.** On a video whose speech is a voiceover, `get_transcript` still
-  lists the footage's own (muted) words, not the voiceover's. Use `list_markers.heard_there`
-  and item times instead, and be careful cutting by word number there.
+- **Voiceover pauses.** On a voiceover video you can cut words out of the voiceover, but
+  there's no tool yet that closes the gaps it leaves (or tightens the voiceover's pauses).
 - **No History or audit log** reading yet, and no deleting videos.
 - **One thing at a time.** Calls run one after another on the app's main thread. Don't send
   several edits in parallel.
@@ -256,13 +259,14 @@ No arguments.
 
 ### `get_transcript`
 
-The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time, or another video of the project (by name).
+The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time, or another video of the project (by name). On a video whose speech is a voiceover (get_overview: speech_from_voiceover), these are the voiceover's words, as heard, with start and end times; their numbers are for cut with voiceover: true. words_from: "footage" lists the footage's own (muted) words instead.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `from` | number |  | Start of the stretch, seconds (default 0) |
 | `to` | number |  | End of the stretch, seconds (default the end) |
 | `video` | string |  | A video of the project by name (default: the open one) |
+| `words_from` | string |  | Whose words (default: the voiceover's if the video has one, else the footage's): `voiceover` or `footage` |
 
 ### `create_short`
 
@@ -395,7 +399,7 @@ Removes items from the layers (ids from get_overview).
 
 ### `cut`
 
-Cuts part of the video out (picture and sound), either a stretch of time or a run of words (numbers from get_transcript, inclusive). Everything after moves up.
+Cuts part of the video out (picture and sound), either a stretch of time or a run of words (numbers from get_transcript, inclusive). Everything after moves up. With voiceover: true it cuts only the voiceover there instead (words from get_transcript of a voiceover video, or times), leaving a silence; the picture and everything else stay where they are.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -403,6 +407,7 @@ Cuts part of the video out (picture and sound), either a stretch of time or a ru
 | `from_word` | integer |  | First word to cut |
 | `to` | number |  | End, seconds |
 | `to_word` | integer |  | Last word to cut |
+| `voiceover` | boolean |  | Cut the voiceover only (default false) |
 
 ### `insert_combo`
 

@@ -35,10 +35,12 @@ enum AgentTools {
                  description: "The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). Call this first.",
                  properties: [:]),
             Tool(name: "get_transcript",
-                 description: "The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time, or another video of the project (by name).",
+                 description: "The words of the edited video in play order, one per line: number, start time in seconds, text. Pauses are gaps between times. Optionally only a stretch of time, or another video of the project (by name). On a video whose speech is a voiceover (get_overview: speech_from_voiceover), these are the voiceover's words, as heard, with start and end times; their numbers are for cut with voiceover: true. words_from: \"footage\" lists the footage's own (muted) words instead.",
                  properties: ["from": number("Start of the stretch, seconds (default 0)"),
                               "to": number("End of the stretch, seconds (default the end)"),
-                              "video": string("A video of the project by name (default: the open one)")]),
+                              "video": string("A video of the project by name (default: the open one)"),
+                              "words_from": ["type": "string", "enum": ["voiceover", "footage"],
+                                             "description": "Whose words (default: the voiceover's if the video has one, else the footage's)"]]),
             Tool(name: "create_short",
                  description: "Makes a vertical Short (1080×1920) in the same project from stretches of the long-form video, played in the order given (e.g. a hook first). Give whole sentences as word numbers from get_transcript of the long-form (from_word…to_word, inclusive), or times in seconds. Cuts, zooms, titles and captions inside the stretches come along; the crop follows the speaker's face. Pauses are tightened unless the speech is a voiceover. The new Short is opened. To copy a whole video as it is (e.g. to compare edits), use duplicate_video instead.",
                  properties: ["stretches": ["type": "array", "description": "In play order",
@@ -118,8 +120,9 @@ enum AgentTools {
                  properties: ["ids": ["type": "array", "items": ["type": "string"], "description": "Item ids"]],
                  required: ["ids"]),
             Tool(name: "cut",
-                 description: "Cuts part of the video out (picture and sound), either a stretch of time or a run of words (numbers from get_transcript, inclusive). Everything after moves up.",
+                 description: "Cuts part of the video out (picture and sound), either a stretch of time or a run of words (numbers from get_transcript, inclusive). Everything after moves up. With voiceover: true it cuts only the voiceover there instead (words from get_transcript of a voiceover video, or times), leaving a silence; the picture and everything else stay where they are.",
                  properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
+                              "voiceover": ["type": "boolean", "description": "Cut the voiceover only (default false)"],
                               "from_word": ["type": "integer", "description": "First word to cut"],
                               "to_word": ["type": "integer", "description": "Last word to cut"]]),
             Tool(name: "insert_combo",
@@ -192,7 +195,8 @@ enum AgentTools {
         case "get_overview": return overview(s)
         case "get_transcript":
             let video = try (args["video"] as? String).map { try findVideo($0, in: s) }
-            return transcript(s, from: double(args["from"]), to: double(args["to"]), video: video)
+            return try transcript(s, from: double(args["from"]), to: double(args["to"]), video: video,
+                                  wordsFrom: args["words_from"] as? String)
         case "create_short": return try createShort(args, session: s)
         case "insert_clips": return try insertClips(args, session: s)
         case "copy_items":
@@ -352,8 +356,12 @@ enum AgentTools {
         return result
     }
 
-    static func transcript(_ s: EditorSession, from: Double?, to: Double?, video: Video? = nil) -> String {
+    static func transcript(_ s: EditorSession, from: Double?, to: Double?, video: Video? = nil,
+                           wordsFrom: String? = nil) throws -> String {
         let r = video.map { ResolvedVideo(project: s.project, video: $0) } ?? s.resolved
+        let hasVoiceover = r.video.hasVoiceover(in: s.project)
+        if wordsFrom == "voiceover" && !hasVoiceover { throw Failure("This video has no voiceover.") }
+        if hasVoiceover && wordsFrom != "footage" { return voiceoverTranscript(s, r, from: from, to: to) }
         var lines = ["# number start text (seconds on the edited timeline)"]
         for (i, id) in r.keptWords.enumerated() {
             guard let t = r.wordTimes[id] else { continue }
@@ -362,6 +370,25 @@ enum AgentTools {
             lines.append("\(i) \(String(format: "%.2f", t.start)) \(s.project.word(id)?.word.text ?? "")")
         }
         if lines.count == 1 { lines.append("(no words: not transcribed yet, or nothing in that stretch)") }
+        return lines.joined(separator: "\n")
+    }
+
+    /// get_transcript on a voiceover video: the words heard from the voiceover, numbered in
+    /// play order (the numbers `cut` takes with voiceover: true).
+    private static func voiceoverTranscript(_ s: EditorSession, _ r: ResolvedVideo, from: Double?, to: Double?) -> String {
+        let words = r.voiceoverWords(project: s.project)
+        var lines = ["# The speech is a voiceover: these are its words as heard (the footage's own sound is muted).",
+                     "# number start end text (seconds on the edited timeline). Cut them with cut + voiceover: true;",
+                     "# a plain cut removes footage and would push the voiceover out of sync."]
+        for (i, w) in words.enumerated() {
+            if let from, w.time.end < from { continue }
+            if let to, w.time.start > to { break }
+            lines.append("\(i) \(String(format: "%.2f", w.time.start)) \(String(format: "%.2f", w.time.end)) \(w.word.text)")
+        }
+        if lines.count == 3 {
+            lines.append(words.isEmpty ? "(no words: the voiceover isn't transcribed yet; try again shortly)"
+                                       : "(no voiceover words in that stretch)")
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -567,14 +594,17 @@ enum AgentTools {
     }
 
     /// Stretches from tool arguments (word numbers or seconds) as timeline times of `r`'s video.
-    private static func stretches(_ args: [String: Any], in r: ResolvedVideo, name: String) throws -> [TimeRange] {
-        let words = r.keptWords
+    private static func stretches(_ args: [String: Any], in r: ResolvedVideo, project: Project, name: String) throws -> [TimeRange] {
+        // Word numbers are those get_transcript lists: on a voiceover video, the voiceover's.
+        let times: [TimeRange?] = r.video.hasVoiceover(in: project)
+            ? r.voiceoverWords(project: project).map(\.time)
+            : r.keptWords.map { r.wordTimes[$0] }
         var ranges: [TimeRange] = []
         for stretch in args["stretches"] as? [[String: Any]] ?? [] {
             if let a = (stretch["from_word"] as? NSNumber)?.intValue, let b = (stretch["to_word"] as? NSNumber)?.intValue {
-                guard words.indices.contains(a), words.indices.contains(b), a <= b,
-                      let start = r.wordTimes[words[a]]?.start, let end = r.wordTimes[words[b]]?.end else {
-                    throw Failure("Word numbers must be between 0 and \(words.count - 1) (from get_transcript of \(name)), from ≤ to.")
+                guard times.indices.contains(a), times.indices.contains(b), a <= b,
+                      let start = times[a]?.start, let end = times[b]?.end else {
+                    throw Failure("Word numbers must be between 0 and \(times.count - 1) (from get_transcript of \(name)), from ≤ to.")
                 }
                 ranges.append(TimeRange(start, end))
             } else if let from = double(stretch["from"]), let to = double(stretch["to"]), to > from {
@@ -588,7 +618,7 @@ enum AgentTools {
     }
 
     private static func insertClips(_ args: [String: Any], session s: EditorSession) throws -> Any {
-        let ranges = try stretches(args, in: s.resolved, name: s.video.name)
+        let ranges = try stretches(args, in: s.resolved, project: s.project, name: s.video.name)
         let at = max(0, min(double(args["at"]) ?? 0, s.resolved.duration))
         // Each copy's length (what the video plays in that stretch), measured before the edit.
         let lengths = ranges.map { Clips.pieces($0, from: s.resolved).reduce(0) { $0 + $1.range.duration } }
@@ -607,15 +637,20 @@ enum AgentTools {
     private static func createShort(_ args: [String: Any], session s: EditorSession) throws -> Any {
         let source = try (args["from_video"] as? String).map { try findVideo($0, in: s) }
             ?? s.project.videos.first { $0.kind == .longForm } ?? s.video
-        let ranges = try stretches(args, in: ResolvedVideo(project: s.project, video: source), name: source.name)
+        let ranges = try stretches(args, in: ResolvedVideo(project: s.project, video: source), project: s.project, name: source.name)
         guard let id = s.newShort(ranges: ranges, name: args["name"] as? String, from: source.id),
               let short = s.project.video(id) else { throw Failure("Couldn't make the Short.") }
         return ["short": short.name, "duration": round(s.resolved.duration), "stretches": ranges.count]
     }
 
     private static func cut(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        if (args["voiceover"] as? Bool) == true { return try cutVoiceover(args, session: s) }
         let before = s.resolved.duration
         if let a = args["from_word"] as? Int, let b = args["to_word"] as? Int {
+            // get_transcript numbers a voiceover video's voiceover words, not the footage's.
+            guard !s.video.hasVoiceover(in: s.project) else {
+                throw Failure("This video's speech is a voiceover, and get_transcript's word numbers are the voiceover's. Use cut with voiceover: true to take words out of the voiceover, or from/to (seconds) to cut footage.")
+            }
             let words = s.resolved.keptWords
             guard words.indices.contains(a), words.indices.contains(b), a <= b else {
                 throw Failure("Word numbers must be between 0 and \(words.count - 1), from ≤ to.")
@@ -627,6 +662,30 @@ enum AgentTools {
             throw Failure("Give from/to (seconds) or from_word/to_word.")
         }
         return ["removed_seconds": round(before - s.resolved.duration), "duration": round(s.resolved.duration)]
+    }
+
+    /// cut with voiceover: true: takes words (or a stretch of time) out of the voiceover,
+    /// leaving a silence; the scenes aren't touched.
+    private static func cutVoiceover(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let layers = s.video.voiceoverLayers(in: s.project)
+        guard !layers.isEmpty else { throw Failure("This video has no voiceover.") }
+        let range: TimeRange
+        if let a = args["from_word"] as? Int, let b = args["to_word"] as? Int {
+            let words = s.resolved.voiceoverWords(project: s.project)
+            guard words.indices.contains(a), words.indices.contains(b), a <= b else {
+                throw Failure(words.isEmpty ? "The voiceover isn't transcribed yet."
+                              : "Voiceover word numbers must be between 0 and \(words.count - 1), from ≤ to.")
+            }
+            range = TimeRange(words[a].time.start, words[b].time.end)
+        } else if let from = double(args["from"]), let to = double(args["to"]), to > from {
+            range = TimeRange(from, to)
+        } else {
+            throw Failure("Give from/to (seconds) or from_word/to_word (voiceover word numbers from get_transcript).")
+        }
+        let ops = layers.flatMap { s.resolved.cutLayer($0, range: range) }
+        guard !ops.isEmpty else { throw Failure("There's no voiceover there.") }
+        s.perform(ops, label: "Cut from the voiceover")
+        return ["silenced": ["start": round(range.start), "end": round(range.end)]]
     }
 
     private static func insertCombo(_ args: [String: Any], session s: EditorSession) throws -> Any {

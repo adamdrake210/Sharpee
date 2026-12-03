@@ -508,11 +508,12 @@ The full guide for agents (connecting, concepts, recipes, limits and every tool)
   "Authorization: Bearer …"`). Then ask Claude Code things like "put the logo512 from the
   library in the bottom right corner of the whole video".
 - **Tools:** **list_projects**, **open_project** (a project link, name or path),
-  get_overview (incl. `speech_from_voiceover` and the project's `link`), get_transcript, list_library,
+  get_overview (incl. `speech_from_voiceover` and the project's `link`), get_transcript (a
+  voiceover video's voiceover words, as heard), list_library,
   **duplicate_video** (exact copy of a video, opened; nothing tightened), **insert_clips** (copy moments of the
   video's footage to a point, e.g. a "coming up" teaser at the start), **copy_items**, add_media (library name or path, a
   named position like bottom_right, size, whole video), add_title, update_item, delete_items,
-  cut (time or word numbers), insert_combo, set_scene (zoom, volume), add_captions (as spoken, or
+  cut (time or word numbers; `voiceover: true` cuts only the voiceover), insert_combo, set_scene (zoom, volume), add_captions (as spoken, or
   translated with translate_to: en/cs), seek, undo.
 - **REST:** the same tools at `http://127.0.0.1:47800/api` (`GET /api` lists them;
   `GET /api/overview|transcript|library`; `POST /api/tools/<name>` with a JSON body), with the

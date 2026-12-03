@@ -34,14 +34,20 @@ extension Video {
     /// sound). Then the scenes' own pauses aren't the pauses heard, and shortening them would
     /// cut footage under the voiceover and push it out of sync.
     public func hasVoiceover(in project: Project) -> Bool {
-        if transcriptLayer != nil { return true }
-        return layers.contains { layer in
+        !voiceoverLayers(in: project).isEmpty
+    }
+
+    /// The layers the speech is heard from when it's a voiceover: the one the transcript shows
+    /// (`transcriptLayer`), or else every sound layer with a recording made in the app on it.
+    public func voiceoverLayers(in project: Project) -> [LayerID] {
+        if let transcriptLayer { return [transcriptLayer] }
+        return layers.filter { layer in
             layer.kind == .sound && layer.items.contains { item in
                 guard case .media(let id, _) = item.content, item.speechSync == nil,
                       let source = project.source(id), source.kind == .audio,
                       case .recorded = source.location else { return false }
                 return true
             }
-        }
+        }.map(\.id)
     }
 }
