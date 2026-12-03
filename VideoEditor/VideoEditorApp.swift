@@ -24,7 +24,7 @@ struct VideoEditorApp: App {
                 .frame(minWidth: 1200, minHeight: 760)
                 .environment(app)
                 .modifier(NewProjectPrompt(app: app))
-                // A click on a project link (videoeditor://open?...) opens that project in this
+                // A click on a project link (sharpee://open?...) opens that project in this
                 // window rather than a new one.
                 .onOpenURL { app.openLink($0.absoluteString) }
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -126,7 +126,7 @@ struct FileCommands: Commands {
             Divider()
             Button("Rename Project…") { app.session.renamingProject = true }
                 .disabled(!app.hasRealProject || app.showingHome)
-            // A videoeditor:// link to this project and video, e.g. to give an AI agent.
+            // A sharpee:// link to this project and video, e.g. to give an AI agent.
             Button("Copy Project Link") { app.copyProjectLink() }
                 .disabled(!app.hasRealProject || app.showingHome)
         }

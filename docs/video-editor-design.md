@@ -1,4 +1,4 @@
-# Video Editor — Design
+# Sharpee — Design
 
 Status: **Draft v1.4** for Adam's review
 Last updated: 2026-11-24

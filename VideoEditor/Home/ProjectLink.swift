@@ -3,7 +3,9 @@ import EditorCore
 
 /// Links to projects, e.g. to hand to an AI agent ("make a Short from this project"):
 ///
-///     videoeditor://open?project=<project id>&path=<where it is>&video=<a video in it>
+///     sharpee://open?project=<project id>&path=<where it is>&video=<a video in it>
+///
+/// (Links from before the app was called Sharpee start with videoeditor:// and still work.)
 ///
 /// File ▸ Copy Project Link (and Home ▸ right-click ▸ Copy Link) make one. Clicking it opens the
 /// project in the app; agents pass it to the `open_project` tool.
@@ -12,7 +14,9 @@ import EditorCore
 /// its path (quick to check). A renamed or moved project is found again by its id among the
 /// projects the app knows: the projects folder plus recently opened ones.
 enum ProjectLink {
-    static let scheme = "videoeditor"
+    static let scheme = "sharpee"
+    /// The app's old name: links made before it was renamed.
+    static let oldScheme = "videoeditor"
 
     /// The link to the project at `package` (optionally to one of its videos).
     static func make(package: URL, id: ProjectID, video: String? = nil) -> String {
@@ -37,7 +41,7 @@ enum ProjectLink {
         let known = knownProjects()
 
         // A link.
-        if text.lowercased().hasPrefix(scheme + ":"), let c = URLComponents(string: text) {
+        if [scheme, oldScheme].contains(where: { text.lowercased().hasPrefix($0 + ":") }), let c = URLComponents(string: text) {
             func value(_ name: String) -> String? { c.queryItems?.first { $0.name == name }?.value }
             let id = value("project").flatMap(UUID.init(uuidString:)).map(ProjectID.init)
             let video = value("video")
@@ -95,7 +99,7 @@ enum ProjectLink {
 }
 
 extension AppState {
-    /// Opens the project a link points to (a click on a videoeditor:// link), and the video it
+    /// Opens the project a link points to (a click on a sharpee:// link), and the video it
     /// names. Problems show in the window's error alert.
     func openLink(_ link: String) {
         switch ProjectLink.find(link) {

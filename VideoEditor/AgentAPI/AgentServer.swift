@@ -6,7 +6,7 @@ import EditorCore
 ///
 /// - **MCP** at `http://127.0.0.1:<port>/mcp` (the "streamable HTTP" transport: JSON-RPC
 ///   messages POSTed, answered with JSON). Claude Code connects with
-///   `claude mcp add --transport http video-editor <url> --header "Authorization: Bearer <token>"`.
+///   `claude mcp add --transport http sharpee <url> --header "Authorization: Bearer <token>"`.
 /// - **REST** under `/api`: `GET /api` lists the tools, `GET /api/overview`, `/api/transcript`,
 ///   `/api/library` read, and `POST /api/tools/<name>` runs any tool with a JSON body.
 ///
@@ -48,7 +48,7 @@ final class AgentServer {
     static var mcpURL: String { "http://127.0.0.1:\(port)/mcp" }
     /// The command that connects Claude Code (shown in Settings to copy).
     static var claudeCommand: String {
-        "claude mcp add --transport http video-editor \(mcpURL) --header \"Authorization: Bearer \(token)\""
+        "claude mcp add --transport http sharpee \(mcpURL) --header \"Authorization: Bearer \(token)\""
     }
 
     // MARK: Starting and stopping
@@ -88,7 +88,7 @@ final class AgentServer {
         }
         let auth = request.headers["authorization"] ?? ""
         guard auth == "Bearer \(Self.token)" || request.headers["x-token"] == Self.token else {
-            return .json(401, ["error": "Missing or wrong token. See Settings ▸ Agent API in the video editor."])
+            return .json(401, ["error": "Missing or wrong token. See Settings ▸ Agent API in Sharpee."])
         }
         guard let session = app?.session else { return .json(500, ["error": "No project is open."]) }
 
@@ -123,7 +123,7 @@ final class AgentServer {
     /// Runs "New Short with AI" and waits for it to finish (up to 5 minutes).
     private func makeShort(brief: String, maxSeconds: Int, session: EditorSession) async -> LocalServer.Response {
         guard AssistantClient.testURL != nil || APIKeyStore.key != nil else {
-            return .json(400, ["ok": false, "error": "No Anthropic API key in the video editor's Settings."])
+            return .json(400, ["ok": false, "error": "No Anthropic API key in Sharpee's Settings."])
         }
         guard !session.assistant.isRunning else { return .json(409, ["ok": false, "error": "The assistant is busy; try again shortly."]) }
         let before = Set(session.project.videos.map(\.id))
@@ -182,7 +182,7 @@ final class AgentServer {
             return reply([
                 "protocolVersion": Self.protocolVersions.contains(asked) ? asked : Self.protocolVersions[0],
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "video-editor", "version": "1.0"],
+                "serverInfo": ["name": "sharpee", "version": "1.0"],
                 "instructions": Self.instructions,
             ], headers: ["Mcp-Session-Id": newSession])
         case "ping":
@@ -233,8 +233,8 @@ final class AgentServer {
     }
 
     private static let basics = """
-        This edits the video project open in the user's video editor (a Descript-style editor for \
-        talking-head videos). If the user gives you a project link (videoeditor://open?...) or a \
+        This edits the video project open in Sharpee, the user's video editor (a Descript-style editor for \
+        talking-head videos). If the user gives you a project link (sharpee://open?...) or a \
         project name, open it first with open_project (list_projects lists them all). Start with get_overview (the video, scenes, layers and selection) and, \
         when needed, get_transcript (the spoken words with times) and list_library (reusable media, \
         combos, title styles). Times are seconds on the edited timeline. Edits go straight into the \

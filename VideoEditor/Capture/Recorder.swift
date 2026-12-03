@@ -206,16 +206,16 @@ final class Recorder {
         if overPlayback != nil, mode != .screenOnly { mode = .screenOnly }
         devices.refresh()
         if mode.usesCamera, !(await Self.allowed(.video)) {
-            problem = "Video Editor isn't allowed to use the camera. Turn it on in System Settings ▸ Privacy & Security ▸ Camera."
+            problem = "Sharpee isn't allowed to use the camera. Turn it on in System Settings ▸ Privacy & Security ▸ Camera."
             return
         }
         if (overPlayback == nil || overPlaybackMic) && (micID != nil || mode.usesCamera || mode == .voice), !(await Self.allowed(.audio)) {
-            problem = "Video Editor isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone."
+            problem = "Sharpee isn't allowed to use the microphone. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone."
             return
         }
         if mode.usesScreen || computerSound {
             guard ScreenCapture.allowed() else {
-                problem = "Video Editor isn't allowed to record the screen. Turn it on in System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, then reopen the recorder."
+                problem = "Sharpee isn't allowed to record the screen. Turn it on in System Settings ▸ Privacy & Security ▸ Screen & System Audio Recording, then reopen the recorder."
                 return
             }
             if mode.usesScreen {

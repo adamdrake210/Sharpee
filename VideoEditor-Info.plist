@@ -6,7 +6,7 @@
 <dict>
 	<key>NSCameraUseContinuityCameraDeviceType</key>
 	<true/>
-	<!-- Project links (videoeditor://open?project=…): a click opens the project in the app. -->
+	<!-- Project links (sharpee://open?project=…; older videoeditor:// links too): a click opens the project in the app. -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -14,6 +14,7 @@
 			<string>com.adamdrake.VideoEditor.project-link</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
+				<string>sharpee</string>
 				<string>videoeditor</string>
 			</array>
 		</dict>

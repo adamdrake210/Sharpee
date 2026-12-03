@@ -1,6 +1,6 @@
-# Video Editor
+# Sharpee
 
-Adam's personal Descript-style video editor: a native macOS app (Swift, SwiftUI + AppKit,
+Sharpee, Adam's personal Descript-style video editor: a native macOS app (Swift, SwiftUI + AppKit,
 macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's direction.
 
 ## Docs (read before working on an area)
@@ -35,5 +35,5 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
 ```bash
 xcodebuild -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
   -derivedDataPath build build
-open build/Build/Products/Debug/VideoEditor.app
+open build/Build/Products/Debug/Sharpee.app
 ```

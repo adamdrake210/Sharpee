@@ -1,7 +1,7 @@
-# Video Editor: guide for AI agents
+# Sharpee: guide for AI agents
 
 This is for an AI agent (Claude Code, Grokbot, a script) that wants to read or edit videos in
-Adam's video editor. It covers how to connect, how the editor thinks about a video, what
+Sharpee, Adam's video editor. It covers how to connect, how the editor thinks about a video, what
 the tools do, and what they can't do yet.
 
 The editor is a native macOS app for talking-head videos, in the style of Descript. A
@@ -49,13 +49,14 @@ Adam can give you a link to a project: File ▸ **Copy Project Link** (or Home �
 project ▸ **Copy Link**). It looks like
 
 ```
-videoeditor://open?project=2CCF1119-…&path=/Users/…/Fast%20Czech%20Slow%20Czech.vedproj&video=Fast%20Czech%20Slow%20Czech
+sharpee://open?project=2CCF1119-…&path=/Users/…/Fast%20Czech%20Slow%20Czech.vedproj&video=Fast%20Czech%20Slow%20Czech
 ```
 
 It's not a web address: pass it to `open_project` (`{"project": "<the link>"}`), which opens
 that project (and video) in the window. The link still works after the project is renamed or
 moved, as long as the app can find it (projects folder or recently opened). `open_project` also
 takes a project's name or path, and `get_overview.link` / `list_projects` give links too.
+Links from before the app was called Sharpee start with `videoeditor://` and work the same.
 
 ---
 
@@ -67,7 +68,7 @@ Any MCP client that supports the **streamable HTTP** transport with a custom hea
 
 ```sh
 # Claude Code
-claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp \
+claude mcp add --transport http sharpee http://127.0.0.1:47800/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
@@ -76,7 +77,7 @@ Generic config shape (for clients configured with JSON):
 ```json
 {
   "mcpServers": {
-    "video-editor": {
+    "sharpee": {
       "type": "http",
       "url": "http://127.0.0.1:47800/mcp",
       "headers": { "Authorization": "Bearer <token>" }
@@ -341,13 +342,13 @@ How the open project's export is going: running (with progress 0–1), finished 
 
 ### `list_projects`
 
-Every project in the user's video editor (the projects folder and recently opened ones): name, link, whether it's the open one, and its videos (the long-form and its Shorts) with their lengths. Use open_project to work on one.
+Every project in Sharpee, the user's video editor (the projects folder and recently opened ones): name, link, whether it's the open one, and its videos (the long-form and its Shorts) with their lengths. Use open_project to work on one.
 
 No arguments.
 
 ### `open_project`
 
-Opens a project in the editor so the other tools work on it (the user sees it open). Give a project link (videoeditor://open?..., from File ▸ Copy Project Link or list_projects), a project name, or the path of a .vedproj. A link to a particular video opens that video. Refused while the open project is busy with its files (e.g. exporting).
+Opens a project in the editor so the other tools work on it (the user sees it open). Give a project link (sharpee://open?..., from File ▸ Copy Project Link or list_projects), a project name, or the path of a .vedproj. A link to a particular video opens that video. Refused while the open project is busy with its files (e.g. exporting).
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|

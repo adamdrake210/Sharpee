@@ -1,6 +1,6 @@
-# Video Editor
+# Sharpee
 
-A personal, Descript-style video editor for macOS: edit a talking-head video by editing its
+Sharpee is a personal, Descript-style video editor for macOS: edit a talking-head video by editing its
 transcript, with titles, captions, zooms, background blur, screen recording over playback and
 an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+, local only.
 
@@ -28,7 +28,7 @@ cd Packages/EditorCore && swift test && cd ../..
 # The app
 xcodebuild -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
   -derivedDataPath build build
-open build/Build/Products/Debug/VideoEditor.app
+open build/Build/Products/Debug/Sharpee.app
 ```
 
 Or open `VideoEditor.xcodeproj` in Xcode and press Run.
@@ -57,7 +57,7 @@ directly from a terminal may not open a window):
   Project from Video… (⌥⌘N), or dropping videos onto the home screen, starts one from recordings; **Open Other…** opens one from anywhere. Right-click:
   Show in Finder, Copy Link, Rename…, Duplicate, Move to Trash… (asks first; recordings it only refers
   to are untouched).
-- **Project links:** File ▸ **Copy Project Link** copies a `videoeditor://open?…` link to the
+- **Project links:** File ▸ **Copy Project Link** copies a `sharpee://open?…` link to the
   open project and video (Home ▸ right-click ▸ **Copy Link** for any project). Give it to an AI
   agent ("make a Short from this project": its `open_project` tool opens it), or click it to
   open the project. It still finds the project after a rename or move.
@@ -504,7 +504,7 @@ The full guide for agents (connecting, concepts, recipes, limits and every tool)
 [docs/agent-api.md](docs/agent-api.md).
 
 - **Connect Claude Code:** Settings (⌘,) ▸ Agent API ▸ **Copy Command**, run it once in
-  Terminal (`claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp --header
+  Terminal (`claude mcp add --transport http sharpee http://127.0.0.1:47800/mcp --header
   "Authorization: Bearer …"`). Then ask Claude Code things like "put the logo512 from the
   library in the bottom right corner of the whole video".
 - **Tools:** **list_projects**, **open_project** (a project link, name or path),

@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		BB0000000000000000000010 /* VideoEditor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VideoEditor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0000000000000000000010 /* Sharpee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sharpee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -45,7 +45,7 @@
 		BB0000000000000000000041 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				BB0000000000000000000010 /* VideoEditor.app */,
+				BB0000000000000000000010 /* Sharpee.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -73,7 +73,7 @@
 				BB0000000000000000000090 /* EditorCore */,
 			);
 			productName = VideoEditor;
-			productReference = BB0000000000000000000010 /* VideoEditor.app */;
+			productReference = BB0000000000000000000010 /* Sharpee.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -140,13 +140,13 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "VideoEditor-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Video Editor";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Video Editor records you with your camera (an iPhone or a webcam) when you choose Record.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Sharpee records you with your camera (an iPhone or a webcam) when you choose Record.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Video Editor records your voice with the microphone you choose when you record.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Sharpee records your voice with the microphone you choose when you record.";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditor;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = VideoEditor;
+				PRODUCT_NAME = Sharpee;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 6.0;
@@ -164,13 +164,13 @@
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "VideoEditor-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Video Editor";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Video Editor records you with your camera (an iPhone or a webcam) when you choose Record.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Sharpee records you with your camera (an iPhone or a webcam) when you choose Record.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Video Editor records your voice with the microphone you choose when you record.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Sharpee records your voice with the microphone you choose when you record.";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditor;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = VideoEditor;
+				PRODUCT_NAME = Sharpee;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 6.0;
