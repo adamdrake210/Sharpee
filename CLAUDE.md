@@ -10,6 +10,8 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
   the requirements and design docs where they disagree.
 - `docs/handoff/HANDOFF.md` + `tokens.json` + `mockups/`: the approved main-window design.
   For the main window, the handoff wins over the brief.
+- `docs/agent-api.md`: the guide for AI agents (MCP/REST); its tool reference matches `GET /api`.
+- `docs/NOTES.md`: surprises and decisions made while building.
 - `docs/spike/`: the M0 spike brief, report and notes (measured performance and gotchas).
   The spike code lives in `~/Documents/personal/video_editor` (reference only).
 
@@ -29,7 +31,7 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
 - Colours and sizes come from `Theme.swift` (generated from `docs/handoff/tokens.json`).
 - Apple frameworks only unless Adam agrees (whisper.cpp is already agreed for M2).
 - Adam is new to Swift: keep code simple, comment non-obvious Apple-framework choices.
-- Keep `NOTES.md` updated with surprises and decisions made while building.
+- Keep `docs/NOTES.md` updated with surprises and decisions made while building.
 
 ## Build and run
 ```bash

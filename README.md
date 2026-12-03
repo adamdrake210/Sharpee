@@ -17,7 +17,7 @@ sample project that reproduces the design mockups.
 |---|---|
 | `Packages/EditorCore/` | The project model, edit operations, undo, the resolver (words → timeline times), transcript tokens, saving/loading. Plain Swift, unit-tested. |
 | `VideoEditor/` | The app: window layout, toolbar, library, preview, transcript, timeline, inspector. |
-| `docs/` | Requirements, technical design, design brief, the approved main-window handoff, and the M0 spike results. |
+| `docs/` | All the docs: requirements, technical design, design brief, the approved main-window handoff, the guide for AI agents (`agent-api.md`), building notes (`NOTES.md`) and the M0 spike results. README.md and CLAUDE.md stay here at the top, where GitHub and Claude Code look for them. |
 
 ## Build and run
 
