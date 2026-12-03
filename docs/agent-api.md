@@ -16,9 +16,9 @@ footage. The app has a small local server for agents.
 
 ## 1. Before you start
 
-- **The app must be running, with a project open.** Agents work on the project and video
-  open in the window, which Adam sees change as you work. There's no headless mode, and no
-  tool opens a different project (see *Limits*).
+- **The app must be running.** Agents work on the project and video open in the window,
+  which Adam sees change as you work. There's no headless mode. `list_projects` lists every
+  project and `open_project` opens one (see *Project links* below).
 - **The agent API must be on:** Settings (⌘,) ▸ Agent API ▸ "Let AI agents edit the open
   project". It's on by default.
 - **Only programs on this Mac can connect.** The server listens on `127.0.0.1` only.
@@ -42,6 +42,20 @@ defaults read com.adamdrake.VideoEditor AgentToken
 **New Token** in Settings replaces it, and agents using the old one get `401` until they
 read it again. Requests from a web page (with an `Origin` header that isn't localhost) are
 refused.
+
+### Project links
+
+Adam can give you a link to a project: File ▸ **Copy Project Link** (or Home ▸ right-click a
+project ▸ **Copy Link**). It looks like
+
+```
+videoeditor://open?project=2CCF1119-…&path=/Users/…/Fast%20Czech%20Slow%20Czech.vedproj&video=Fast%20Czech%20Slow%20Czech
+```
+
+It's not a web address: pass it to `open_project` (`{"project": "<the link>"}`), which opens
+that project (and video) in the window. The link still works after the project is renamed or
+moved, as long as the app can find it (projects folder or recently opened). `open_project` also
+takes a project's name or path, and `get_overview.link` / `list_projects` give links too.
 
 ---
 
@@ -166,6 +180,10 @@ Adam writes **skills**: Markdown notes on how he wants particular kinds of edit 
 
 ## 5. Recipes
 
+**Start from a link or a name.** `open_project` with the link (or name) Adam gave you, then
+`get_overview`. If he names no project, check `get_overview.project` is the one he means, or
+`list_projects`.
+
 **Look first.** `get_overview` → `get_transcript` (or a stretch of it) → `list_library` if
 you need media, combos or styles → `list_skills` / `read_skill`.
 
@@ -205,8 +223,9 @@ voiceover videos.
 
 ## 6. Limits (what agents can't do yet)
 
-- **Only the open project.** No tool lists or opens projects. Adam opens the project; you can
-  switch between its videos.
+- **One project at a time.** Tools work on the open project; `open_project` switches to
+  another (Adam sees it switch). It's refused while the open project is exporting or
+  otherwise busy with its files. No tool makes, renames or deletes projects.
 - **No export.** You can't render or export a video; Adam exports from the app.
 - **You can't see the picture.** There's no frame grab. You work from the transcript, the
   layers and the item positions (`x`, `y`, `scale` as fractions of the frame).
@@ -227,7 +246,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill | create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | seek, undo |
 
 ### `get_overview`
 
@@ -289,6 +308,21 @@ Opens another video of the project (the long-form or a Short, by name) so the ot
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `name` | string | yes | Video name |
+
+### `list_projects`
+
+Every project in the user's video editor (the projects folder and recently opened ones): name, link, whether it's the open one, and its videos (the long-form and its Shorts) with their lengths. Use open_project to work on one.
+
+No arguments.
+
+### `open_project`
+
+Opens a project in the editor so the other tools work on it (the user sees it open). Give a project link (videoeditor://open?..., from File ▸ Copy Project Link or list_projects), a project name, or the path of a .vedproj. A link to a particular video opens that video. Refused while the open project is busy with its files (e.g. exporting).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `project` | string | yes | A project link, name or path |
+| `video` | string |  | A video of that project to open, by name (default: the link's video, or the last one) |
 
 ### `list_skills`
 

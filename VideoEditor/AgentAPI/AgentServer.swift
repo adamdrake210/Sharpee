@@ -234,7 +234,8 @@ final class AgentServer {
 
     private static let basics = """
         This edits the video project open in the user's video editor (a Descript-style editor for \
-        talking-head videos). Start with get_overview (the video, scenes, layers and selection) and, \
+        talking-head videos). If the user gives you a project link (videoeditor://open?...) or a \
+        project name, open it first with open_project (list_projects lists them all). Start with get_overview (the video, scenes, layers and selection) and, \
         when needed, get_transcript (the spoken words with times) and list_library (reusable media, \
         combos, title styles). Times are seconds on the edited timeline. Edits go straight into the \
         project; the user sees them at once and can undo your whole run with one ⌘Z. When the user \

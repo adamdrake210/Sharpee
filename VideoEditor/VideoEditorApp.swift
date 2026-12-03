@@ -24,6 +24,10 @@ struct VideoEditorApp: App {
                 .frame(minWidth: 1200, minHeight: 760)
                 .environment(app)
                 .modifier(NewProjectPrompt(app: app))
+                // A click on a project link (videoeditor://open?...) opens that project in this
+                // window rather than a new one.
+                .onOpenURL { app.openLink($0.absoluteString) }
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 // Drop recordings anywhere on the window to add them (or start a project).
                 .dropDestination(for: URL.self) { urls, _ in
                     let media = urls.filter { url in
@@ -121,6 +125,9 @@ struct FileCommands: Commands {
             Button("Open Sample Project") { app.openSample() }
             Divider()
             Button("Rename Project…") { app.session.renamingProject = true }
+                .disabled(!app.hasRealProject || app.showingHome)
+            // A videoeditor:// link to this project and video, e.g. to give an AI agent.
+            Button("Copy Project Link") { app.copyProjectLink() }
                 .disabled(!app.hasRealProject || app.showingHome)
         }
     }

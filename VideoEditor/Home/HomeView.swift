@@ -210,6 +210,11 @@ struct HomeView: View {
     private func menu(for project: ProjectSummary) -> some View {
         Button("Open") { open(project) }.disabled(project.offline)
         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([project.url]) }.disabled(project.offline)
+        Button("Copy Link") {
+            guard let link = ProjectLink.make(package: project.url) else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(link, forType: .string)
+        }.disabled(project.offline)
         Divider()
         Button("Rename…") { newName = project.name; renaming = project }.disabled(project.offline)
         Button("Duplicate") { act { try index.duplicate(project) } }.disabled(project.offline)

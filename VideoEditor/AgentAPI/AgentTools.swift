@@ -68,6 +68,14 @@ enum AgentTools {
             Tool(name: "switch_video",
                  description: "Opens another video of the project (the long-form or a Short, by name) so the other tools work on it.",
                  properties: ["name": string("Video name")], required: ["name"]),
+            Tool(name: "list_projects",
+                 description: "Every project in the user's video editor (the projects folder and recently opened ones): name, link, whether it's the open one, and its videos (the long-form and its Shorts) with their lengths. Use open_project to work on one.",
+                 properties: [:]),
+            Tool(name: "open_project",
+                 description: "Opens a project in the editor so the other tools work on it (the user sees it open). Give a project link (videoeditor://open?..., from File ▸ Copy Project Link or list_projects), a project name, or the path of a .vedproj. A link to a particular video opens that video. Refused while the open project is busy with its files (e.g. exporting).",
+                 properties: ["project": string("A project link, name or path"),
+                              "video": string("A video of that project to open, by name (default: the link's video, or the last one)")],
+                 required: ["project"]),
             Tool(name: "list_skills",
                  description: "The user's editing skills: written instructions for kinds of edit (e.g. \"Shorts editing\"), each with when to use it.",
                  properties: [:]),
@@ -204,6 +212,8 @@ enum AgentTools {
             let video = try findVideo(args["name"] as? String ?? "", in: s)
             s.switchVideo(video.id)
             return ["open": video.name, "duration": round(s.resolved.duration)]
+        case "list_projects": return listProjects(s)
+        case "open_project": return try openProject(args, session: s)
         case "list_library": return library()
         case "list_skills":
             return SkillStore.shared.skills.map { ["name": $0.name, "use_when": $0.useWhen] }
@@ -330,13 +340,16 @@ enum AgentTools {
             ["name": v.name, "kind": v.kind == .short ? "short" : "long-form", "open": v.id == s.videoID,
              "duration": round(ResolvedVideo(project: s.project, video: v).duration)]
         }
-        return ["project": s.project.name, "video": s.video.name, "videos": videos, "duration": round(r.duration),
+        var result: [String: Any] = ["project": s.project.name, "video": s.video.name, "videos": videos, "duration": round(r.duration),
                 "canvas": "\(s.video.canvas.width)x\(s.video.canvas.height)", "playhead": round(s.playhead),
                 "selection": selection, "scenes": scenes, "layers": layers,
                 // A voiceover carries the speech: the footage's pauses aren't the ones heard.
                 "speech_from_voiceover": s.video.hasVoiceover(in: s.project),
                 // Instructions the user left on the timeline (list_markers).
                 "markers_to_do": s.markersToDo]
+        // A link back to this project (and video), for open_project later.
+        if let package = s.packageURL { result["link"] = ProjectLink.make(package: package, id: s.project.id, video: s.video.name) }
+        return result
     }
 
     static func transcript(_ s: EditorSession, from: Double?, to: Double?, video: Video? = nil) -> String {
@@ -500,6 +513,49 @@ enum AgentTools {
     }
 
     /// A video of the project by name (any case; a unique part of the name is enough).
+    // MARK: Projects
+
+    /// list_projects: what's on the home screen, with links and each project's videos.
+    private static func listProjects(_ s: EditorSession) -> [[String: Any]] {
+        ProjectLink.knownProjects().compactMap { url -> [String: Any]? in
+            guard let project = try? ProjectStore.load(from: url) else { return nil }
+            let isOpen = s.packageURL?.standardizedFileURL.path == url.standardizedFileURL.path
+            let videos = project.videos.map { v -> [String: Any] in
+                ["name": v.name, "kind": v.kind == .short ? "short" : "long-form",
+                 "duration": round(ResolvedVideo(project: project, video: v).duration)]
+            }
+            return ["name": url.deletingPathExtension().lastPathComponent, "open": isOpen,
+                    "link": ProjectLink.make(package: url, id: project.id), "path": url.path, "videos": videos]
+        }
+    }
+
+    /// open_project: opens another project (or another video of it) in the window.
+    private static func openProject(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        guard let app = AgentServer.shared.app else { throw Failure("The app isn't ready.") }
+        let found: (package: URL, video: String?)
+        switch ProjectLink.find(args["project"] as? String ?? "") {
+        case .success(let f): found = f
+        case .failure(let f): throw Failure(f.message)
+        }
+        let isOpen = s.packageURL?.standardizedFileURL.path == found.package.standardizedFileURL.path
+        if !isOpen {
+            // Switching projects in the middle of an export or a recording would lose it.
+            if let busy = s.busyWithFiles {
+                throw Failure("The open project is busy (\(busy)). Try again when it's finished.")
+            }
+            app.open(found.package)
+            guard app.session !== s else { throw Failure(s.lastError ?? "Couldn't open the project.") }
+        }
+        app.showingHome = false
+        let opened = app.session
+        if let name = (args["video"] as? String) ?? found.video {
+            let video = try findVideo(name, in: opened)
+            if video.id != opened.videoID { opened.switchVideo(video.id) }
+        }
+        return ["project": opened.project.name, "open": opened.video.name,
+                "videos": opened.project.videos.map(\.name), "duration": round(opened.resolved.duration)]
+    }
+
     private static func findVideo(_ name: String, in s: EditorSession) throws -> Video {
         let wanted = name.lowercased()
         if let exact = s.project.videos.first(where: { $0.name.lowercased() == wanted }) { return exact }

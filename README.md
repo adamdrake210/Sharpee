@@ -55,8 +55,12 @@ directly from a terminal may not open a window):
   name. Click (list: double-click) to open; hover a card for its **⋯** menu. **New Project** (⌘N) asks for a name and opens a new,
   empty project (then drop videos in, Add Video… ⌘I, or record); its arrow, or File ▸ New
   Project from Video… (⌥⌘N), or dropping videos onto the home screen, starts one from recordings; **Open Other…** opens one from anywhere. Right-click:
-  Show in Finder, Rename…, Duplicate, Move to Trash… (asks first; recordings it only refers
+  Show in Finder, Copy Link, Rename…, Duplicate, Move to Trash… (asks first; recordings it only refers
   to are untouched).
+- **Project links:** File ▸ **Copy Project Link** copies a `videoeditor://open?…` link to the
+  open project and video (Home ▸ right-click ▸ **Copy Link** for any project). Give it to an AI
+  agent ("make a Short from this project": its `open_project` tool opens it), or click it to
+  open the project. It still finds the project after a rename or move.
 - **Rename a project** from inside it: click the project name at the top left of the toolbar ▸
   **Rename Project…** (or File ▸ Rename Project…); or from Home (⋯ or right-click ▸ Rename…).
   Its folder is renamed too. An open project stays open with its undo history (not while a
@@ -503,7 +507,8 @@ The full guide for agents (connecting, concepts, recipes, limits and every tool)
   Terminal (`claude mcp add --transport http video-editor http://127.0.0.1:47800/mcp --header
   "Authorization: Bearer …"`). Then ask Claude Code things like "put the logo512 from the
   library in the bottom right corner of the whole video".
-- **Tools:** get_overview (incl. `speech_from_voiceover`), get_transcript, list_library,
+- **Tools:** **list_projects**, **open_project** (a project link, name or path),
+  get_overview (incl. `speech_from_voiceover` and the project's `link`), get_transcript, list_library,
   **duplicate_video** (exact copy of a video, opened; nothing tightened), **insert_clips** (copy moments of the
   video's footage to a point, e.g. a "coming up" teaser at the start), **copy_items**, add_media (library name or path, a
   named position like bottom_right, size, whole video), add_title, update_item, delete_items,
