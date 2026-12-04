@@ -19,7 +19,7 @@ extension EditorSession {
 
     /// The scene piece at a timeline time (the last one at the very end).
     func scenePiece(at t: Double) -> ResolvedVideo.PlacedSegment? {
-        resolved.segment(at: t) ?? (t >= resolved.duration ? resolved.segments.last : nil)
+        resolved.segment(at: t)          // (which already gives the last piece at the very end)
     }
 
     /// Zooms the whole scene containing `segment` (nil removes the zoom). One undoable edit.

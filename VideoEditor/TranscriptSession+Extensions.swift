@@ -9,8 +9,6 @@ extension EditorSession {
         if isPlaying { togglePlay() }
     }
 
-    /// The kept words as plain text, one paragraph per block (TXT-003 "Copy script").
-    /// Cut words are left out, because they're not in the edited video.
     /// YouTube chapter timestamps from the titles (TXT-004).
     var chapters: [Chapters.Chapter] { Chapters.list(resolved) }
 
@@ -29,6 +27,8 @@ extension EditorSession {
         }
     }
 
+    /// The kept words as plain text, one paragraph per block (TXT-003 "Copy script").
+    /// Cut words are left out, because they're not in the edited video.
     var scriptPlainText: String {
         var paragraphs: [[String]] = []
         for token in scriptTokens {

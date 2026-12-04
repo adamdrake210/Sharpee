@@ -85,9 +85,6 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
     /// A still image has no length; it's treated as an hour long, so it can be shown for
     /// as long as needed.
     public static let stillDuration: Double = 3600
-
-    /// Sources above 1080p get a 1080p preview copy (spike: HEVC proxy, design doc §6.2).
-    public var needsProxy: Bool { max(pixelWidth, pixelHeight) > 1920 }
 }
 
 /// How a recording's voice is cleaned up (AUD-002 Studio Sound, AUD-003 compressor). The app

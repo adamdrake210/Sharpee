@@ -70,20 +70,6 @@ enum CaptionLibrary {
     static func isDefault(_ name: String, translated: Bool, short: Bool) -> Bool {
         defaultStyle(translated: translated, short: short).name == name
     }
-
-    /// The style new captions get (as spoken) and new translated subtitles get.
-    static func defaultStyle(translated: Bool) -> CaptionStyle {
-        let name = UserDefaults.app.string(forKey: translated ? subtitleKey : defaultKey)
-        return style(named: name) ?? (translated ? .subtitle : .clean)
-    }
-
-    static func setDefault(_ name: String, translated: Bool) {
-        UserDefaults.app.set(name, forKey: translated ? subtitleKey : defaultKey)
-    }
-
-    static func isDefault(_ name: String, translated: Bool) -> Bool {
-        defaultStyle(translated: translated).name == name
-    }
 }
 
 extension EditorSession {

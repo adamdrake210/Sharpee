@@ -28,7 +28,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setSceneVolume(VideoID, SegmentID, Double?)
     case setSceneBlur(VideoID, SegmentID, Blur?)                    // FX-001: background blur on one scene; nil = off
     case setAllScenesBlur(VideoID, Blur?)                           // FX-001: …on every scene with a person-type recording
-    case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%                // the whole scene containing that piece
+    case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%
     case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
     case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
     case setVertical(VideoID, Bool)                                 // Short 9:16 or landscape 16:9
@@ -385,7 +385,6 @@ extension Project {
         }
     }
 
-    /// Runs `body` on a copy of the video and stores it back.
     /// A video with nothing filmed in it yet (empty, or only blank scenes).
     private static func hasNoFootage(_ video: Video, _ project: Project) -> Bool {
         video.spine.allSatisfy { project.source($0.source)?.isBlank ?? true }
@@ -399,6 +398,7 @@ extension Project {
         if source.isPortrait, source.kind != .image, !video.canvas.isVertical { video.setVertical(true) }
     }
 
+    /// Runs `body` on a copy of the video and stores it back.
     private mutating func editVideo(_ id: VideoID, _ body: (inout Video, Project) throws -> Void) throws {
         guard let i = videos.firstIndex(where: { $0.id == id }) else { throw EditError.unknownVideo }
         var video = videos[i]
@@ -660,8 +660,6 @@ enum Spine {
         }
     }
 
-    /// Removes the scene boundary at piece `index` (the opposite of S). If the two pieces
-    /// play straight on from one another, they become one piece again.
     /// Sets the sound level of a stretch of the timeline (AUD-001), e.g. muting a few seconds
     /// of a clip. Pieces are split at the stretch's edges (not new scenes: nothing changes on
     /// screen), and afterwards pieces that carry straight on with the same settings are joined
@@ -711,6 +709,8 @@ enum Spine {
         return out
     }
 
+    /// Removes the scene boundary at piece `index` (the opposite of S). If the two pieces
+    /// play straight on from one another, they become one piece again.
     static func join(in video: inout Video, at index: Int) {
         video.spine[index].startsScene = false
         video.spine[index].transition = nil

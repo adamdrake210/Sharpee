@@ -76,7 +76,6 @@ struct TranscriptBox {
     /// Index of the text line, for words and inline widgets (-1 for blocks and meta).
     var line: Int
 
-    var wordID: WordID? { if case .word(let id, _, _, _) = kind { return id }; return nil }
 }
 
 /// The result of laying out the script at one width.

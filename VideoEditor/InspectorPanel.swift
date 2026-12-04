@@ -1,9 +1,9 @@
 import SwiftUI
 import EditorCore
 
-/// The inspector on the right (handoff §3.4). It shows only what the selected thing needs.
-/// The title inspector is fully designed; the other variants (caption, image, screen layer,
-/// segment look, layout) follow the same section pattern and aren't designed yet.
+/// The inspector on the right (handoff §3.4). It shows only what the selected thing needs:
+/// a title, captions, media or a scene each have their own inspector, built from the same
+/// sections.
 struct InspectorPanel: View {
     let session: EditorSession
 

@@ -28,8 +28,6 @@ public struct RecordingClock: Sendable {
 
     public init() {}
 
-    public var isPaused: Bool { pausedAt != nil }
-
     /// Starts the clock at the first sample (time 0 in the file).
     public mutating func begin(at time: Double) { if start == nil { start = time } }
 

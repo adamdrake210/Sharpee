@@ -17,12 +17,10 @@ public enum WordTiming {
     /// Sounds shorter than this inside a pause (a click, a gust of wind) don't break it up.
     static let minimumSound = 0.06
 
-    /// Level (dBFS) above which a frame counts as speech: a bit above the recording's noise
-    /// floor, scaled by how loud the speech is compared to that floor. When quiet and loud
-    /// parts barely differ (all speech, or all noise), nothing counts as quiet.
-    public static func speechThreshold(_ db: [Float]) -> Float { speechLevels(db).threshold }
-
-    /// The speech threshold and the typical speech level (95th percentile).
+    /// The level (dBFS) above which a frame counts as speech, and the typical speech level
+    /// (95th percentile). The threshold is a bit above the recording's noise floor, scaled by
+    /// how loud the speech is compared to that floor. When quiet and loud parts barely differ
+    /// (all speech, or all noise), nothing counts as quiet.
     static func speechLevels(_ db: [Float]) -> (threshold: Float, speech: Float) {
         guard !db.isEmpty else { return (-.infinity, 0) }
         let sorted = db.sorted()

@@ -58,7 +58,7 @@ public enum Shorts {
             var copy = Layer(name: layer.name, kind: layer.kind)
             for item in layer.items {
                 guard let t = resolved.itemTimes[item.id],
-                      ranges.contains(where: { min($0.end, t.end) - max($0.start, t.start) > 0.05 }) else { continue }
+                      ranges.contains(where: { overlaps($0, t) }) else { continue }
                 var new = item
                 new.id = ItemID()
                 switch item.content {

@@ -111,8 +111,6 @@ final class TimelineView: NSView {
         var anchor: Anchor
         var time: TimeRange
     }
-    /// While resizing or moving an item: its new time range (and, for media whose start was
-    /// trimmed, how far into its file it now starts), drawn instead of the old ones.
     /// Items being resized or moved: where they'd go (and, for a trimmed start, how far into
     /// their file they'd start).
     private(set) var itemPreviews: [ItemID: (time: TimeRange, mediaOffset: Double?)] = [:]
@@ -621,7 +619,6 @@ final class TimelineView: NSView {
                 // Double-click selects the whole clip (Delete then removes it).
                 session.selection = .range(placed.timeline)
             } else {
-                // Click moves the playhead; dragging selects a range.
                 // Click moves the playhead; on a pause it also selects the whole pause, so
                 // Delete removes it in one go. Dragging selects a range.
                 let raw = pointerTime(p)

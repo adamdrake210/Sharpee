@@ -194,6 +194,11 @@ public enum CaptionCues {
         return out
     }
 
+    /// A sentence's language is its majority language.
+    static func language(_ words: [(time: TimeRange, word: Word)]) -> Language {
+        words.filter { $0.word.language == .cs }.count * 2 > words.count ? .cs : .en
+    }
+
     static func text(_ words: [(time: TimeRange, word: Word)]) -> String {
         words.map(\.word.text).joined(separator: " ")
     }
@@ -201,9 +206,7 @@ public enum CaptionCues {
     /// The sentences to translate (all of them, translated or not), in order.
     public static func sentences(item: Item, resolved: ResolvedVideo, project: Project) -> [CaptionSentence] {
         sentences(words(item, resolved: resolved, project: project)).map { s in
-            // A sentence's language is its majority language.
-            let cs = s.filter { $0.word.language == .cs }.count
-            return CaptionSentence(text: text(s), language: cs * 2 > s.count ? .cs : .en)
+            CaptionSentence(text: text(s), language: language(s))
         }
     }
 
@@ -213,8 +216,7 @@ public enum CaptionCues {
                                 project: Project) -> (sentence: CaptionSentence, time: TimeRange, translation: String?)? {
         let all = sentences(words(item, resolved: resolved, project: project))
         guard let s = all.last(where: { $0.first!.time.start <= t + 0.001 }) ?? all.first else { return nil }
-        let cs = s.filter { $0.word.language == .cs }.count
-        let sentence = CaptionSentence(text: text(s), language: cs * 2 > s.count ? .cs : .en)
+        let sentence = CaptionSentence(text: text(s), language: language(s))
         return (sentence, TimeRange(s.first!.time.start, s.last!.time.end), captions.translations[sentence.text])
     }
 
@@ -237,7 +239,7 @@ public enum CaptionCues {
         var cues: [CaptionCue] = []
         for sentence in sentences(all) {
             let spoken = text(sentence)
-            let language = sentence.filter { $0.word.language == .cs }.count * 2 > sentence.count ? Language.cs : .en
+            let language = Self.language(sentence)
             let groups = Subtitles.groups(sentence.map { ($0.time, $0.word.text) }, maxCharacters: style.maxCharacters)
             if captions.translateTo != nil {
                 // Translated: the translation is split into as many pieces as the spoken

@@ -501,7 +501,7 @@ enum LaunchOptions {
             let words = app.session.resolved.keptWords
             guard b < words.count else { continue }
             if let name = defaults.string(forKey: "captionStyle"), !english {
-                CaptionLibrary.setDefault(name, translated: translate)
+                CaptionLibrary.setDefault(name, translated: translate, short: false)
             }
             app.session.selection = .words(from: words[a], through: words[b])
             app.session.addCaptionsToSelection(translateTo: translate ? .en : nil)

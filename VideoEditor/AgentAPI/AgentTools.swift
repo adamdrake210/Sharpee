@@ -319,7 +319,7 @@ enum AgentTools {
         case .gap: selection = ["type": "pause"]
         case .none: break
         }
-        let scenes = r.video.sceneStarts(r).map { range -> [String: Any] in
+        let scenes = r.video.sceneRanges.map { range -> [String: Any] in
             let first = r.video.spine[range.lowerBound]
             let time = r.sceneTime(of: range.lowerBound)
             var scene: [String: Any] = ["start": round(time.start), "end": round(time.end),
@@ -547,7 +547,6 @@ enum AgentTools {
         return ["id": raw, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
     }
 
-    /// A video of the project by name (any case; a unique part of the name is enough).
     // MARK: Export
 
     /// export_video: starts File ▸ Export without the panel.
@@ -657,6 +656,7 @@ enum AgentTools {
                 "videos": opened.project.videos.map(\.name), "duration": round(opened.resolved.duration)]
     }
 
+    /// A video of the project by name (any case; a unique part of the name is enough).
     private static func findVideo(_ name: String, in s: EditorSession) throws -> Video {
         let wanted = name.lowercased()
         if let exact = s.project.videos.first(where: { $0.name.lowercased() == wanted }) { return exact }
@@ -804,7 +804,7 @@ enum AgentTools {
 
 extension Video {
     /// The spine pieces of each scene, in order.
-    func sceneStarts(_ resolved: ResolvedVideo) -> [Range<Int>] {
+    var sceneRanges: [Range<Int>] {
         var scenes: [Range<Int>] = []
         var i = 0
         while i < spine.count {
