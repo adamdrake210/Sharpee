@@ -87,7 +87,7 @@ struct SettingsView: View {
             } header: {
                 Text("Claude")
             } footer: {
-                Text("Used by the command bar (⌘K), New Short with AI and subtitle translation (Claude, \(Translator.model), through your Anthropic account). Get a key at console.anthropic.com.")
+                Text("Used by the command bar (⌘K), New Short with AI and subtitle translation (Claude, \(AssistantClient.model), through your Anthropic account). Get a key at console.anthropic.com.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
                 SkillsSettings()

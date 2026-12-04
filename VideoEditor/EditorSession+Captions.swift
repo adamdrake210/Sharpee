@@ -181,7 +181,10 @@ extension EditorSession {
               case .captions(let c) = item.content, let language = c.translateTo else { return }
         let sentences = CaptionCues.untranslated(item: item, captions: c, resolved: resolved, project: project)
         guard !sentences.isEmpty else { return }
-        guard let key = APIKeyStore.key else { lastError = Translator.Failure.noKey.localizedDescription; return }
+        // (With a stand-in server for testing, no key is needed and the Keychain isn't read.)
+        guard let key = AssistantClient.testURL != nil ? "test" : APIKeyStore.key else {
+            lastError = Translator.Failure.noKey.localizedDescription; return
+        }
 
         translating[id] = 0
         // Progress arrives on a background thread; hop to the main thread to show it.
@@ -233,7 +236,10 @@ extension EditorSession {
     func translateAgain(_ id: ItemID, sentence: CaptionSentence) {
         guard translationTasks[id] == nil, let item = video.item(id)?.item,
               case .captions(let c) = item.content, let language = c.translateTo else { return }
-        guard let key = APIKeyStore.key else { lastError = Translator.Failure.noKey.localizedDescription; return }
+        // (With a stand-in server for testing, no key is needed and the Keychain isn't read.)
+        guard let key = AssistantClient.testURL != nil ? "test" : APIKeyStore.key else {
+            lastError = Translator.Failure.noKey.localizedDescription; return
+        }
         var s = sentence
         if s.language == language { s.language = language == .en ? .cs : .en }
         translating[id] = 0

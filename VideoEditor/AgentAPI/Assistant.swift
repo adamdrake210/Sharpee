@@ -26,9 +26,6 @@ final class AssistantRun {
     private(set) var runID: UUID?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    static let model = "claude-opus-5-5"
-    /// USD per million tokens (input, output) for `model`.
-    static let price = (input: 4.0, output: 20.0)
     /// Enough rounds for a few dozen edits; a runaway loop stops here.
     static let maxRounds = 25
 
@@ -67,7 +64,7 @@ final class AssistantRun {
         let tools = AgentTools.tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] }
         // The project as it is now goes with the instruction, so simple requests need no
         // extra round trip to look first.
-        let overview = Self.json(AgentTools.overview(session))
+        let overview = AgentTools.text(AgentTools.overview(session))
         var messages: [[String: Any]] = [[
             "role": "user",
             "content": "<project>\n\(overview)\n</project>\n\nInstruction: \(instruction)",
@@ -76,7 +73,7 @@ final class AssistantRun {
         for _ in 0..<Self.maxRounds {
             guard !Task.isCancelled else { return }
             let body: [String: Any] = [
-                "model": Self.model,
+                "model": AssistantClient.model,
                 "max_tokens": 16000,
                 "system": Self.system,
                 "tools": tools,
@@ -120,12 +117,13 @@ final class AssistantRun {
             for block in content where block["type"] as? String == "tool_use" {
                 guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
                 let input = block["input"] as? [String: Any] ?? [:]
-                status = Self.describe(name, input)
-                steps.append(Self.describe(name, input).replacingOccurrences(of: "…", with: ""))
+                let says = AgentTools.tool(name)?.status(input) ?? "Working…"
+                status = says
+                steps.append(says.replacingOccurrences(of: "…", with: ""))
                 do {
                     let result = try await AgentTools.run(name, input, session: session, agent: "Claude",
                                                           origin: .assistant(cost: nil), run: run)
-                    results.append(["type": "tool_result", "tool_use_id": id, "content": Self.json(result)])
+                    results.append(["type": "tool_result", "tool_use_id": id, "content": AgentTools.text(result)])
                 } catch let failure as AgentTools.Failure {
                     results.append(["type": "tool_result", "tool_use_id": id, "content": failure.message, "is_error": true])
                 } catch {
@@ -139,49 +137,7 @@ final class AssistantRun {
     }
 
     private func addCost(_ usage: [String: Any]?) {
-        guard let usage else { return }
-        func n(_ k: String) -> Double { (usage[k] as? NSNumber)?.doubleValue ?? 0 }
-        // Cache writes cost 1.25× input, cache reads 0.05× ($0.20 per million).
-        let input = n("input_tokens") + 1.25 * n("cache_creation_input_tokens") + 0.05 * n("cache_read_input_tokens")
-        cost += (input * Self.price.input + n("output_tokens") * Self.price.output) / 1_000_000
-    }
-
-    /// "Adding logo512…", for the status line.
-    private static func describe(_ tool: String, _ input: [String: Any]) -> String {
-        switch tool {
-        case "get_overview": "Looking at the project…"
-        case "get_transcript": "Reading the transcript…"
-        case "list_library": "Looking in the library…"
-        case "add_media": "Adding \(input["file"] as? String ?? "media")…"
-        case "add_title": "Adding a title…"
-        case "update_item": "Changing an item…"
-        case "delete_items": "Removing items…"
-        case "cut": "Cutting…"
-        case "insert_combo": "Inserting \(input["name"] as? String ?? "a combo")…"
-        case "set_scene": "Changing a scene…"
-        case "add_captions": "Adding captions…"
-        case "seek": "Moving the playhead…"
-        case "create_short": "Making the Short…"
-        case "shorten_pauses": "Tightening pauses…"
-        case "read_skill": "Reading the skill \(input["name"] as? String ?? "")…"
-        case "list_skills": "Looking at the skills…"
-        case "insert_clips": "Copying the moments…"
-        case "copy_items": "Copying items…"
-        case "duplicate_video": "Copying the video…"
-        case "switch_video": "Opening \(input["name"] as? String ?? "a video")…"
-        case "list_markers": "Reading the markers…"
-        case "add_marker": "Adding a marker…"
-        case "complete_marker": input["status"] as? String == "failed" ? "Noting a marker it couldn't do…" : "Marking a marker done…"
-        case "undo": "Undoing…"
-        default: "Working…"
-        }
-    }
-
-    private static func json(_ value: Any) -> String {
-        if let s = value as? String { return s }
-        guard JSONSerialization.isValidJSONObject(value),
-              let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]) else { return "\(value)" }
-        return String(decoding: data, as: UTF8.self)
+        cost += AssistantClient.cost(usage)
     }
 
     static var system: String { AgentServer.instructions + """
@@ -195,10 +151,23 @@ final class AssistantRun {
         """ }
 }
 
-/// One request to the Messages API (`POST /v1/messages`). There's no official Anthropic SDK
-/// for Swift, so it's plain URLSession, as in `Translator`.
+/// Requests to Claude's Messages API (`POST /v1/messages`), for the command bar's assistant,
+/// New Short with AI and subtitle translation. There's no official Anthropic SDK for Swift,
+/// so it's plain URLSession.
 nonisolated struct AssistantClient {
     let apiKey: String
+
+    static let model = "claude-opus-5-5"
+    /// USD per million tokens (input, output) for `model`, for the costs shown (NFR-007).
+    static let price = (input: 4.0, output: 20.0)
+
+    /// What a reply cost in USD, from its `usage`. Cache writes cost 1.25× input, cache reads 0.05×.
+    static func cost(_ usage: [String: Any]?) -> Double {
+        guard let usage else { return 0 }
+        func n(_ k: String) -> Double { (usage[k] as? NSNumber)?.doubleValue ?? 0 }
+        let input = n("input_tokens") + 1.25 * n("cache_creation_input_tokens") + 0.05 * n("cache_read_input_tokens")
+        return (input * price.input + n("output_tokens") * price.output) / 1_000_000
+    }
 
     enum Failure: LocalizedError {
         case http(Int, String), badReply
@@ -213,21 +182,32 @@ nonisolated struct AssistantClient {
     /// A stand-in server for testing (`-AssistantURL`), instead of the real API.
     static var testURL: URL? { UserDefaults.app.string(forKey: "AssistantURL").flatMap(URL.init(string:)) }
 
-    func send(_ body: Data) async throws -> Data {
+    /// Sends one request body and returns the reply. Rate limits and server hiccups (429, 5xx,
+    /// 529 overloaded) are retried a few times, waiting as long as the API asks.
+    /// - Parameter beta: an `anthropic-beta` header, if the request uses a beta feature.
+    func send(_ body: Data, beta: String? = nil, timeout: TimeInterval = 180) async throws -> Data {
         var req = URLRequest(url: Self.testURL ?? URL(string: "https://api.anthropic.com/v1/messages")!)
         req.httpMethod = "POST"
-        req.timeoutInterval = 180
+        req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        if let beta { req.setValue(beta, forHTTPHeaderField: "anthropic-beta") }
         req.httpBody = body
-        let (data, response) = try await URLSession.shared.data(for: req)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
-            let message = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
-                .flatMap { ($0["error"] as? [String: Any])?["message"] as? String } ?? String(decoding: data.prefix(300), as: UTF8.self)
-            throw Failure.http(status, message)
+        var attempt = 0
+        while true {
+            let (data, response) = try await URLSession.shared.data(for: req)
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            if status == 200 { return data }
+            attempt += 1
+            guard status == 429 || status >= 500, attempt < 4 else {
+                let message = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
+                    .flatMap { ($0["error"] as? [String: Any])?["message"] as? String } ?? String(decoding: data.prefix(300), as: UTF8.self)
+                throw Failure.http(status, message)
+            }
+            let wait = Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? pow(2, Double(attempt))
+            try await Task.sleep(for: .seconds(wait))
         }
-        return data
     }
 }

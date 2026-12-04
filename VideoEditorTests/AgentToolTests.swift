@@ -24,6 +24,28 @@ import EditorCore
         }
         #expect(await refusal(sampleSession(), "make_coffee")?.hasPrefix("There's no tool called") == true)
     }
+
+    /// The command bar's status line while Claude uses a tool.
+    @Test func toolsSayWhatTheyreDoing() {
+        #expect(AgentTools.tool("add_title")?.status([:]) == "Adding a title…")
+        #expect(AgentTools.tool("add_media")?.status(["file": "logo512.png"]) == "Adding logo512.png…")
+        #expect(AgentTools.tool("complete_marker")?.status(["status": "failed"]) == "Noting a marker it couldn't do…")
+        #expect(AgentTools.tool("get_export")?.status([:]) == "Working…")      // no status of its own
+        #expect(AgentTools.tool("make_coffee") == nil)
+    }
+
+    @Test func resultsGoBackAsSortedJSONOrText() {
+        #expect(AgentTools.text(["b": 1, "a": true]) == #"{"a":true,"b":1}"#)
+        #expect(AgentTools.text("Done.") == "Done.")
+    }
+
+    @Test func costsCountCacheWritesAndReads() {
+        // $4 / $20 per million tokens; cache writes 1.25× input, reads 0.05×.
+        let usage: [String: Any] = ["input_tokens": 1_000_000, "output_tokens": 100_000,
+                                    "cache_creation_input_tokens": 1_000_000, "cache_read_input_tokens": 1_000_000]
+        #expect(abs(AssistantClient.cost(usage) - (4 + 5 + 0.2 + 2)) < 0.0001)
+        #expect(AssistantClient.cost(nil) == 0)
+    }
 }
 
 @MainActor

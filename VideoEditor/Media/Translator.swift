@@ -4,17 +4,13 @@ import EditorCore
 
 /// Translates caption sentences with Claude (CAP-005, CAP-007).
 ///
-/// There's no official Anthropic SDK for Swift, so this calls the Messages API directly
-/// (`POST /v1/messages`) with URLSession. The reply is constrained to a JSON schema
+/// Requests go through `AssistantClient` (the Messages API). The reply is constrained to a JSON schema
 /// (`output_config.format`), so it always parses: one English sentence per numbered input
 /// sentence. Sentences are sent in batches with the whole stretch as context, so names and
 /// terms stay consistent.
 nonisolated struct Translator {
     let apiKey: String
 
-    static let model = "claude-opus-5-5"
-    /// USD per million tokens (input, output) for `model`, for the cost shown after a run (NFR-007).
-    static let price = (input: 4.0, output: 20.0)
     /// Sentences per request: keeps each reply well inside `max_tokens`.
     static let batchSize = 60
 
@@ -87,7 +83,7 @@ nonisolated struct Translator {
             "additionalProperties": false,
         ]
         let body: [String: Any] = [
-            "model": Self.model,
+            "model": AssistantClient.model,
             "max_tokens": 16000,
             "output_config": ["effort": "medium", "format": ["type": "json_schema", "schema": schema]],
             // If a safety classifier declines, the API retries on a suitable model itself.
@@ -95,39 +91,20 @@ nonisolated struct Translator {
             "messages": [["role": "user", "content": prompt]],
         ]
 
-        var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 300
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-        // Retry rate limits and server hiccups (429, 5xx, 529 overloaded) a few times.
-        var attempt = 0
-        while true {
-            let (data, response) = try await URLSession.shared.data(for: req)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 200 { return try parse(data, count: sentences.count) }
-            let retryable = status == 429 || status >= 500
-            attempt += 1
-            if !retryable || attempt >= 4 {
-                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-                let message = (json?["error"] as? [String: Any])?["message"] as? String ?? "HTTP error"
-                throw Failure.http(status, message)
-            }
-            let wait = Double((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after") ?? "") ?? pow(2, Double(attempt))
-            try await Task.sleep(for: .seconds(wait))
+        let data: Data
+        do {
+            data = try await AssistantClient(apiKey: apiKey).send(try JSONSerialization.data(withJSONObject: body),
+                                                                  beta: "server-side-fallback-2026-07-01", timeout: 300)
+        } catch AssistantClient.Failure.http(let status, let message) {
+            throw Failure.http(status, message)
         }
+        return try parse(data, count: sentences.count)
     }
 
     private func parse(_ data: Data, count: Int) throws -> ([String], Double) {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.badReply }
         if json["stop_reason"] as? String == "refusal" { throw Failure.refused }
-        let usage = json["usage"] as? [String: Any]
-        let input = Double(usage?["input_tokens"] as? Int ?? 0), output = Double(usage?["output_tokens"] as? Int ?? 0)
-        let cost = (input * Self.price.input + output * Self.price.output) / 1_000_000
+        let cost = AssistantClient.cost(json["usage"] as? [String: Any])
         // The answer is the text block (thinking blocks come first and are empty).
         let content = json["content"] as? [[String: Any]] ?? []
         guard let text = content.first(where: { $0["type"] as? String == "text" })?["text"] as? String,

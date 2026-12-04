@@ -195,7 +195,7 @@ final class AgentServer {
             let agent = sessionID.flatMap { clientNames[$0] } ?? "Agent"
             do {
                 let result = try await AgentTools.run(name, args, session: session, agent: agent)
-                return reply(["content": [["type": "text", "text": Self.text(result)]], "isError": false])
+                return reply(["content": [["type": "text", "text": AgentTools.text(result)]], "isError": false])
             } catch let failure as AgentTools.Failure {
                 return reply(["content": [["type": "text", "text": failure.message]], "isError": true])
             } catch {
@@ -209,13 +209,6 @@ final class AgentServer {
     /// "claude-code" → "Claude Code" (shown in History and the toolbar).
     private static func displayName(_ client: String) -> String {
         client.split(whereSeparator: { $0 == "-" || $0 == "_" }).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
-    }
-
-    private static func text(_ result: Any) -> String {
-        if let s = result as? String { return s }
-        guard JSONSerialization.isValidJSONObject(result),
-              let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) else { return "\(result)" }
-        return String(decoding: data, as: UTF8.self)
     }
 
     /// What an agent is told when it connects: how the editor works, plus the user's editing
