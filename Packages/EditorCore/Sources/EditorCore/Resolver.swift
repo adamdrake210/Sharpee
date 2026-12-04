@@ -198,6 +198,15 @@ public struct ResolvedVideo: Sendable {
         return best
     }
 
+    /// The top layer of `kind` (called `name`, if given) with nothing on it during `span`:
+    /// where a new item can go without covering another one. nil if there's none.
+    public func freeLayer(_ kind: LayerKind, named name: String? = nil, during span: TimeRange) -> LayerID? {
+        video.layers.last { layer in
+            layer.kind == kind && (name == nil || layer.name == name)
+                && !layer.items.contains { itemTimes[$0.id]?.overlaps(span) ?? false }
+        }?.id
+    }
+
     /// An anchor at timeline time `t` of the same kind as `other`: a fixed time if `other` is
     /// one (e.g. music from 0:00 stays at fixed times), otherwise on the word there.
     public func anchor(at t: Double, keepingKindOf other: Anchor) -> Anchor {

@@ -86,18 +86,7 @@ public enum Recordings {
                         transform: transform)
         item.end = item.start.shifted(by: span.duration)
         if sound == .keepScene { item.volume = 0 }
-        let free = video.layers.last { layer in
-            layer.kind == .video && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
-        }
-        let layerID: LayerID
-        if let free {
-            layerID = free.id
-        } else {
-            let layer = Layer(name: "Recordings", kind: .video)
-            ops.append(.addLayer(video.id, layer))
-            layerID = layer.id
-        }
-        ops.append(.insertItem(video.id, layerID, item))
+        ops += insertOperations(item, video: video.id, kind: .video, newLayerName: "Recordings", during: span, resolved: resolved)
         if sound == .recording {
             ops.append(.setRangeVolume(video.id, TimeRange(span.start, min(span.end, resolved.duration)), 0))
         }
@@ -211,17 +200,7 @@ extension Recordings {
         item.end = item.start.shifted(by: span.duration)
         item.speechSync = sync
         if !withSound { item.volume = 0 }
-        let free = video.layers.last { layer in
-            layer.kind == .screen && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
-        }
-        let layerID: LayerID
-        if let free { layerID = free.id } else {
-            let layer = Layer(name: "Screen shares", kind: .screen)
-            ops.append(.addLayer(videoID, layer))
-            layerID = layer.id
-        }
-        ops.append(.insertItem(videoID, layerID, item))
-        return ops
+        return ops + insertOperations(item, video: videoID, kind: .screen, newLayerName: "Screen shares", during: span, resolved: resolved)
     }
 
     /// "Unlock from speech": the item as an ordinary layer item where it is now (it no longer
@@ -292,17 +271,18 @@ extension Recordings {
                         transform: Transform(x: 0, y: 0, scale: 1))
         item.end = item.start.shifted(by: span.duration)
         // A free layer of that name, or a new one.
-        let free = video.layers.last { layer in
-            layer.kind == .sound && layer.name == layerName
-                && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
-        }
-        let layerID: LayerID
-        if let free { layerID = free.id } else {
-            let layer = Layer(name: layerName, kind: .sound)
-            ops.append(.addLayer(videoID, layer))
-            layerID = layer.id
-        }
-        ops.append(.insertItem(videoID, layerID, item))
-        return ops
+        return ops + insertOperations(item, video: videoID, kind: .sound, named: layerName, newLayerName: layerName,
+                                      during: span, resolved: resolved)
+    }
+}
+
+extension Recordings {
+    /// Operations that put `item` on the top free layer of `kind` (called `name`, if given)
+    /// during `span`, adding a layer called `newLayerName` if there's no free one.
+    static func insertOperations(_ item: Item, video: VideoID, kind: LayerKind, named name: String? = nil,
+                                 newLayerName: String, during span: TimeRange, resolved: ResolvedVideo) -> [EditOperation] {
+        if let free = resolved.freeLayer(kind, named: name, during: span) { return [.insertItem(video, free, item)] }
+        let layer = Layer(name: newLayerName, kind: kind)
+        return [.addLayer(video, layer), .insertItem(video, layer.id, item)]
     }
 }

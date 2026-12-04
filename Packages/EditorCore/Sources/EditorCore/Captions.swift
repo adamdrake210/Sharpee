@@ -363,13 +363,7 @@ extension Project {
     /// on a new captions layer at the front.
     private mutating func placeCaptions(_ item: Item, in v: Int, range: TimeRange, resolved: ResolvedVideo) {
         guard case .captions(let captions) = item.content else { return }
-        let free = videos[v].layers.indices.reversed().first { l in
-            let layer = videos[v].layers[l]
-            return layer.kind == .caption && !layer.items.contains { other in
-                resolved.itemTimes[other.id].map { $0.overlaps(range) } ?? false
-            }
-        }
-        if let l = free {
+        if let free = resolved.freeLayer(.caption, during: range), let l = videos[v].layers.firstIndex(where: { $0.id == free }) {
             videos[v].layers[l].items.append(item)
         } else {
             let name = captions.translateTo.map { "\($0.name) subtitles" } ?? "Captions"
