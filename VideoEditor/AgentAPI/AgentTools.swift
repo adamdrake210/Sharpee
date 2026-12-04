@@ -499,22 +499,18 @@ enum AgentTools {
         let anchorEnd = anchorStart.shifted(by: end - start)
         var item = Item(start: anchorStart, end: anchorEnd, content: .media(source.id, speechLocked: false), transform: transform)
         if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
-        let layerKind: LayerKind = switch kind {
-        case .image: .image
-        case .video: .video
-        case .audio: source.duration < 15 ? .sound : .music
-        }
+        let layerKind = EditorSession.layerKind(for: kind, length: source.duration)
         if layerKind == .music { item.duck = AudioEnvelope.defaultDuck }
 
         var ops: [EditOperation] = []
         if s.project.source(source.id) == nil { ops.append(.addSource(source)) }
         let span = TimeRange(start, end)
+        // A free layer of that kind, or a new one.
         let layerID: LayerID
-        if let free = s.video.layers.last(where: { $0.kind == layerKind && !$0.items.contains { s.resolved.itemTimes[$0.id]?.overlaps(span) ?? false } }) {
-            layerID = free.id
+        if let free = s.resolved.freeLayer(layerKind, during: span) {
+            layerID = free
         } else {
-            let layer = Layer(name: layerKind == .image ? "Images" : layerKind == .video ? "Video overlays" : layerKind == .music ? "Music" : "Sounds",
-                              kind: layerKind)
+            let layer = Layer(name: EditorSession.newLayerName(layerKind), kind: layerKind)
             ops.append(.addLayer(s.videoID, layer))
             layerID = layer.id
         }

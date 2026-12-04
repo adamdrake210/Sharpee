@@ -135,7 +135,7 @@ extension Project {
 
         case .trimSegment(let videoID, let segmentID, let range):
             try editVideo(videoID) { video, project in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let i = try video.spineIndex(of: segmentID)
                 // Within the recording, and at least one frame long.
                 let length = project.source(video.spine[i].source)?.duration ?? range.end
                 let start = max(0, range.start), end = min(length, range.end)
@@ -178,26 +178,23 @@ extension Project {
 
         case .setZoom(let videoID, let segmentID, let zoom):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let i = try video.spineIndex(of: segmentID)
                 video.spine[i].zoom = zoom
             }
 
         case .setSceneZoom(let videoID, let segmentID, let zoom):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
-                for j in video.scene(containing: i) { video.spine[j].zoom = zoom }
+                try video.setOnScene(of: segmentID, \.zoom, zoom)
             }
 
         case .setSceneBlur(let videoID, let segmentID, let blur):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
-                let b = blur.map { Blur(radius: min(Blur.radii.upperBound, max(Blur.radii.lowerBound, $0.radius))) }
-                for j in video.scene(containing: i) { video.spine[j].blur = b }
+                try video.setOnScene(of: segmentID, \.blur, blur?.clamped)
             }
 
         case .setAllScenesBlur(let videoID, let blur):
             try editVideo(videoID) { video, project in
-                let b = blur.map { Blur(radius: min(Blur.radii.upperBound, max(Blur.radii.lowerBound, $0.radius))) }
+                let b = blur?.clamped
                 // Only scenes from camera recordings and video clips: a screen recording or a
                 // photo has no person to keep sharp. Removing takes it off everywhere.
                 for j in video.spine.indices {
@@ -208,9 +205,8 @@ extension Project {
 
         case .setSceneVolume(let videoID, let segmentID, let volume):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
                 let v = volume.map { min(Segment.maxVolume, max(0, $0)) }
-                for j in video.scene(containing: i) { video.spine[j].volume = v == 1 ? nil : v }
+                try video.setOnScene(of: segmentID, \.volume, v == 1 ? nil : v)
             }
 
         case .setRangeVolume(let videoID, let range, let volume):
@@ -222,8 +218,7 @@ extension Project {
 
         case .setSceneCrop(let videoID, let segmentID, let x):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
-                for j in video.scene(containing: i) { video.spine[j].cropX = x.map { min(1, max(0, $0)) } }
+                try video.setOnScene(of: segmentID, \.cropX, x.map { min(1, max(0, $0)) })
             }
 
         case .setFollowFace(let videoID, let on):
@@ -255,20 +250,19 @@ extension Project {
 
         case .setKenBurns(let videoID, let segmentID, let kenBurns):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
-                for j in video.scene(containing: i) { video.spine[j].kenBurns = kenBurns }
+                try video.setOnScene(of: segmentID, \.kenBurns, kenBurns)
             }
 
         case .setTransition(let videoID, let segmentID, let transition):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let i = try video.spineIndex(of: segmentID)
                 guard video.startsScene(i) else { throw EditError.notASceneStart }
                 video.spine[i].transition = transition
             }
 
         case .joinScenes(let videoID, let segmentID):
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let i = try video.spineIndex(of: segmentID)
                 guard video.spine[i].startsScene else { throw EditError.notASceneStart }
                 Spine.join(in: &video, at: i)
             }
@@ -314,7 +308,7 @@ extension Project {
         case .replaceScene(let videoID, let segmentID, var segment):
             guard source(segment.source) != nil else { throw EditError.unknownSource }
             try editVideo(videoID) { video, _ in
-                guard let i = video.spine.firstIndex(where: { $0.id == segmentID }) else { throw EditError.unknownSegment }
+                let i = try video.spineIndex(of: segmentID)
                 // The new piece takes the old one's place, scene start and transition.
                 segment.startsScene = video.spine[i].startsScene
                 segment.transition = video.spine[i].transition
@@ -721,4 +715,22 @@ enum Spine {
         video.spine[i].range.end = video.spine[index].range.end
         video.spine.remove(at: index)
     }
+}
+
+extension Video {
+    /// Where a piece is in the spine, or `unknownSegment` if it isn't in this video.
+    func spineIndex(of segment: SegmentID) throws -> Int {
+        guard let i = spine.firstIndex(where: { $0.id == segment }) else { throw EditError.unknownSegment }
+        return i
+    }
+
+    /// Sets one setting (zoom, blur, volume…) on every piece of the scene containing `segment`.
+    mutating func setOnScene<Value>(of segment: SegmentID, _ setting: WritableKeyPath<Segment, Value>, _ value: Value) throws {
+        for j in scene(containing: try spineIndex(of: segment)) { spine[j][keyPath: setting] = value }
+    }
+}
+
+extension Blur {
+    /// The strength kept within `Blur.radii`.
+    var clamped: Blur { Blur(radius: min(Blur.radii.upperBound, max(Blur.radii.lowerBound, radius))) }
 }

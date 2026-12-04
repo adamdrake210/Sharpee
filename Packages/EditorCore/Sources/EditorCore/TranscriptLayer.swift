@@ -66,25 +66,13 @@ extension ResolvedVideo {
             case (false, false):
                 deleted.append(item.id)
             case (true, false):                      // cut off its end
-                var first = item
-                first.end = at(range.start)
-                first.fadeOut = nil
-                ops.append(.updateItem(video.id, first))
+                ops.append(.updateItem(video.id, item.ending(at: at(range.start))))
             case (false, true):                      // cut off its start: it starts later in its file
-                var rest = item
-                rest.start = at(range.end)
-                rest.mediaOffset = (item.mediaOffset ?? 0) + (range.end - r.start)
-                rest.fadeIn = nil
-                ops.append(.updateItem(video.id, rest))
+                ops.append(.updateItem(video.id, item.starting(at: at(range.end), skipping: range.end - r.start)))
             case (true, true):                       // a hole in the middle: two pieces
-                var first = item, rest = item
+                var rest = item.starting(at: at(range.end), skipping: range.end - r.start)
                 rest.id = ItemID()
-                first.end = at(range.start)
-                first.fadeOut = nil
-                rest.start = at(range.end)
-                rest.mediaOffset = (item.mediaOffset ?? 0) + (range.end - r.start)
-                rest.fadeIn = nil
-                ops.append(.updateItem(video.id, first))
+                ops.append(.updateItem(video.id, item.ending(at: at(range.start))))
                 ops.append(.insertItem(video.id, layer.id, rest))
             }
         }

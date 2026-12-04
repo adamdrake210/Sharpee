@@ -110,11 +110,7 @@ extension EditorSession {
     /// An item for a dropped file on a suitable layer with room for it, or on a new layer.
     func layerItemOps(source: SourceMedia, kind: MediaLibrary.Kind, at time: Double, length: Double,
                               chromaKey: ChromaKey?, preferred: LayerID?, project: inout Project) -> [EditOperation] {
-        let layerKind: LayerKind = switch kind {
-        case .video: .video
-        case .image: .image
-        case .audio: length < 15 ? .sound : .music
-        }
+        let layerKind = Self.layerKind(for: kind, length: length)
         let span = TimeRange(time, time + length)
         let video = project.video(videoID) ?? self.video
         let resolved = ResolvedVideo(project: project, video: video)
@@ -130,13 +126,7 @@ extension EditorSession {
         } else if let layer = video.layers.last(where: { $0.kind == layerKind && fits($0) }) {
             layerID = layer.id
         } else {
-            let name = switch layerKind {
-            case .video: "Video overlays"
-            case .image: "Images"
-            case .music: "Music"
-            default: "Sounds"
-            }
-            let layer = Layer(name: name, kind: layerKind)
+            let layer = Layer(name: Self.newLayerName(layerKind), kind: layerKind)
             layerID = layer.id
             ops.append(.addLayer(videoID, layer))
             if let v = project.videos.firstIndex(where: { $0.id == videoID }) { project.videos[v].layers.append(layer) }
@@ -241,5 +231,27 @@ extension EditorSession {
         changed.start = on ? resolved.anchor(at: range.start) : .absolute(range.start)
         changed.end = on ? resolved.anchor(at: range.end) : .absolute(range.end)
         updateItem(changed, label: on ? "Move with speech" : "Pin to time")
+    }
+}
+
+extension EditorSession {
+    /// The kind of layer a library file goes on: short sounds and longer music go on
+    /// different layers (music gets lowered under speech).
+    static func layerKind(for kind: MediaLibrary.Kind, length: Double) -> LayerKind {
+        switch kind {
+        case .video: .video
+        case .image: .image
+        case .audio: length < 15 ? .sound : .music
+        }
+    }
+
+    /// The name of a new layer for media of that kind.
+    static func newLayerName(_ kind: LayerKind) -> String {
+        switch kind {
+        case .video: "Video overlays"
+        case .image: "Images"
+        case .music: "Music"
+        default: "Sounds"
+        }
     }
 }

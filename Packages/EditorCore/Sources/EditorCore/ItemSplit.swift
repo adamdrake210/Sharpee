@@ -22,14 +22,9 @@ extension ResolvedVideo {
               time > range.start + 0.05, time < range.end - 0.05 else { return nil }
         // An item at a fixed time (e.g. music from 0:00) stays at fixed times.
         let cut = anchor(at: time, keepingKindOf: item.start)
-        var first = item, second = item
+        var second = item.starting(at: cut, skipping: time - range.start)
         second.id = ItemID()
-        first.end = cut
-        second.start = cut
-        second.mediaOffset = (item.mediaOffset ?? 0) + (time - range.start)
-        first.fadeOut = nil
-        second.fadeIn = nil
-        return (first, second)
+        return (item.ending(at: cut), second)
     }
 
     /// Splits a locked item where `time` falls in its recording (see `split`).
@@ -62,5 +57,26 @@ extension ResolvedVideo {
         first.fadeOut = nil
         second.fadeIn = nil
         return (first, second)
+    }
+}
+
+extension Item {
+    /// The item cut short to end at `end`. Its fade-out goes (the sound now stops part-way).
+    func ending(at end: Anchor) -> Item {
+        var item = self
+        item.end = end
+        item.fadeOut = nil
+        return item
+    }
+
+    /// The item with its start cut off: it starts at `start`, `seconds` further into its file.
+    /// Its fade-in goes (it now starts part-way). Keeps its ID: give it a new one if the
+    /// first part stays too.
+    func starting(at start: Anchor, skipping seconds: Double) -> Item {
+        var item = self
+        item.start = start
+        item.mediaOffset = (mediaOffset ?? 0) + seconds
+        item.fadeIn = nil
+        return item
     }
 }
