@@ -35,9 +35,10 @@ public enum Script {
     /// - Parameter transcribing: progress (0…1) for sources whose transcript is still being made.
     /// - Parameter untranscribed: sources that are never transcribed (library intros, music):
     ///   shown as a named divider only, like a blank scene.
+    /// - Parameter resolved: the video already resolved, if the caller has it (saves doing it again).
     public static func tokens(project: Project, video: Video, transcribing: [SourceID: Double] = [:],
-                              untranscribed: Set<SourceID> = []) -> [ScriptToken] {
-        let resolved = ResolvedVideo(project: project, video: video)
+                              untranscribed: Set<SourceID> = [], resolved: ResolvedVideo? = nil) -> [ScriptToken] {
+        let resolved = resolved ?? ResolvedVideo(project: project, video: video)
         // The transcript can show a voiceover's words instead (TranscriptLayer.swift).
         if let layer = video.transcriptLayer, video.layer(layer) != nil {
             return layerTokens(layer, project: project, resolved: resolved,
@@ -73,9 +74,7 @@ public enum Script {
             if let prev = previousSegment, prev.source == source, prev.isRepeat != true, seg.isRepeat != true,
                seg.range.start > prev.range.end + 0.001 {
                 let removed = TimeRange(prev.range.end, seg.range.start)
-                let words = project.transcript(for: source)?.words.filter {
-                    removed.contains(($0.range.start + $0.range.end) / 2)
-                } ?? []
+                let words = project.transcript(for: source).map { t in t.indices(midpointIn: removed).map { t.words[$0] } } ?? []
                 if !words.isEmpty {
                     tokens.append(.cut(CutMarker(source: source, range: removed,
                                                  removedText: words.map(\.text).joined(separator: " "))))
@@ -92,9 +91,9 @@ public enum Script {
                 continue
             }
 
-            for (index, w) in transcript.words.enumerated() {
+            for index in transcript.indices(midpointIn: seg.range) {
+                let w = transcript.words[index]
                 guard let time = resolved.wordTimes[w.id],
-                      seg.range.contains((w.range.start + w.range.end) / 2),
                       // Only where it plays (a teaser copy's words show at the original).
                       time.start >= placed.timeline.start - 0.001, time.start < placed.timeline.end + 0.001 else { continue }
 
@@ -120,15 +119,15 @@ public enum Script {
     }
 
     /// "2,814 words · EN + CS detected" in the transcript header.
-    public static func summary(project: Project, video: Video) -> (words: Int, languages: [Language]) {
-        let resolved = ResolvedVideo(project: project, video: video)
+    public static func summary(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> (words: Int, languages: [Language]) {
+        let resolved = resolved ?? ResolvedVideo(project: project, video: video)
         if let layer = video.transcriptLayer, video.layer(layer) != nil {
             let words = resolved.layerWords(layer, project: project)
             let langs = Set(words.map(\.word.language))
             return (words.count, Language.allCases.filter { langs.contains($0) })
         }
         var langs = Set<Language>()
-        for t in project.transcripts { for w in t.words where resolved.wordTimes[w.id] != nil { langs.insert(w.language) } }
+        for id in resolved.keptWords { if let w = resolved.transcriptWord(id) { langs.insert(w.language) } }
         return (resolved.keptWords.count, Language.allCases.filter { langs.contains($0) })
     }
 }

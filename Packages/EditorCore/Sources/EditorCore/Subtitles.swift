@@ -20,8 +20,8 @@ public enum Subtitles {
     /// A cue stays on screen at least this long (unless the next one starts sooner).
     public static let minDuration = 1.0
 
-    public static func cues(project: Project, video: Video) -> [Cue] {
-        let resolved = ResolvedVideo(project: project, video: video)
+    public static func cues(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> [Cue] {
+        let resolved = resolved ?? ResolvedVideo(project: project, video: video)
         var words: [(time: TimeRange, word: Word)] = []
         if let layer = video.transcriptLayer {
             // The video's speech comes from a voiceover: its words, each once.
@@ -31,7 +31,7 @@ public enum Subtitles {
             }
         } else {
             for id in resolved.keptWords {
-                if let t = resolved.wordTimes[id], let w = project.word(id)?.word { words.append((t, w)) }
+                if let t = resolved.wordTimes[id], let w = resolved.transcriptWord(id) { words.append((t, w)) }
             }
         }
         let groups = Self.groups(words.map { ($0.time, $0.word.text) }, maxCharacters: maxCharacters,

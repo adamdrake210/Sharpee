@@ -27,8 +27,9 @@ public struct TimelinePause: Sendable, Hashable {
 /// ever removed, the tools can't clip speech, even where whisper's word times are off or a
 /// sound wasn't transcribed (EDIT-005).
 public enum Pauses {
-    public static func find(project: Project, video: Video) -> [TimelinePause] {
-        let resolved = ResolvedVideo(project: project, video: video)
+    /// - Parameter resolved: the video already resolved, if the caller has it.
+    public static func find(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> [TimelinePause] {
+        let resolved = resolved ?? ResolvedVideo(project: project, video: video)
         // Kept words in play order with their timeline end, for "which word is before it".
         let kept: [(end: Double, id: WordID)] = resolved.keptWords.compactMap { id in
             resolved.wordTimes[id].map { ($0.end, id) }
@@ -51,7 +52,13 @@ public enum Pauses {
                 }
                 guard b - a > 0.02 else { continue }
                 let time = TimeRange(placed.timelineTime(forSource: a), placed.timelineTime(forSource: b))
-                let before = kept.last(where: { $0.end <= time.start + 0.001 })?.id
+                // The last kept word ending before it (binary search: kept words are in order).
+                var lo = 0, hi = kept.count
+                while lo < hi {
+                    let m = (lo + hi) / 2
+                    if kept[m].end <= time.start + 0.001 { lo = m + 1 } else { hi = m }
+                }
+                let before = lo > 0 ? kept[lo - 1].id : nil
                 out.append(TimelinePause(time: time, source: seg.source, sourceRange: TimeRange(a, b),
                                          segmentIndex: placed.index, afterWord: before))
             }

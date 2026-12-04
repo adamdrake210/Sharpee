@@ -21,7 +21,8 @@ extension EditorSession {
     /// so switching back and forth or undoing is instant.
     func prepareVoiceCopies() {
         guard let packageURL else { return }
-        for source in project.sources where resolved.usedSources.contains(source.id) {
+        let used = resolved.usedSources         // (a Set: build it once, not per source)
+        for source in project.sources where used.contains(source.id) {
             guard let cleanup = source.voice, cleanup.isOn, cleaningVoice[source.id] == nil,
                   let media = MediaFiles.url(for: source, package: packageURL) else { continue }
             let output = VoiceProcessor.cacheURL(package: packageURL, source: source.id, cleanup: cleanup)

@@ -275,7 +275,7 @@ struct VideoRow: View {
                 .frame(width: 18)
             Text(video.name).lineLimit(1).fontWeight(open ? .semibold : .regular)
             Spacer()
-            Text(Timecode.string(ResolvedVideo(project: session.project, video: video).duration, decimals: 0))
+            Text(Timecode.string(session.duration(of: video), decimals: 0))
                 .font(.system(size: 11).monospacedDigit()).foregroundStyle(Color(Theme.secondaryLabel))
         }
         .padding(.vertical, 2)

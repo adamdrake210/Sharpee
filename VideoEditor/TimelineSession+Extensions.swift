@@ -1,14 +1,9 @@
 import Foundation
 import EditorCore
 
-/// Small helpers the timeline needs on the session: counting cuts and gaps, and jumping
-/// the playhead between them (⌥← / ⌥→ and the header counter).
+/// Small helpers the timeline needs on the session: jumping the playhead between cuts and
+/// gaps (⌥← / ⌥→ and the header counter; `timelineCutsAndGaps` is cached in EditorSession).
 extension EditorSession {
-    /// Cut markers and gaps on the timeline (the same ones the transcript shows).
-    var timelineCutsAndGaps: (cuts: [Double], gaps: [TimeRange]) {
-        TimelineData.cutsAndGaps(resolved: resolved, tokens: scriptTokens)
-    }
-
     /// Every place ⌥← / ⌥→ stops: each cut, and the start of each gap. Sorted.
     var timelineStops: [Double] {
         let (cuts, gaps) = timelineCutsAndGaps

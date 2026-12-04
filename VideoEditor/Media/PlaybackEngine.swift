@@ -72,7 +72,8 @@ final class PlaybackEngine {
             guard let self else { return }
             // Open any files we haven't opened yet. Missing ones are listed, not fatal.
             var missing: [String] = []
-            for source in project.sources where !source.isBlank && resolved.usedSources.contains(source.id) {
+            let used = resolved.usedSources         // (a Set: build it once, not per source)
+            for source in project.sources where !source.isBlank && used.contains(source.id) {
                 guard loaded[source.id] == nil else { continue }
                 guard let url = MediaFiles.url(for: source, package: package) else { missing.append(source.name); continue }
                 do { loaded[source.id] = try await LoadedSource.load(url); loaded[source.id]?.isScreen = source.kind == .screen }

@@ -18,13 +18,14 @@ struct FindBar: View {
     private var search: FindReplace { FindReplace(query: query, matchCase: matchCase, wholeWords: wholeWords) }
     private var matches: [FindReplace.Match] { search.matches(in: session.project) }
     /// Matches that are in the video (not in cut parts), which the arrows can go to.
-    private var visible: [FindReplace.Match] {
-        let kept = Set(session.resolved.keptWords)
-        return matches.filter { $0.words.allSatisfy(kept.contains) }
+    /// (Given the matches, so the whole project isn't searched twice per keystroke.)
+    private func visible(_ matches: [FindReplace.Match]) -> [FindReplace.Match] {
+        let kept = session.resolved.wordTimes
+        return matches.filter { $0.words.allSatisfy { kept[$0] != nil } }
     }
 
     var body: some View {
-        let all = matches, shown = visible
+        let all = matches, shown = visible(all)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 field("Find", text: Binding(get: { session.findQuery }, set: { session.findQuery = $0 })).focused($findFocused).onSubmit { step(1) }
@@ -83,7 +84,7 @@ struct FindBar: View {
 
     /// Selects the next (or previous) match in the transcript and moves the playhead there.
     private func step(_ by: Int) {
-        let list = visible
+        let list = visible(matches)
         guard !list.isEmpty else { return }
         current = (current + by + list.count) % list.count
         let m = list[current]

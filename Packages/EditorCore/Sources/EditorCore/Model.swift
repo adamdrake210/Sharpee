@@ -159,6 +159,20 @@ public struct Transcript: Codable, Sendable {
         self.source = source; self.words = words; self.pauses = pauses
     }
 
+    /// Indices of the words whose midpoint is inside `range` (a piece of the recording): the
+    /// words that piece keeps. Words are in time order, so a binary search finds the first one.
+    public func indices(midpointIn range: TimeRange) -> Range<Int> {
+        func mid(_ i: Int) -> Double { (words[i].range.start + words[i].range.end) / 2 }
+        var lo = 0, hi = words.count
+        while lo < hi {
+            let m = (lo + hi) / 2
+            if mid(m) < range.start { lo = m + 1 } else { hi = m }
+        }
+        var end = lo
+        while end < words.count && range.contains(mid(end)) { end += 1 }
+        return lo..<end
+    }
+
     // Projects saved before pauses existed have no "pauses" key.
     private enum CodingKeys: String, CodingKey { case source, words, pauses }
     public init(from decoder: Decoder) throws {

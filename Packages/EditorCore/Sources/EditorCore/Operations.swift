@@ -161,7 +161,7 @@ extension Project {
 
         case .tightenGaps(let videoID, let longer, let length):
             try editVideo(videoID) { video, project in
-                // The gaps first, then cut from the last to the first (earlier times stay put).
+                // Find the gaps, then cut them all in one pass.
                 let resolved = ResolvedVideo(project: project, video: video)
                 var cuts: [TimeRange] = []
                 for (a, b) in zip(resolved.keptWords, resolved.keptWords.dropFirst()) {
@@ -170,9 +170,7 @@ extension Project {
                     cuts.append(TimeRange(end + length / 2, start - length / 2))
                 }
                 // (Nothing to tighten is fine: it's part of making every Short.)
-                for cut in cuts.reversed() {
-                    Spine.removeTimeline(cut, from: &video, resolved: ResolvedVideo(project: project, video: video))
-                }
+                Spine.removeTimeline(cuts, from: &video, resolved: resolved)
             }
 
         case .split(let videoID, let time):
@@ -463,33 +461,54 @@ enum Spine {
 
     /// Removes a stretch of timeline, trimming or splitting the segments it touches.
     static func removeTimeline(_ cut: TimeRange, from video: inout Video, resolved: ResolvedVideo) {
+        removeTimeline([cut], from: &video, resolved: resolved)
+    }
+
+    /// Removes several stretches of timeline in one go (all in the times of `resolved`, not
+    /// overlapping). One pass over the pieces, so tightening hundreds of gaps stays quick.
+    static func removeTimeline(_ cuts: [TimeRange], from video: inout Video, resolved: ResolvedVideo) {
+        let cuts = cuts.sorted { $0.start < $1.start }
         var newSpine: [Segment] = []
+        var first = 0                  // the first cut that isn't wholly before this piece
         for placed in resolved.segments {
-            let seg = placed.segment
-            guard placed.timeline.overlaps(cut) else { newSpine.append(seg); continue }
-            // Part before the cut.
-            if cut.start > placed.timeline.start {
-                var before = seg
-                before.range.end = seg.range.start + (cut.start - placed.timeline.start)
-                newSpine.append(before)
-            }
-            // Part after the cut (a new ID, because it's now a separate piece).
-            if cut.end < placed.timeline.end {
-                var after = seg
-                if cut.start > placed.timeline.start {
-                    after.id = SegmentID()
-                    after.startsScene = false        // it continues the same scene
-                    after.transition = nil
+            while first < cuts.count && cuts[first].end <= placed.timeline.start { first += 1 }
+            // What's left of the piece (it shrinks from the front as each cut is made), and
+            // where that starts on the timeline.
+            var piece: Segment? = placed.segment
+            var pieceStart = placed.timeline.start
+            var i = first
+            while i < cuts.count, cuts[i].start < placed.timeline.end, let seg = piece {
+                let cut = cuts[i]
+                i += 1
+                // Part before the cut.
+                if cut.start > pieceStart {
+                    var before = seg
+                    before.range.end = seg.range.start + (cut.start - pieceStart)
+                    newSpine.append(before)
                 }
-                after.range.start = seg.range.start + (cut.end - placed.timeline.start)
-                newSpine.append(after)
-            } else if cut.start <= placed.timeline.start, seg.startsScene {
-                // The whole piece is gone: keep a zero-length marker so `tidy` passes the
-                // scene start on to whatever comes next.
-                var marker = seg
-                marker.range.end = marker.range.start
-                newSpine.append(marker)
+                if cut.end < placed.timeline.end {
+                    // Part after the cut (a new ID, because it's now a separate piece).
+                    var after = seg
+                    if cut.start > pieceStart {
+                        after.id = SegmentID()
+                        after.startsScene = false        // it continues the same scene
+                        after.transition = nil
+                    }
+                    after.range.start = seg.range.start + (max(cut.end, pieceStart) - pieceStart)
+                    piece = after
+                    pieceStart = max(cut.end, pieceStart)
+                } else {
+                    // The rest of the piece is gone. If it began a scene, keep a zero-length
+                    // marker so `tidy` passes the scene start on to whatever comes next.
+                    if cut.start <= pieceStart, seg.startsScene {
+                        var marker = seg
+                        marker.range.end = marker.range.start
+                        newSpine.append(marker)
+                    }
+                    piece = nil
+                }
             }
+            if let piece { newSpine.append(piece) }
         }
         video.spine = tidy(newSpine)
     }

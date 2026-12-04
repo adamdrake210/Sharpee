@@ -59,6 +59,14 @@ public struct ResolvedVideo: Sendable {
     }
 
     private let project: Project
+    /// Every word of the project: its recording and its position in that recording's transcript.
+    private var wordIndex: [WordID: (source: SourceID, index: Int)] = [:]
+
+    /// A word of any transcript (kept or cut), found quickly.
+    public func transcriptWord(_ id: WordID) -> Word? {
+        guard let (source, index) = wordIndex[id] else { return nil }
+        return project.transcript(for: source)?.words[index]
+    }
 
     public init(project: Project, video: Video) {
         self.project = project
@@ -75,22 +83,30 @@ public struct ResolvedVideo: Sendable {
         // 2. Map each word that falls inside a segment. A word counts as kept if its midpoint
         //    is inside the segment, so a cut that clips a word's edge doesn't lose the word.
         //    A word in a repeat (a teaser copy) belongs to the original, if the original plays.
+        //    (`Transcript.indices(midpointIn:)` finds a piece's words with a binary search,
+        //    so this stays quick with thousands of words and hundreds of cuts.)
         var owned: Set<WordID> = []
         for placed in segments where placed.segment.isRepeat != true {
             guard let transcript = project.transcript(for: placed.segment.source) else { continue }
-            for w in transcript.words where placed.segment.range.contains((w.range.start + w.range.end) / 2) { owned.insert(w.id) }
+            for i in transcript.indices(midpointIn: placed.segment.range) { owned.insert(transcript.words[i].id) }
         }
         for placed in segments {
             guard let transcript = project.transcript(for: placed.segment.source) else { continue }
             let isRepeat = placed.segment.isRepeat == true
-            for w in transcript.words {
-                let mid = (w.range.start + w.range.end) / 2
-                guard placed.segment.range.contains(mid), !(isRepeat && owned.contains(w.id)), wordTimes[w.id] == nil else { continue }
+            for i in transcript.indices(midpointIn: placed.segment.range) {
+                let w = transcript.words[i]
+                guard !(isRepeat && owned.contains(w.id)), wordTimes[w.id] == nil else { continue }
                 let s = max(w.range.start, placed.segment.range.start)
                 let e = min(w.range.end, placed.segment.range.end)
                 wordTimes[w.id] = TimeRange(placed.timelineTime(forSource: s), placed.timelineTime(forSource: e))
                 keptWords.append(w.id)
             }
+        }
+
+        // Where every word of the project is (kept or not), for `transcriptWord` and for
+        // anchors on cut words. One table, instead of searching every transcript each time.
+        for t in project.transcripts {
+            for (i, w) in t.words.enumerated() { wordIndex[w.id] = (t.source, i) }
         }
 
         // 3. Scenes and transitions.
@@ -152,9 +168,8 @@ public struct ResolvedVideo: Sendable {
             return t
         case .word(let id, let edge, let offset):
             if let r = wordTimes[id] { return (edge == .start ? r.start : r.end) + offset }
-            guard let (_, source) = project.word(id),
-                  let words = project.transcript(for: source)?.words,
-                  let index = words.firstIndex(where: { $0.id == id }) else { return 0 }
+            guard let (source, index) = wordIndex[id],
+                  let words = project.transcript(for: source)?.words else { return 0 }
             if let next = words[(index + 1)...].first(where: { wordTimes[$0.id] != nil }) {
                 return wordTimes[next.id]!.start + offset
             }

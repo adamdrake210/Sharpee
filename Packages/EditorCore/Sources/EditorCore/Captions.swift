@@ -167,12 +167,18 @@ public enum CaptionCues {
             }
             return out
         }
-        for id in resolved.keptWords {
+        // Kept words are in play order, so find the first one in range with a binary search.
+        let kept = resolved.keptWords
+        func mid(_ i: Int) -> Double { resolved.wordTimes[kept[i]].map { ($0.start + $0.end) / 2 } ?? 0 }
+        var lo = 0, hi = kept.count
+        while lo < hi {
+            let m = (lo + hi) / 2
+            if mid(m) < range.start - 0.001 { lo = m + 1 } else { hi = m }
+        }
+        for id in kept[lo...] {
             guard let t = resolved.wordTimes[id] else { continue }
-            let mid = (t.start + t.end) / 2
-            guard mid >= range.start - 0.001, mid <= range.end + 0.001,
-                  let w = project.word(id)?.word else { continue }
-            out.append((t, w))
+            guard (t.start + t.end) / 2 <= range.end + 0.001 else { break }
+            if let w = resolved.transcriptWord(id) { out.append((t, w)) }
         }
         return out
     }

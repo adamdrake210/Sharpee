@@ -63,7 +63,8 @@ extension TimelineView {
             } else if let kind = row.layerKind {
                 let colors = Theme.layer(kind)
                 // An item being resized or moved draws at its new place.
-                let clips = row.clips.map { c -> TimelineData.Clip in
+                // (Only copied when something is being dragged, not on every redraw.)
+                let clips = fadePreview == nil && itemPreviews.isEmpty ? row.clips : row.clips.map { c -> TimelineData.Clip in
                     if let f = fadePreview, f.id == c.item.id {
                         return TimelineData.Clip(item: f, time: c.time, label: c.label, speechLocked: c.speechLocked,
                                                  anchoredToWord: c.anchoredToWord, filePosition: c.filePosition)
@@ -211,7 +212,7 @@ extension TimelineView {
             let level = volume == 0 ? 0 : (0.04 + 0.96 * waveform.level(from: fileTime, to: fileTime + secondsPerBar))
                 * (0.3 + 0.7 * volume) * envelope
             let h = max(1, (rect.height - 2) * CGFloat(min(level, 1)))
-            bars.append(NSBezierPath(rect: NSRect(x: x(for: t).rounded(), y: rect.midY - h / 2, width: 1, height: h)))
+            bars.appendRect(NSRect(x: x(for: t).rounded(), y: rect.midY - h / 2, width: 1, height: h))   // (one shape, not one object per bar)
         }
         color.setFill()
         bars.fill()
@@ -308,12 +309,13 @@ extension TimelineView {
 
         // The strip of words, and each pause's length, between the filmstrip and the waveform.
         let wordsY = top + height - metrics.waveformHeight - metrics.wordsHeight
-        let gapRects = data.gaps.filter(isVisible).map {
+        let visibleGaps = data.gaps.filter(isVisible)
+        let gapRects = visibleGaps.map {
             NSRect(x: x(for: $0.start), y: wordsY, width: x(for: $0.end) - x(for: $0.start),
                    height: metrics.wordsHeight + metrics.waveformHeight)
         }
         // Words never run into a pause's label.
-        drawWords(y: wordsY, avoiding: zip(gapRects, data.gaps.filter(isVisible)).compactMap {
+        drawWords(y: wordsY, avoiding: zip(gapRects, visibleGaps).compactMap {
             gapLabelRect($1.duration, in: $0)
         })
 
@@ -329,7 +331,7 @@ extension TimelineView {
             }
         }
 
-        for (r, gap) in zip(gapRects, data.gaps.filter(isVisible)) {
+        for (r, gap) in zip(gapRects, visibleGaps) {
             drawGap(r)
             drawGapLabel(gap.duration, in: r)
         }
@@ -454,7 +456,7 @@ extension TimelineView {
                 level = 0.2 + 0.45 * Self.noise(sourceTime, seed: seed)   // not measured yet
             }
             let h = max(1, (rect.height - 4) * CGFloat(min(level, 1)))
-            bars.append(NSBezierPath(rect: NSRect(x: bx.rounded(), y: rect.midY - h / 2, width: 1, height: h)))
+            bars.appendRect(NSRect(x: bx.rounded(), y: rect.midY - h / 2, width: 1, height: h))
         }
         Theme.waveform.setFill()
         bars.fill()

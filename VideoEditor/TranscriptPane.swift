@@ -29,7 +29,7 @@ struct TranscriptHeader: View {
     @State private var showPauses = false
 
     private var summary: String {
-        let (words, languages) = Script.summary(project: session.project, video: session.video)
+        let (words, languages) = Script.summary(project: session.project, video: session.video, resolved: session.resolved)
         let count = words.formatted(.number)
         let langs = languages.map(\.tag).joined(separator: " + ")
         return langs.isEmpty ? "\(count) words" : "\(count) words · \(langs) detected"

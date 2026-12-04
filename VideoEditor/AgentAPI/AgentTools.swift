@@ -378,7 +378,7 @@ enum AgentTools {
             guard let t = r.wordTimes[id] else { continue }
             if let from, t.end < from { continue }
             if let to, t.start > to { break }
-            lines.append("\(i) \(String(format: "%.2f", t.start)) \(s.project.word(id)?.word.text ?? "")")
+            lines.append("\(i) \(String(format: "%.2f", t.start)) \(r.transcriptWord(id)?.text ?? "")")
         }
         if lines.count == 1 { lines.append("(no words: not transcribed yet, or nothing in that stretch)") }
         return lines.joined(separator: "\n")

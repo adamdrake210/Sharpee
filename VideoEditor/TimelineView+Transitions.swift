@@ -36,11 +36,15 @@ extension TimelineView {
         return NSRect(x: cx - size / 2, y: cy - size / 2, width: size, height: size)
     }
 
-    /// The "+" under a point.
+    /// The "+" under a point. (Runs on every mouse move, so only the buttons near the
+    /// pointer are measured, not every scene boundary.)
     func insertButton(at p: NSPoint) -> InsertPoint? {
         guard p.x >= lanesX else { return nil }
+        let near = Self.insertButtonSize + 8
         return insertPoints.first { point in
-            insertButtonRect(point).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
+            let cx = point.isStart ? x(for: 0) + Self.insertButtonSize / 2 + 3 : x(for: point.time)
+            guard abs(cx - p.x) <= near else { return false }
+            return insertButtonRect(point).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
         }
     }
 
@@ -77,8 +81,10 @@ extension TimelineView {
     /// The boundary whose button is under a point.
     func transitionButton(at p: NSPoint) -> TimelineData.SceneBoundary? {
         guard p.x >= lanesX else { return nil }
+        let near = Self.transitionButtonSize + 8
         return data.boundaries.first { b in
-            transitionButtonRect(b).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
+            guard abs(x(for: b.time) - p.x) <= near else { return false }   // (cheap check first)
+            return transitionButtonRect(b).map { $0.insetBy(dx: -2, dy: -2).contains(p) } ?? false
         }
     }
 
@@ -109,10 +115,7 @@ extension TimelineView {
             circle.lineWidth = hovered ? 2 : 1
             circle.stroke()
 
-            let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
-                .applying(.init(paletteColors: [hasFade ? Theme.onAccent : Theme.label]))
-            if let symbol = NSImage(systemSymbolName: "hourglass", accessibilityDescription: "Edit transition")?
-                .withSymbolConfiguration(config) {
+            if let symbol = hourglass(filled: hasFade) {
                 let s = symbol.size
                 symbol.draw(in: NSRect(x: rect.midX - s.width / 2, y: rect.midY - s.height / 2, width: s.width, height: s.height))
             }
@@ -129,6 +132,23 @@ extension TimelineView {
                 (text as NSString).draw(at: NSPoint(x: badge.minX + 4, y: badge.minY + 1), withAttributes: attrs)
             }
         }
+    }
+
+    /// The transition button's icon, made once per look (light or dark, filled or not) rather
+    /// than for every button on every redraw.
+    private static var hourglasses: [String: NSImage] = [:]
+    private func hourglass(filled: Bool) -> NSImage? {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let key = "\(filled) \(dark)"
+        if let image = Self.hourglasses[key] { return image }
+        var image: NSImage?
+        effectiveAppearance.performAsCurrentDrawingAppearance {      // (so the theme colours resolve for this look)
+            let color = (filled ? Theme.onAccent : Theme.label).usingColorSpace(.sRGB) ?? .labelColor
+            let config = NSImage.SymbolConfiguration(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [color]))
+            image = NSImage(systemSymbolName: "hourglass", accessibilityDescription: "Edit transition")?.withSymbolConfiguration(config)
+        }
+        Self.hourglasses[key] = image
+        return image
     }
 
     private func isTimeVisible(_ t: Double) -> Bool {

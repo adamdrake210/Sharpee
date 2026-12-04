@@ -281,7 +281,7 @@ final class EditorSession {
         exporter.pictureDelays = Dictionary(uniqueKeysWithValues: project.sources.compactMap { s in s.pictureDelay.map { (s.id, $0) } })
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         exporter.captions = CaptionOverlays(project: project, resolved: resolved)
-        let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video)) : nil
+        let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video, resolved: resolved)) : nil
         // English subtitles from translated captions (CAP-006: one file per language).
         let english = Subtitles.translatedCues(project: project, video: video, language: .en)
         let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
@@ -472,12 +472,16 @@ final class EditorSession {
 
     @ObservationIgnored private var cachedRevision = -1
     @ObservationIgnored private var cachedVideo: VideoID?
-    @ObservationIgnored private var cachedTranscribing: [SourceID: Double] = [:]
     @ObservationIgnored private var cachedResolved: ResolvedVideo?
-    @ObservationIgnored private var cachedTokens: [ScriptToken] = []
     @ObservationIgnored private var cachedCues: [ItemID: [CaptionCue]] = [:]
+    @ObservationIgnored private var cachedDurations: [VideoID: Double] = [:]
+    // The transcript tokens also show transcription progress, so they have their own key.
+    @ObservationIgnored private var tokensKey: (revision: Int, video: VideoID, transcribing: [SourceID: Double])?
+    @ObservationIgnored private var cachedTokens: [ScriptToken] = []
+    @ObservationIgnored private var cachedCutsAndGaps: (cuts: [Double], gaps: [TimeRange])?
 
-    /// Timeline times for everything. Rebuilt only when the project changes.
+    /// Timeline times for everything. Rebuilt only when the project changes or another video
+    /// is shown (not on every transcription progress update).
     var resolved: ResolvedVideo {
         refreshCache()
         return cachedResolved!
@@ -486,21 +490,47 @@ final class EditorSession {
     /// The transcript as tokens (words, gaps, cut markers, dividers…).
     var scriptTokens: [ScriptToken] {
         refreshCache()
+        let progress = transcribing             // the transcript placeholder shows progress
+        if let key = tokensKey, key.revision == cachedRevision, key.video == videoID, key.transcribing == progress {
+            return cachedTokens
+        }
+        tokensKey = (cachedRevision, videoID, progress)
+        cachedTokens = Script.tokens(project: project, video: video, transcribing: progress,
+                                     untranscribed: Set(project.sources.filter { MediaLibrary.contains($0.location.path) }.map(\.id)),
+                                     resolved: cachedResolved)
+        cachedCutsAndGaps = nil
         return cachedTokens
+    }
+
+    /// Cut markers and gaps on the timeline (the same ones the transcript shows), worked out
+    /// once per edit: the header counter and ⌥← / ⌥→ read them often.
+    var timelineCutsAndGaps: (cuts: [Double], gaps: [TimeRange]) {
+        let tokens = scriptTokens               // (clears the cached value when they change)
+        if let cached = cachedCutsAndGaps { return cached }
+        let result = TimelineData.cutsAndGaps(resolved: resolved, tokens: tokens)
+        cachedCutsAndGaps = result
+        return result
+    }
+
+    /// How long a video of the project is (the library's video rows), worked out once per edit.
+    func duration(of other: Video) -> Double {
+        if other.id == videoID { return resolved.duration }
+        refreshCache()
+        if let d = cachedDurations[other.id] { return d }
+        let d = ResolvedVideo(project: project, video: other).duration
+        cachedDurations[other.id] = d
+        return d
     }
 
     private func refreshCache() {
         let revision = editor.revision          // reading it makes SwiftUI views depend on it
-        let progress = transcribing             // the transcript placeholder shows progress
         let current = videoID                  // switching to a Short rebuilds everything too
-        guard revision != cachedRevision || progress != cachedTranscribing || cachedResolved == nil
-                || current != cachedVideo else { return }
+        guard revision != cachedRevision || cachedResolved == nil || current != cachedVideo else { return }
+        if revision != cachedRevision { cachedDurations = [:] }
         cachedVideo = current
-        cachedTranscribing = progress
         cachedResolved = ResolvedVideo(project: project, video: video)
-        cachedTokens = Script.tokens(project: project, video: video, transcribing: transcribing,
-                                     untranscribed: Set(project.sources.filter { MediaLibrary.contains($0.location.path) }.map(\.id)))
         cachedCues = [:]
+        cachedCutsAndGaps = nil
         cachedRevision = revision
     }
 
@@ -673,7 +703,7 @@ final class EditorSession {
         let revision = editor.revision
         if revision != cachedPausesRevision || cachedPausesVideo != videoID {
             cachedPausesVideo = videoID
-            cachedPauses = Pauses.find(project: project, video: video)
+            cachedPauses = Pauses.find(project: project, video: video, resolved: resolved)
             cachedPausesRevision = revision
         }
         return cachedPauses

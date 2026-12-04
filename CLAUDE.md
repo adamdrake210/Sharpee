@@ -18,6 +18,9 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
 ## Layout
 - `Packages/EditorCore/`: model, operations, `Editor` (undo), resolver, script tokens,
   persistence. Foundation + Observation only. `cd Packages/EditorCore && swift test`.
+  `SpeedTests` builds a 30-minute-sized project with time budgets: anything run per edit
+  must not loop over every word inside a loop over every cut (use binary search / the
+  session's cached `resolved`).
 - `VideoEditor/`: the app target (synchronized folder: new files are picked up automatically).
 - `VideoEditorTests/`: app tests (Swift Testing), hosted in Sharpee with `AppState.isRunningTests`
   keeping it inert (no window content, no project, no agent server). `xcodebuild test ...

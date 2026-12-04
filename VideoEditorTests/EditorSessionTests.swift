@@ -109,3 +109,52 @@ import EditorCore
         app.session.exportProgress = nil
     }
 }
+
+/// What the session works out once per edit (the resolved video, cut and gap list, video
+/// lengths) has to be worked out again after every edit, and only then.
+@MainActor
+@Suite struct SessionCacheTests {
+    @Test func cutsAndGapsFollowEdits() throws {
+        let session = sampleSession()
+        let before = session.timelineCutsAndGaps.cuts.count
+        let kept = session.resolved.keptWords
+        session.perform(.deleteWords(session.videoID, from: kept[3], through: kept[4]), label: "Delete")
+        #expect(session.timelineCutsAndGaps.cuts.count == before + 1)
+        session.editor.undo()
+        #expect(session.timelineCutsAndGaps.cuts.count == before)
+    }
+
+    @Test func anotherVideosLengthFollowsItsEdits() throws {
+        let session = sampleSession()
+        let main = session.videoID
+        let copyID = try #require(session.duplicateVideo(main))
+        session.switchVideo(main)
+        let copy = try #require(session.project.video(copyID))
+        let length = session.duration(of: copy)
+        #expect(abs(length - session.resolved.duration) < 0.001)
+
+        // Cut words in the copy; its row in the library shows the new length.
+        session.switchVideo(copyID)
+        let kept = session.resolved.keptWords
+        session.perform(.deleteWords(copyID, from: kept[3], through: kept[6]), label: "Delete")
+        session.switchVideo(main)
+        let shorter = session.duration(of: try #require(session.project.video(copyID)))
+        #expect(shorter < length - 0.1)
+    }
+
+    @Test func transcriptionProgressUpdatesTheTranscript() throws {
+        // A recording with no transcript yet shows a placeholder with its progress.
+        var (project, _) = SampleProject.make()
+        let source = project.videos[0].spine[0].source
+        project.transcripts.removeAll { $0.source == source }
+        let session = EditorSession(project: project)
+        func progress() -> Double? {
+            session.scriptTokens.lazy.compactMap { if case .transcribing(let s, let p) = $0, s == source { p } else { nil } }.first
+        }
+        #expect(progress() == -1)
+        session.transcribing[source] = 0.25
+        #expect(progress() == 0.25)
+        session.transcribing[source] = 0.5
+        #expect(progress() == 0.5)
+    }
+}

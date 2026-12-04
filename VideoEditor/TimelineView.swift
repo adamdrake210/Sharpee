@@ -397,7 +397,9 @@ final class TimelineView: NSView {
         guard case .spine = hit(at: p) else { return nil }
         let reach: CGFloat = 5
         var best: (ResolvedVideo.PlacedSegment, Bool, CGFloat)?
-        for placed in session.resolved.segments {
+        // Only pieces near the pointer (this runs on every mouse move).
+        let lo = time(for: p.x - reach), hi = time(for: p.x + reach)
+        for placed in session.resolved.segments where placed.timeline.end >= lo && placed.timeline.start <= hi {
             for (atStart, t) in [(true, placed.timeline.start), (false, placed.timeline.end)] {
                 let d = abs(x(for: t) - p.x)
                 if d <= reach, best == nil || d < best!.2 { best = (placed, atStart, d) }

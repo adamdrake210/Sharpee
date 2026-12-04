@@ -22,7 +22,7 @@ extension EditorSession {
     func addSelectionToVocabulary() {
         guard let (a, b) = selectedWordRange, let i = resolved.keptWords.firstIndex(of: a),
               let j = resolved.keptWords.firstIndex(of: b) else { return }
-        let words = resolved.keptWords[i...j].compactMap { project.word($0)?.word }
+        let words = resolved.keptWords[i...j].compactMap { resolved.transcriptWord($0) }
         let clean = { (s: String) in String(FindReplace.split(s).core) }
         let term = words.map(\.text).joined(separator: " ")
         let heard = words.map(\.originalText).joined(separator: " ")
