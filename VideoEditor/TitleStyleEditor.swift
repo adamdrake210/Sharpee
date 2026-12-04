@@ -65,10 +65,7 @@ struct TitleStyleEditor: View {
             }
             .font(.system(size: 12))
             HStack {
-                Picker("Weight", selection: Binding(get: { Self.weights.min { abs($0.1 - style.weight) < abs($1.1 - style.weight) }!.1 },
-                                                    set: { w in change("Title weight") { $0.weight = w } })) {
-                    ForEach(Self.weights, id: \.1) { Text($0.0).tag($0.1) }
-                }
+                controls.weightPicker(\.weight)
                 Picker("", selection: Binding(get: { style.align }, set: { a in change("Title alignment") { $0.align = a } })) {
                     Image(systemName: "text.alignleft").tag(TitleStyle.Align.left)
                     Image(systemName: "text.aligncenter").tag(TitleStyle.Align.center)
@@ -124,43 +121,18 @@ struct TitleStyleEditor: View {
     private static let families: [String] = NSFontManager.shared.availableFontFamilies
         .filter { !$0.hasPrefix(".") }.sorted()
 
-    private static let weights: [(String, Double)] = [("Regular", 0), ("Medium", 0.23), ("Semibold", 0.3),
-                                                      ("Bold", 0.4), ("Heavy", 0.56), ("Black", 0.62)]
+    private var controls: StyleControls<TitleStyle> {
+        StyleControls(style: style, draft: Binding(get: { draft }, set: { draft = $0 }), kind: "Title",
+                      session: session, colorCommit: \.titleStyleCommit) { setLook($0, label: $1) }
+    }
 
-    /// A labelled slider: while dragging it changes the draft only; on release it saves.
     private func slider(_ label: String, _ value: WritableKeyPath<TitleStyle, Double>,
                         _ range: ClosedRange<Double>, format: @escaping (Double) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(label)
-                Spacer()
-                Text(format(style[keyPath: value])).foregroundStyle(Color(Theme.secondaryLabel))
-            }
-            .font(.system(size: 11))
-            Slider(value: Binding(get: { style[keyPath: value] }, set: { v in
-                var s = style; s[keyPath: value] = v; draft = s
-            }), in: range) { editing in
-                if !editing, let d = draft { setLook(d, label: "Title \(label.lowercased())") }
-            }
-            .controlSize(.small)
-        }
+        controls.slider(label, value, range, format: format)
     }
 
     private func colorWell(_ label: String, _ path: WritableKeyPath<TitleStyle, String>) -> some View {
-        ColorPicker(label, selection: Binding(get: { Color(cgColor: CaptionRenderer.color(style[keyPath: path])) },
-                                              set: { c in
-            // The colour panel sends a stream of changes: show them at once, save when it settles.
-            let hex = CaptionInspector.hex(c)
-            guard hex != style[keyPath: path] else { return }
-            var s = style; s[keyPath: path] = hex; draft = s
-            session.titleStyleCommit?.cancel()
-            session.titleStyleCommit = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, let d = draft else { return }
-                setLook(d, label: "Title colour")
-            }
-        }), supportsOpacity: false)
-        .font(.system(size: 12))
+        controls.colorWell(label, path)
     }
 
     private func change(_ label: String, _ body: (inout TitleStyle) -> Void) {

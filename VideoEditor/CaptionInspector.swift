@@ -151,11 +151,8 @@ struct CaptionInspector: View {
                    format: { $0 < 30 ? "few" : $0 < 60 ? "some" : "many" })
             // The box the lines wrap in (also dragged by its sides on the preview).
             slider("Box width", value: \.maxWidth, range: CaptionStyle.widths, format: { "\(Int(($0 * 100).rounded()))% of the frame" })
-            Picker("Weight", selection: Binding(get: { Self.weights.min { abs($0.1 - style.weight) < abs($1.1 - style.weight) }!.1 },
-                                                set: { w in change("Caption weight") { $0.weight = w } })) {
-                ForEach(Self.weights, id: \.1) { Text($0.0).tag($0.1) }
-            }
-            .font(.system(size: 12))
+            controls.weightPicker(\.weight)
+                .font(.system(size: 12))
             HStack {
                 colorWell("Text", \.color)
                 if style.mode == .wordByWord { colorWell("Spoken word", \.highlightColor) }
@@ -196,43 +193,18 @@ struct CaptionInspector: View {
 
     // MARK: Controls
 
-    private static let weights: [(String, Double)] = [("Regular", 0), ("Medium", 0.23), ("Semibold", 0.3),
-                                                      ("Bold", 0.4), ("Heavy", 0.56), ("Black", 0.62)]
+    private var controls: StyleControls<CaptionStyle> {
+        StyleControls(style: style, draft: Binding(get: { draft }, set: { draft = $0 }), kind: "Caption",
+                      session: session, colorCommit: \.captionStyleCommit) { setStyle($0, label: $1) }
+    }
 
-    /// A labelled slider. While dragging it changes `draft` only; on release it saves.
     private func slider(_ label: String, value: WritableKeyPath<CaptionStyle, Double>,
                         range: ClosedRange<Double>, format: @escaping (Double) -> String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(label)
-                Spacer()
-                Text(format(style[keyPath: value])).foregroundStyle(Color(Theme.secondaryLabel))
-            }
-            .font(.system(size: 11))
-            Slider(value: Binding(get: { style[keyPath: value] }, set: { v in
-                var s = style; s[keyPath: value] = v; draft = s
-            }), in: range) { editing in
-                if !editing, let d = draft { setStyle(d, label: "Caption \(label.lowercased())"); draft = nil }
-            }
-            .controlSize(.small)
-        }
+        controls.slider(label, value, range, format: format)
     }
 
     private func colorWell(_ label: String, _ path: WritableKeyPath<CaptionStyle, String>) -> some View {
-        ColorPicker(label, selection: Binding(get: { Color(cgColor: CaptionRenderer.color(style[keyPath: path])) },
-                                              set: { c in
-            // The colour panel sends a stream of changes: show them at once, save when it settles.
-            let hex = Self.hex(c)
-            guard hex != style[keyPath: path] else { return }
-            var s = style; s[keyPath: path] = hex; draft = s
-            session.captionStyleCommit?.cancel()
-            session.captionStyleCommit = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled, let d = draft else { return }
-                setStyle(d, label: "Caption colour"); draft = nil
-            }
-        }), supportsOpacity: false)
-        .font(.system(size: 12))
+        controls.colorWell(label, path)
     }
 
     private func change(_ label: String, _ body: (inout CaptionStyle) -> Void) {
@@ -244,12 +216,6 @@ struct CaptionInspector: View {
     /// Saves a new style on the item. A changed style keeps its name until saved under a new one.
     private func setStyle(_ s: CaptionStyle, label: String) {
         session.updateCaptions(item.id, label: label) { c, _ in c.style = s }
-    }
-
-    static func hex(_ color: Color) -> String {
-        let c = NSColor(color).usingColorSpace(.sRGB) ?? .white
-        return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()),
-                      Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
     }
 }
 
