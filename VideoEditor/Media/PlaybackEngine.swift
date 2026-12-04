@@ -111,9 +111,11 @@ final class PlaybackEngine {
             problem = nil
             watchEnd(of: item)
             watchStatus(of: item)
+            #if DEBUG     // -testValidateTo file: writes what AVFoundation thinks of the composition
             if let path = UserDefaults.app.string(forKey: "testValidateTo") {
                 CompositionCheck.write(videoComposition, asset: composition, to: path)
             }
+            #endif
             player.replaceCurrentItem(with: item)
             seek(to: playhead)
             if wasPlaying { player.play() }

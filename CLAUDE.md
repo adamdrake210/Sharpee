@@ -22,6 +22,9 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
   must not loop over every word inside a loop over every cut (use binary search / the
   session's cached `resolved`).
 - `VideoEditor/`: the app target (synchronized folder: new files are picked up automatically).
+- `VideoEditor/Testing/LaunchOptions.swift`: the `-test…` launch switches for live tests and
+  screenshots, one small step per area, all inside `#if DEBUG`. Put new switches there (any
+  other test-only hook also goes in `#if DEBUG`); check a Release build still compiles.
 - `VideoEditorTests/`: app tests (Swift Testing), hosted in Sharpee with `AppState.isRunningTests`
   keeping it inert (no window content, no project, no agent server). `xcodebuild test ...
   -only-testing:VideoEditorTests` (see README). Add a regression test with every app-side bug

@@ -170,6 +170,7 @@ final class TimelineView: NSView {
         playheadClip.clipsToBounds = true
         addSubview(playheadClip)
         playheadClip.addSubview(playheadView)
+        #if DEBUG
         // -testDragItemEnd "Vanoce|1.5": after opening, drags the end of the first item whose
         // label starts with "Vanoce" 1.5 s to the left, through the same code as the mouse.
         if let spec = UserDefaults.app.string(forKey: "testDragItemEnd")?.split(separator: "|"), spec.count == 2,
@@ -179,6 +180,7 @@ final class TimelineView: NSView {
                 self?.testDragEnd(label: String(spec[0]), by: seconds)
             }
         }
+        #endif
 
         thumbnails.onChange = { [weak self] in self?.needsDisplay = true }
         registerForMediaDrops()
@@ -478,6 +480,7 @@ final class TimelineView: NSView {
         return (.word(id, edge: resize.atStart ? .start : .end, offset: 0), edge)
     }
 
+    #if DEBUG
     /// Test hook for -testDragItemEnd (see init): resizes an item's end as a mouse drag would.
     private func testDragEnd(label: String, by seconds: Double) {
         guard let clip = data.rows.lazy.flatMap(\.clips).first(where: { $0.item.label.hasPrefix(label) }) else { return }
@@ -488,6 +491,7 @@ final class TimelineView: NSView {
         session.selection = .item(clip.item.id)
         session.moveItemEdge(resize.item, atStart: false, to: resize.anchor, from: resize.original, newTime: resize.time)
     }
+    #endif
 
     /// Where the round fade handles of a selected sound or music clip are: at its top corners,
     /// moved inwards by its fade lengths.
