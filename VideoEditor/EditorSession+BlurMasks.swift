@@ -51,7 +51,7 @@ extension EditorSession {
               let source = project.source(id),
               let media = MediaFiles.url(for: source, package: packageURL) else { return }
         makingMasks[id] = 0
-        Task { [weak self] in
+        startJob { [weak self] in
             do {
                 try await MaskStore.make(mediaURL: media, package: packageURL, source: id) { p in
                     Task { @MainActor in if self?.makingMasks[id] != nil { self?.makingMasks[id] = p } }

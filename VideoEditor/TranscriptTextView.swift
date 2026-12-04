@@ -4,8 +4,8 @@ import EditorCore
 
 /// The transcript body (handoff §3.3): a custom AppKit view inside a scroll view.
 ///
-/// - Layout is rebuilt only when the project changes (`editor.revision`), the width changes,
-///   or the selected layer item changes (its chip is an inline element).
+/// - Layout is rebuilt only when the project or the shown video changes (`contentKey`), the
+///   width changes, or the selected layer item changes (its chip is an inline element).
 /// - Moving the playhead only invalidates the old and new current-word rectangles, so 30 fps
 ///   playback costs almost nothing even on a 3,000-word script.
 /// - Interaction (mouse, keyboard, inline editing, the cut popover) lives in
@@ -17,7 +17,7 @@ final class TranscriptTextView: NSView {
     private let measurer = TranscriptMeasurer()
 
     // What the current layout was built from; when any differs, we re-layout.
-    private var layoutRevision = -1
+    private var layoutKey: EditorSession.ContentKey?
     private var layoutWidth: CGFloat = -1
     private var layoutAnchorKey: AnchorKey?
     private var layoutSelection: Selection = .none
@@ -65,7 +65,7 @@ final class TranscriptTextView: NSView {
     /// in step with the @Observable session without going through SwiftUI updates.
     private func observeSession() {
         withObservationTracking {
-            _ = session.editor.revision
+            _ = session.contentKey
             _ = session.playhead
             _ = session.selection
             _ = session.transcribing
@@ -124,18 +124,18 @@ final class TranscriptTextView: NSView {
 
     func relayoutIfNeeded(force: Bool = false) {
         let width = bounds.width
-        let revision = session.editor.revision
+        let content = session.contentKey
         let selection = session.selection
         // Fast path for playhead ticks: nothing that affects layout has changed.
-        guard force || width != layoutWidth || revision != layoutRevision || selection != layoutSelection else { return }
+        guard force || width != layoutWidth || content != layoutKey || selection != layoutSelection else { return }
         guard width > 0 else { return }
         layoutSelection = selection
         let anchored = session.selectedItemAnchoredWords
         let key = anchored.map { AnchorKey(kind: $0.kind, words: $0.words) }
-        guard force || width != layoutWidth || revision != layoutRevision || key != layoutAnchorKey else { return }
+        guard force || width != layoutWidth || content != layoutKey || key != layoutAnchorKey else { return }
 
         layoutWidth = width
-        layoutRevision = revision
+        layoutKey = content
         layoutAnchorKey = key
         layout = TranscriptLayoutBuilder.build(tokens: session.scriptTokens, width: width,
                                                anchor: anchored, measurer: measurer)

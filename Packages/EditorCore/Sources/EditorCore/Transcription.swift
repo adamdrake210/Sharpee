@@ -180,6 +180,10 @@ extension Project {
                     videos[v].layers[l].items[k].end = moved(videos[v].layers[l].items[k].end)
                 }
             }
+            // Markers are anchored to words too (without this they'd jump to 0:00).
+            for m in videos[v].markers.indices {
+                videos[v].markers[m].at = moved(videos[v].markers[m].at)
+            }
         }
         transcripts[i] = Transcript(source: transcript.source, words: new, pauses: transcript.pauses)
     }

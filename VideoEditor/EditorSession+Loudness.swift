@@ -33,7 +33,7 @@ extension EditorSession {
             guard let source = project.source(id), !source.isBlank, source.kind != .image else { continue }
             if let url = copies[id] ?? MediaFiles.url(for: source, package: packageURL) { files[id] = url }
         }
-        Task { [weak self] in
+        startJob { [weak self] in
             defer { self?.levellingScenes = false }
             var steps: [SourceID: [Double]] = [:]
             for (id, url) in files {

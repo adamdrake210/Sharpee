@@ -24,7 +24,12 @@ final class AppState {
     }
     private static let lastProjectKey = "LastProjectPath"
 
+    /// True when the app was started to run its unit tests (VideoEditorTests): then it opens
+    /// nothing and starts no agent server, so the tests can't touch real projects.
+    static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     init() {
+        if Self.isRunningTests { session = EditorSession.sample(); return }
         // Reopen the last project, or show the sample from the mockups.
         if let path = UserDefaults.standard.string(forKey: Self.lastProjectKey),
            let project = try? ProjectStore.load(from: URL(fileURLWithPath: path)) {
@@ -40,6 +45,19 @@ final class AppState {
 
     /// True when a real (saved) project is open rather than the sample.
     var hasRealProject: Bool { session.packageURL != nil }
+
+    /// Whether the project at `url` is the open one.
+    func isOpen(_ url: URL) -> Bool { session.isProject(at: url) }
+
+    /// False (with an alert saying why) when the open project can't be left yet: while it's
+    /// exporting, since opening another project would stop the export.
+    func canLeaveProject() -> Bool {
+        guard session.exportProgress == nil else {
+            session.lastError = "An export is running. Wait for it to finish (or cancel it in Jobs) before opening another project."
+            return false
+        }
+        return true
+    }
 
     /// The house button: shows every project. The open project stays open underneath (with
     /// its undo history), so coming back to it carries on where you were.
@@ -60,7 +78,7 @@ final class AppState {
         let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         guard !clean.isEmpty else { return url }
-        let isOpen = session.packageURL?.standardizedFileURL.path == url.standardizedFileURL.path
+        let isOpen = isOpen(url)
         if isOpen, let busy = session.busyWithFiles {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey:
                 "The project can't be renamed while \(busy) is running. Try again when it's finished (see Jobs)."])
@@ -94,7 +112,7 @@ final class AppState {
     /// After the open project was moved to the Trash: nothing real is open any more.
     func closeProject() {
         UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
-        session.playback?.pause()
+        session.close()
         session = EditorSession.sample()
         showingHome = true
     }
@@ -104,6 +122,7 @@ final class AppState {
     /// File ▸ New Project… (⌘N) and Home ▸ New Project: an empty project with this name, opened
     /// straight away (then drop videos in, Add Video…, or record).
     func newEmptyProject(named name: String) {
+        guard canLeaveProject() else { return }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "/", with: "-")
         let project = Project.empty(name: clean.isEmpty ? "Untitled Project" : clean)
         do {
@@ -128,7 +147,7 @@ final class AppState {
 
     /// File ▸ New Project from Video… (⌥⌘N): pick recordings; a new project is made around them.
     func newProjectFromVideo() {
-        guard let urls = chooseMedia(multiple: true), !urls.isEmpty else { return }
+        guard canLeaveProject(), let urls = chooseMedia(multiple: true), !urls.isEmpty else { return }
         Task { await createProject(from: urls) }
     }
 
@@ -167,6 +186,9 @@ final class AppState {
     }
 
     func open(_ package: URL) {
+        // Already open: just show it (reloading it would lose its undo history).
+        if isOpen(package) { showingHome = false; return }
+        guard canLeaveProject() else { return }
         do {
             let project = try ProjectStore.load(from: package)
             show(EditorSession(project: project, package: package))
@@ -177,6 +199,7 @@ final class AppState {
 
     /// File ▸ Open Sample Project
     func openSample() {
+        guard canLeaveProject() else { return }
         UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
         show(EditorSession.sample())
     }
@@ -184,6 +207,7 @@ final class AppState {
     // MARK: Helpers
 
     func createProject(from urls: [URL]) async {
+        guard canLeaveProject() else { return }
         importing = true
         defer { importing = false }
         var project = Project.empty(name: urls[0].deletingPathExtension().lastPathComponent)
@@ -198,11 +222,11 @@ final class AppState {
     }
 
     private func show(_ newSession: EditorSession) {
-        session.playback?.pause()
+        session.close()               // stops its playback and background jobs
         session = newSession
         session.reattachTakeCompanions()
         showingHome = false
-        if let url = newSession.packageURL {
+        if let url = newSession.packageURL, !Self.isRunningTests {
             UserDefaults.standard.set(url.path, forKey: Self.lastProjectKey)
             ProjectIndex.noteOpened(url)
         }

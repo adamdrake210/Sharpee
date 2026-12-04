@@ -50,14 +50,15 @@ struct TimelineMetrics {
 ///   cost depends on what's on screen, not on the video's length.
 /// - The playhead is a separate tiny layer-backed subview. Moving it just changes its frame
 ///   (a cheap Core Animation update), so playback never redraws the timeline itself.
-/// - Project-derived data (`TimelineData`) is rebuilt only when `editor.revision` changes.
+/// - Project-derived data (`TimelineData`) is rebuilt only when the project or the shown
+///   video changes (`session.contentKey`).
 final class TimelineView: NSView {
     let session: EditorSession
     let viewport: TimelineViewport
 
-    /// Cached per project revision.
+    /// Cached per project revision and video.
     private(set) var data = TimelineData()
-    private var dataRevision = -1
+    private var dataKey: EditorSession.ContentKey?
 
     /// Vertical scroll of the rows (ruler stays put) when there are more rows than fit.
     var scrollY: CGFloat = 0
@@ -227,7 +228,7 @@ final class TimelineView: NSView {
     private func startObserving() {
         track { view in
             // Reading these makes the closure depend on them.
-            _ = view.session.editor.revision
+            _ = view.session.contentKey
             _ = view.session.selection
             _ = view.session.waveforms
             _ = view.viewport.visibleStart
@@ -253,10 +254,10 @@ final class TimelineView: NSView {
         }
     }
 
-    private func refreshDataIfNeeded() {
-        let revision = session.editor.revision
-        guard revision != dataRevision else { return }
-        dataRevision = revision
+    func refreshDataIfNeeded() {
+        let key = session.contentKey
+        guard key != dataKey else { return }
+        dataKey = key
         data = TimelineData(session: session)
         viewport.totalDuration = data.duration
     }

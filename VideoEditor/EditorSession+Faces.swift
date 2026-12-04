@@ -27,7 +27,7 @@ extension EditorSession {
               let media = MediaFiles.url(for: source, package: packageURL) else { return }
         let id = source.id
         findingFaces[id] = 0
-        Task { [weak self] in
+        startJob { [weak self] in
             do {
                 let track = try await FaceFinder.find(mediaURL: media, package: packageURL, source: id) { p in
                     Task { @MainActor in if self?.findingFaces[id] != nil { self?.findingFaces[id] = p } }

@@ -64,6 +64,9 @@ final class EditorSession {
     @ObservationIgnored var agentRun: UUID?
     /// Why an agent's edit was refused (reported back to the agent, not shown as an alert).
     @ObservationIgnored var agentError: String?
+    /// `lastError` when the agent's call started: if it changes during the call, the agent
+    /// caused it, so it's reported to the agent instead of shown.
+    @ObservationIgnored var lastErrorBeforeAgent: String?
     /// The last agent that edited, and when (the toolbar shows "editing" for a moment).
     var lastAgentEdit: (name: String, time: Date)?
 
@@ -144,6 +147,27 @@ final class EditorSession {
         }
     }
 
+    /// Runs `body` with the agent's call paused: for a tool that waits (for an export to
+    /// finish, or to read a file). While it waits, what Adam does is his own: his edits aren't
+    /// labelled with the agent's name, and his errors show as alerts instead of going to the
+    /// agent. (Without this, everything during a 50-second wait counted as the agent's.)
+    func pausingAgent<T>(_ body: () async throws -> T) async rethrows -> T {
+        // An error the agent caused before the wait is still the agent's.
+        if lastError != lastErrorBeforeAgent, agentError == nil {
+            agentError = lastError
+            lastError = lastErrorBeforeAgent
+        }
+        let (origin, run) = (agentOrigin, agentRun)
+        agentOrigin = nil
+        agentRun = nil
+        defer {
+            agentOrigin = origin
+            agentRun = run
+            lastErrorBeforeAgent = lastError      // errors from the wait are Adam's
+        }
+        return try await body()
+    }
+
     /// Saves the project, rebuilds what the player plays, and starts transcribing any new
     /// recordings.
     func projectChanged() {
@@ -159,6 +183,37 @@ final class EditorSession {
         loadWaveforms()
         prepareVoiceCopies()
         startNextTranscription()
+    }
+
+    // MARK: Background jobs
+
+    /// Running background jobs (transcribing, Studio Sound, finding faces, blur outlines,
+    /// waveforms…), so they can be stopped when the project closes.
+    @ObservationIgnored private var jobs: [Task<Void, Never>] = []
+    /// Set by `close()`: no new jobs start after that.
+    @ObservationIgnored private(set) var isClosed = false
+
+    /// Starts a background job that's stopped (cancelled) when the project closes. Write
+    /// `startJob { [weak self] in … }` like a `Task`.
+    @discardableResult
+    func startJob(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let task = Task { @MainActor in await work() }
+        if isClosed { task.cancel() } else { jobs.append(task) }
+        return task
+    }
+
+    /// The project is closing (another one is opening): stops playback and every background
+    /// job, so nothing keeps working (or using the GPU) for a project that's gone. Their
+    /// results weren't saved yet, so they start again the next time the project opens.
+    func close() {
+        isClosed = true
+        playback?.pause()
+        for job in jobs { job.cancel() }
+        jobs = []
+        for task in translationTasks.values { task.cancel() }
+        translationTasks = [:]
+        exportTask?.cancel()
+        exportTask = nil
     }
 
     // MARK: Translation (background)
@@ -298,7 +353,7 @@ final class EditorSession {
             waveformsRequested.insert(source.id)
             let id = source.id
             let cache = WaveformStore.cacheURL(package: packageURL, source: id)
-            Task { [weak self] in
+            startJob { [weak self] in
                 if let waveform = await WaveformStore.load(mediaURL: url, cacheURL: cache) {
                     self?.waveforms[id] = waveform
                 }
@@ -349,7 +404,7 @@ final class EditorSession {
         var transcriber = Transcriber(sourceURL: url,
                                       workFolder: packageURL.appending(path: "cache/transcribe/\(id)"))
         transcriber.vocabulary = VocabularyStore.vocabulary
-        Task { [weak self] in
+        startJob { [weak self] in
             do {
                 let result = try await transcriber.run { p in
                     Task { @MainActor in if self?.transcribing[id] != nil { self?.transcribing[id] = p } }
@@ -408,6 +463,12 @@ final class EditorSession {
 
     var project: Project { editor.project }
     var video: Video { project.video(videoID) ?? project.videos[0] }
+
+    /// What the transcript and timeline are drawn from: the project's revision *and* which
+    /// video is showing. Switching to a Short isn't an edit (the revision stays the same), so
+    /// views that only watched the revision kept showing the previous video.
+    struct ContentKey: Equatable { let revision: Int; let video: VideoID }
+    var contentKey: ContentKey { ContentKey(revision: editor.revision, video: videoID) }
 
     @ObservationIgnored private var cachedRevision = -1
     @ObservationIgnored private var cachedVideo: VideoID?
@@ -739,6 +800,12 @@ final class EditorSession {
         if !findingFaces.isEmpty { return "face finding" }
         if !makingMasks.isEmpty { return "background blur" }
         return nil
+    }
+
+    /// Whether this is the project at `url`. (Compared as paths: a folder's URL may or may not
+    /// end in "/".)
+    func isProject(at url: URL) -> Bool {
+        packageURL?.standardizedFileURL.path == url.standardizedFileURL.path
     }
 
     /// The project's folder was moved (renamed): carry on from there, with the new name.

@@ -19,6 +19,9 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
 - `Packages/EditorCore/`: model, operations, `Editor` (undo), resolver, script tokens,
   persistence. Foundation + Observation only. `cd Packages/EditorCore && swift test`.
 - `VideoEditor/`: the app target (synchronized folder: new files are picked up automatically).
+- `VideoEditorTests/`: app tests (Swift Testing), hosted in Sharpee with `AppState.isRunningTests`
+  keeping it inert. `xcodebuild test ... -only-testing:VideoEditorTests` (see README).
+  Add a regression test with every app-side bug fix.
 - `VideoEditor.xcodeproj`: links EditorCore as a local package.
 
 ## Rules

@@ -225,10 +225,7 @@ struct HomeView: View {
         Button("Move to Trash…") { trashing = project }.disabled(project.offline)
     }
 
-    private func isOpen(_ project: ProjectSummary) -> Bool {
-        // Compared as paths: a folder's URL may or may not end in "/".
-        app.session.packageURL?.standardizedFileURL.path == project.url.standardizedFileURL.path
-    }
+    private func isOpen(_ project: ProjectSummary) -> Bool { app.isOpen(project.url) }
 
     private func open(_ project: ProjectSummary) {
         guard !project.offline else { return }

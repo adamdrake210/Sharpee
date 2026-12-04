@@ -1,0 +1,49 @@
+import Foundation
+import Testing
+import EditorCore
+@testable import VideoEditor
+
+/// While an agent's tool call waits (get_export can wait up to 50 s), the session used to stay
+/// in "agent mode": Adam's own edits were labelled as the agent's, and errors meant for him
+/// went to the agent instead of showing.
+@MainActor
+@Suite struct AgentWaitTests {
+    func addMarker(_ session: EditorSession, note: String) {
+        session.perform(.addMarker(session.videoID, Marker(at: .absolute(1), note: note)), label: "Add marker")
+    }
+
+    @Test func whatAdamDoesWhileAnAgentWaitsForAnExportIsHis() async throws {
+        let session = EditorSession.sample()
+        session.exportProgress = 0.5                    // as if an export were running
+        let call = Task { _ = try await AgentTools.run("get_export", ["wait": 10], session: session, agent: "Grokbot") }
+        try await Task.sleep(for: .milliseconds(400))   // the agent is waiting now
+
+        addMarker(session, note: "Adam's")
+        session.lastError = "Studio Sound failed"       // a job of Adam's fails meanwhile
+        session.exportProgress = nil                    // the export ends; the call returns
+        try await call.value
+
+        #expect(session.editor.history.last?.label == "Add marker")
+        #expect(session.editor.history.last?.origin == .user)
+        #expect(session.lastError == "Studio Sound failed")   // still shown to Adam
+        #expect(session.agentOrigin == nil)
+    }
+
+    @Test func anAgentsOwnEditsAreStillItsOwn() async throws {
+        let session = EditorSession.sample()
+        _ = try await AgentTools.run("add_marker", ["time": 1.0, "note": "Grokbot's"], session: session, agent: "Grokbot")
+        #expect(session.editor.history.last?.origin == .agent(name: "Grokbot"))
+        #expect(session.agentOrigin == nil)
+    }
+
+    @Test func anErrorTheAgentCausedBeforeWaitingGoesToTheAgent() async throws {
+        let session = EditorSession.sample()
+        session.agentOrigin = .agent(name: "Grokbot")
+        session.lastErrorBeforeAgent = nil
+        session.lastError = "Grokbot's mistake"          // caused by the call, before its wait
+        await session.pausingAgent { }
+        #expect(session.agentError == "Grokbot's mistake")
+        #expect(session.lastError == nil)
+        #expect(session.agentOrigin == .agent(name: "Grokbot"))   // back after the wait
+    }
+}

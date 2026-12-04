@@ -10,14 +10,30 @@
 		BB0000000000000000000091 /* EditorCore in Frameworks */ = {isa = PBXBuildFile; productRef = BB0000000000000000000090 /* EditorCore */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		BB0000000000000000000052 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BB0000000000000000000060 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BB0000000000000000000050;
+			remoteInfo = VideoEditor;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		BB0000000000000000000010 /* Sharpee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sharpee.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB0000000000000000000011 /* SharpeeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SharpeeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		BB0000000000000000000020 /* VideoEditor */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = VideoEditor;
+			sourceTree = "<group>";
+		};
+		BB0000000000000000000021 /* VideoEditorTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = VideoEditorTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -31,6 +47,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB0000000000000000000034 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -38,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				BB0000000000000000000020 /* VideoEditor */,
+				BB0000000000000000000021 /* VideoEditorTests */,
 				BB0000000000000000000041 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -46,6 +70,7 @@
 			isa = PBXGroup;
 			children = (
 				BB0000000000000000000010 /* Sharpee.app */,
+				BB0000000000000000000011 /* SharpeeTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +101,27 @@
 			productReference = BB0000000000000000000010 /* Sharpee.app */;
 			productType = "com.apple.product-type.application";
 		};
+		BB0000000000000000000051 /* VideoEditorTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BB0000000000000000000075 /* Build configuration list for PBXNativeTarget "VideoEditorTests" */;
+			buildPhases = (
+				BB0000000000000000000033 /* Sources */,
+				BB0000000000000000000034 /* Frameworks */,
+				BB0000000000000000000035 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BB0000000000000000000053 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				BB0000000000000000000021 /* VideoEditorTests */,
+			);
+			name = VideoEditorTests;
+			productName = VideoEditorTests;
+			productReference = BB0000000000000000000011 /* SharpeeTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -85,6 +131,11 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					BB0000000000000000000051 = {
+						TestTargetID = BB0000000000000000000050;
+					};
+				};
 			};
 			buildConfigurationList = BB0000000000000000000080 /* Build configuration list for PBXProject "VideoEditor" */;
 			developmentRegion = en;
@@ -104,12 +155,20 @@
 			projectRoot = "";
 			targets = (
 				BB0000000000000000000050 /* VideoEditor */,
+				BB0000000000000000000051 /* VideoEditorTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		BB0000000000000000000032 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BB0000000000000000000035 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -126,7 +185,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		BB0000000000000000000033 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BB0000000000000000000053 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BB0000000000000000000050 /* VideoEditor */;
+			targetProxy = BB0000000000000000000052 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		BB0000000000000000000071 /* Debug */ = {
@@ -177,6 +251,40 @@
 			};
 			name = Release;
 		};
+		BB0000000000000000000076 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Developer ID Application";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = H838227B8Q;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditorTests;
+				PRODUCT_NAME = SharpeeTests;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sharpee.app/Contents/MacOS/Sharpee";
+			};
+			name = Debug;
+		};
+		BB0000000000000000000077 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Developer ID Application";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = H838227B8Q;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditorTests;
+				PRODUCT_NAME = SharpeeTests;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sharpee.app/Contents/MacOS/Sharpee";
+			};
+			name = Release;
+		};
 		BB0000000000000000000081 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -216,6 +324,15 @@
 			buildConfigurations = (
 				BB0000000000000000000071 /* Debug */,
 				BB0000000000000000000072 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BB0000000000000000000075 /* Build configuration list for PBXNativeTarget "VideoEditorTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BB0000000000000000000076 /* Debug */,
+				BB0000000000000000000077 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

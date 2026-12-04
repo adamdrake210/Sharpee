@@ -185,14 +185,14 @@ enum AgentTools {
         session.agentOrigin = origin ?? .agent(name: agent)
         session.agentRun = run
         session.agentError = nil
-        let errorBefore = session.lastError
+        session.lastErrorBeforeAgent = session.lastError
         let revisionBefore = session.editor.revision
         defer { session.agentOrigin = nil; session.agentRun = nil }
         let result = try await call(name, args, session: session, agent: agent)
         // A refusal inside the session (e.g. a word that doesn't exist) is the agent's error.
         if let error = session.agentError { session.agentError = nil; throw Failure(error) }
-        if session.lastError != errorBefore, let error = session.lastError {
-            session.lastError = errorBefore
+        if session.lastError != session.lastErrorBeforeAgent, let error = session.lastError {
+            session.lastError = session.lastErrorBeforeAgent
             throw Failure(error)
         }
         if session.editor.revision != revisionBefore { session.lastAgentEdit = (agent, Date()) }
@@ -436,7 +436,7 @@ enum AgentTools {
         if let known = s.project.sources.first(where: { $0.location.path == url.path }) {
             source = known
         } else {
-            do { source = try await MediaFiles.probe(url) }
+            do { source = try await s.pausingAgent { try await MediaFiles.probe(url) } }
             catch { throw Failure("Couldn't read \(url.lastPathComponent): \(error.localizedDescription)") }
         }
         let duration = s.resolved.duration
@@ -593,7 +593,9 @@ enum AgentTools {
     private static func exportStatus(_ s: EditorSession, wait: Double) async -> Any {
         // Wait (in short steps, so the app stays responsive) while it runs.
         let until = Date().addingTimeInterval(min(max(0, wait), 50))
-        while s.exportProgress != nil, Date() < until { try? await Task.sleep(for: .milliseconds(250)) }
+        await s.pausingAgent {
+            while s.exportProgress != nil, Date() < until { try? await Task.sleep(for: .milliseconds(250)) }
+        }
         guard let file = s.exportFile else { return ["state": "none", "note": "Nothing has been exported in this project since it opened."] }
         if let progress = s.exportProgress {
             return ["state": "running", "file": file.path, "progress": round(progress)]
@@ -621,7 +623,7 @@ enum AgentTools {
     private static func listProjects(_ s: EditorSession) -> [[String: Any]] {
         ProjectLink.knownProjects().compactMap { url -> [String: Any]? in
             guard let project = try? ProjectStore.load(from: url) else { return nil }
-            let isOpen = s.packageURL?.standardizedFileURL.path == url.standardizedFileURL.path
+            let isOpen = s.isProject(at: url)
             let videos = project.videos.map { v -> [String: Any] in
                 ["name": v.name, "kind": v.kind == .short ? "short" : "long-form",
                  "duration": round(ResolvedVideo(project: project, video: v).duration)]
@@ -639,7 +641,7 @@ enum AgentTools {
         case .success(let f): found = f
         case .failure(let f): throw Failure(f.message)
         }
-        let isOpen = s.packageURL?.standardizedFileURL.path == found.package.standardizedFileURL.path
+        let isOpen = s.isProject(at: found.package)
         if !isOpen {
             // Switching projects in the middle of an export or a recording would lose it.
             if let busy = s.busyWithFiles {

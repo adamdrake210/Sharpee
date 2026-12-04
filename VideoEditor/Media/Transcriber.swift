@@ -231,13 +231,22 @@ nonisolated struct Transcriber {
         }
         defer { poller.cancel() }
 
-        try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            process.terminationHandler = { p in
-                errPipe.fileHandleForReading.readabilityHandler = nil
-                if p.terminationStatus == 0 { cont.resume() }
-                else { cont.resume(throwing: Failure.whisperFailed(tail.lastLines)) }
+        // Cancelling the task (the project closed) stops whisper too; otherwise it would keep
+        // the GPU busy for minutes for a project that's gone. (`Process` isn't Sendable, but
+        // `terminate` is safe to call from any thread.)
+        nonisolated(unsafe) let running = process
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                process.terminationHandler = { p in
+                    errPipe.fileHandleForReading.readabilityHandler = nil
+                    if p.terminationStatus == 0 { cont.resume() }
+                    else { cont.resume(throwing: Failure.whisperFailed(tail.lastLines)) }
+                }
+                guard !Task.isCancelled else { cont.resume(throwing: CancellationError()); return }
+                do { try process.run() } catch { cont.resume(throwing: error) }
             }
-            do { try process.run() } catch { cont.resume(throwing: error) }
+        } onCancel: {
+            if running.isRunning { running.terminate() }
         }
     }
 

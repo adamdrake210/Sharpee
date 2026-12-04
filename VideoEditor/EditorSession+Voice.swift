@@ -28,7 +28,7 @@ extension EditorSession {
             guard !FileManager.default.fileExists(atPath: output.path), !failedVoiceCopies.contains(output) else { continue }
             let id = source.id
             cleaningVoice[id] = 0
-            Task { [weak self] in
+            startJob { [weak self] in
                 do {
                     try await VoiceProcessor.render(mediaURL: media, cleanup: cleanup, to: output) { p in
                         Task { @MainActor in if self?.cleaningVoice[id] != nil { self?.cleaningVoice[id] = p } }

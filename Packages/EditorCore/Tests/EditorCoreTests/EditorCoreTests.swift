@@ -309,7 +309,10 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
                         content: .title(text: "Hi", style: "Bold"))
         try p.apply(.addLayer(vid, layer))
         try p.apply(.insertItem(vid, layer.id, item))
+        let marker = Marker(at: .word(words[5].id, edge: .start, offset: 0.2), note: "title here")
+        try p.apply(.addMarker(vid, marker))
         let before = ResolvedVideo(project: p, video: p.videos[0]).itemTimes[item.id]
+        let markerBefore = ResolvedVideo(project: p, video: p.videos[0]).placedMarkers[0].time
 
         // The new transcript hears the same words with slightly different times and new IDs.
         let again = words.map { Word(text: $0.originalText, range: TimeRange($0.range.start + 0.05, $0.range.end),
@@ -318,6 +321,7 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
 
         let r = ResolvedVideo(project: p, video: p.videos[0])
         #expect(r.itemTimes[item.id] == before)                       // same times
+        #expect(abs(r.placedMarkers[0].time - markerBefore) < 1e-9)   // the marker stays put too
         guard case .word(let id, _, let offset)? = p.videos[0].item(item.id)?.item.start else {
             Issue.record("start anchor should still be a word"); return
         }

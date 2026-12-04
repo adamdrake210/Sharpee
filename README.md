@@ -25,6 +25,11 @@ sample project that reproduces the design mockups.
 # Tests for the core model
 cd Packages/EditorCore && swift test && cd ../..
 
+# Tests for the app (sessions, views, agent tools). They run inside Sharpee, which opens
+# nothing and starts no agent server while testing.
+xcodebuild test -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
+  -derivedDataPath build -only-testing:VideoEditorTests
+
 # The app
 xcodebuild -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
   -derivedDataPath build build

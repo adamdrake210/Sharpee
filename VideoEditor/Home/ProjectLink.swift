@@ -106,7 +106,8 @@ extension AppState {
         case .failure(let failure):
             session.lastError = failure.message
         case .success(let (package, video)):
-            if session.packageURL?.standardizedFileURL.path != package.standardizedFileURL.path { open(package) }
+            open(package)             // (just shows it if it's the open one)
+            guard isOpen(package) else { return }       // (not while exporting)
             showingHome = false
             if let video, let v = session.project.videos.first(where: { $0.name == video }) { session.switchVideo(v.id) }
         }
