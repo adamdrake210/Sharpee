@@ -48,3 +48,33 @@ extension EditorSession {
         return timelineCutsAndGaps.gaps.first { abs($0.start - w.end) < 0.001 }
     }
 }
+
+// MARK: - Adding and deleting layers (right-click a layer's name in the timeline)
+
+extension EditorSession {
+    /// The kinds of layer that can be added from the timeline, with their menu names, in
+    /// menu order. (Animated text has nothing that can be put on it yet, so it's left out.)
+    static let addableLayers: [(kind: LayerKind, name: String)] = [
+        (.title, "Titles"), (.caption, "Captions"), (.image, "Images"), (.video, "Video overlays"),
+        (.screen, "Screen"), (.sound, "Sounds"), (.music, "Music"),
+    ]
+
+    /// Adds an empty layer: at the front of the picture for visual layers, below the others
+    /// for sound and music. Anything added later of that kind can go on it.
+    func addLayer(_ kind: LayerKind) {
+        let name = Self.addableLayers.first { $0.kind == kind }?.name ?? Self.newLayerName(kind)
+        perform(.addLayer(videoID, Layer(name: name, kind: kind)), label: "Add layer")
+    }
+
+    /// Deletes a layer and everything on it (one undo step).
+    func deleteLayer(_ id: LayerID) {
+        guard let layer = video.layer(id) else { return }
+        let ids = Set(layer.items.map(\.id))
+        switch selection {
+        case .item(let i) where ids.contains(i): selection = .none
+        case .items(let s, let scenes): if !s.isDisjoint(with: ids) { selection = .items(s.subtracting(ids), scenes: scenes) }
+        default: break
+        }
+        perform(.deleteLayer(videoID, id), label: "Delete layer \"\(layer.name)\"")
+    }
+}

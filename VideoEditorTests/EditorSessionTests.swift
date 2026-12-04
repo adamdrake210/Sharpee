@@ -205,3 +205,26 @@ import EditorCore
         #expect(abs(after.start - before.start) < 0.001 && abs(after.end - before.end) < 0.001)
     }
 }
+
+/// Right-click a layer's name: New Layer and Delete Layer.
+@Suite struct LayerMenuTests {
+    @Test func addingAndDeletingALayerIsOneUndoStepEach() throws {
+        let session = sampleSession()
+        let before = session.video.layers.count
+        session.addLayer(.music)
+        let added = try #require(session.video.layers.last)
+        #expect(added.kind == .music && added.name == "Music" && added.items.isEmpty)
+
+        // Deleting the layer with the selected title clears the selection.
+        let title = try #require(SampleProject.titleItem(in: session.project))
+        let titleLayer = try #require(session.video.item(title)?.layer)
+        session.selection = .item(title)
+        session.deleteLayer(titleLayer.id)
+        #expect(session.video.layer(titleLayer.id) == nil)
+        #expect(session.selection == .none)
+        #expect(session.video.layers.count == before)
+
+        session.undo()
+        #expect(session.video.layer(titleLayer.id)?.items.contains { $0.id == title } == true)
+    }
+}

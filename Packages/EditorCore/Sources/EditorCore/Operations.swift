@@ -64,6 +64,8 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case updateItem(VideoID, Item)                                  // replace by ID
     case deleteItems(VideoID, [ItemID])
     case moveLayer(VideoID, LayerID, StackMove)                     // QUICK-010: ⇧] / ⇧[
+    /// Removes a layer and everything on it (right-click a layer's name in the timeline).
+    case deleteLayer(VideoID, LayerID)
     case addCaptions(VideoID, from: WordID, through: WordID, Captions) // QUICK-004, CAP-001/002/005
     /// Captions of a voiceover's words (`Captions.layer`) between two timeline times.
     case addLayerCaptions(VideoID, TimeRange, Captions)
@@ -363,6 +365,22 @@ extension Project {
             try addCaptions(videoID, from: from, through: through, captions: captions)
         case .addLayerCaptions(let videoID, let range, let captions):
             try addLayerCaptions(videoID, range: range, captions: captions)
+
+        case .deleteLayer(let videoID, let layerID):
+            try editVideo(videoID) { video, _ in
+                guard video.layer(layerID) != nil else { throw EditError.unknownLayer }
+                video.layers.removeAll { $0.id == layerID }
+                // Nothing may point at the deleted layer: the transcript goes back to the
+                // scenes' words, and captions of its voiceover go back to the scenes' words too.
+                if video.transcriptLayer == layerID { video.transcriptLayer = nil }
+                for l in video.layers.indices {
+                    for i in video.layers[l].items.indices {
+                        guard case .captions(var c) = video.layers[l].items[i].content, c.layer == layerID else { continue }
+                        c.layer = nil
+                        video.layers[l].items[i].content = .captions(c)
+                    }
+                }
+            }
 
         case .moveLayer(let videoID, let layerID, let move):
             try editVideo(videoID) { video, _ in

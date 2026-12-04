@@ -143,6 +143,28 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         try p.apply(.moveLayer(vid, c.id, .backward))      // already at the back: no change
         #expect(p.videos[0].layers.map(\.name) == ["C", "B", "A"])
     }
+
+    /// Deleting a layer takes its items with it, and nothing keeps pointing at it.
+    @Test func deleteLayerClearsWhatPointedAtIt() throws {
+        var (p, vid, words) = makeSimpleProject()
+        let voice = Layer(name: "Voiceover", kind: .sound)
+        var captions = Captions()
+        captions.layer = voice.id
+        let cap = Item(start: .word(words[0].id, edge: .start, offset: 0), end: .word(words[2].id, edge: .end, offset: 0),
+                       content: .captions(captions))
+        let captionLayer = Layer(name: "Captions", kind: .caption, items: [cap])
+        try p.apply(.addLayer(vid, voice))
+        try p.apply(.addLayer(vid, captionLayer))
+        try p.apply(.setTranscriptLayer(vid, voice.id))
+
+        try p.apply(.deleteLayer(vid, voice.id))
+        let v = p.videos[0]
+        #expect(v.layers.map(\.name) == ["Captions"])
+        #expect(v.transcriptLayer == nil)
+        guard case .captions(let c) = v.layers[0].items[0].content else { Issue.record("not captions"); return }
+        #expect(c.layer == nil)        // back to the scenes' words
+        #expect(throws: EditError.self) { try p.apply(.deleteLayer(vid, voice.id)) }
+    }
 }
 
 @MainActor @Suite struct EditorTests {

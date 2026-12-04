@@ -2,10 +2,12 @@ import AppKit
 import EditorCore
 
 /// Right-click on a scene in the timeline (QUICK-006): Zoom straight from the menu, instead
-/// of cut → select → zoom → type an amount. (On a layer item: Copy, Paste… in `itemMenu`.)
+/// of cut → select → zoom → type an amount. (On a layer item: Copy, Paste… in `itemMenu`;
+/// on a layer's name: Delete Layer and New Layer in `layerMenu`.)
 extension TimelineView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let p = convert(event.locationInWindow, from: nil)
+        if case .header = hit(at: p), p.y >= metrics.rulerHeight { return layerMenu(at: p) }
         if case .clip(let id) = hit(at: p) { return itemMenu(for: id) }
         guard case .spine = hit(at: p),
               let placed = session.scenePiece(at: max(0, min(session.resolved.duration, time(for: p.x)))) else { return nil }
@@ -55,6 +57,44 @@ extension TimelineView {
         }
         for item in menu.items { item.target = self }
         return menu
+    }
+
+    /// Right-click in the layer names column: delete the layer under the pointer (not the
+    /// scene row), or add a new empty layer of any kind.
+    private func layerMenu(at p: NSPoint) -> NSMenu {
+        let menu = NSMenu()
+        if let i = rowRects().firstIndex(where: { $0.minY <= p.y && p.y < $0.maxY }),
+           let id = data.rows[i].layerID, let layer = session.video.layer(id) {
+            let count = layer.items.count
+            let title = count == 0 ? "Delete Layer \"\(layer.name)\""
+                : "Delete Layer \"\(layer.name)\" and Its \(count) Item\(count == 1 ? "" : "s")"
+            let delete = NSMenuItem(title: title, action: #selector(deleteLayerFromMenu(_:)), keyEquivalent: "")
+            delete.representedObject = id
+            delete.target = self
+            menu.addItem(delete)
+            menu.addItem(.separator())
+        }
+        let sub = NSMenu()
+        for (kind, name) in EditorSession.addableLayers {
+            let item = NSMenuItem(title: name, action: #selector(addLayerFromMenu(_:)), keyEquivalent: "")
+            item.representedObject = kind.rawValue
+            item.target = self
+            sub.addItem(item)
+        }
+        let add = NSMenuItem(title: "New Layer", action: nil, keyEquivalent: "")
+        add.submenu = sub
+        menu.addItem(add)
+        return menu
+    }
+
+    @objc func deleteLayerFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? LayerID else { return }
+        session.deleteLayer(id)
+    }
+
+    @objc func addLayerFromMenu(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let kind = LayerKind(rawValue: raw) else { return }
+        session.addLayer(kind)
     }
 
     @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {
