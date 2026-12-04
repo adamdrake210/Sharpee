@@ -211,3 +211,35 @@ extension MediaFiles {
         return green.count == 4 ? .green : nil
     }
 }
+
+extension EditorSession {
+    /// The other videos on layers showing the same recording as `item`, e.g. the other pieces
+    /// of a take that was split, so one click can blur them all.
+    func otherPieces(of item: Item) -> [Item] {
+        guard case .media(let id, _) = item.content else { return [] }
+        return video.layers.flatMap(\.items).filter { other in
+            guard other.id != item.id, case .media(let otherID, _) = other.content else { return false }
+            return otherID == id
+        }
+    }
+
+    /// The same background blur on `item` and every other piece of its recording. One undo step.
+    func setBlur(_ blur: Blur?, onEveryPieceOf item: Item) {
+        let ops = ([item] + otherPieces(of: item)).map { piece -> EditOperation in
+            var copy = piece
+            copy.blur = blur
+            return .updateItem(videoID, copy)
+        }
+        perform(ops, label: blur == nil ? "Remove background blur" : "Blur background")
+    }
+
+    /// Off: pins the item to its current times. On: attaches it to the words there now, so it
+    /// moves with the speech when earlier parts are cut. One undo step.
+    func setMoveWithSpeech(_ item: Item, _ on: Bool) {
+        let range = resolved.itemTimes[item.id] ?? TimeRange(0, 0)
+        var changed = item
+        changed.start = on ? resolved.anchor(at: range.start) : .absolute(range.start)
+        changed.end = on ? resolved.anchor(at: range.end) : .absolute(range.end)
+        updateItem(changed, label: on ? "Move with speech" : "Pin to time")
+    }
+}

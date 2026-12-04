@@ -205,35 +205,6 @@ struct SceneInspector: View {
     }
 }
 
-extension EditorSession {
-    /// The scene under the playhead (the last scene when the playhead is at the very end).
-    var sceneAtPlayhead: ResolvedVideo.PlacedSegment? {
-        resolved.segment(at: playhead) ?? resolved.segments.last
-    }
-
-    /// The sound level of the whole scene containing `segment` (0…1).
-    func setSceneVolume(_ segment: SegmentID, _ volume: Double) {
-        perform(.setSceneVolume(videoID, segment, volume),
-                label: volume == 0 ? "Mute scene" : "Scene volume \(Int((volume * 100).rounded()))%")
-    }
-
-    /// Background blur (FX-001) on the scene containing `segment` (nil = none). One undoable edit.
-    func setSceneBlur(_ segment: SegmentID, _ blur: Blur?) {
-        perform(.setSceneBlur(videoID, segment, blur), label: blur == nil ? "Remove background blur" : "Blur background")
-    }
-
-    /// Background blur on every camera scene (nil = take it off every scene). One undoable edit.
-    func setAllScenesBlur(_ blur: Blur?) {
-        perform(.setAllScenesBlur(videoID, blur), label: blur == nil ? "Remove blur from all scenes" : "Blur all scenes")
-    }
-
-    /// The Ken Burns animation of the whole scene containing `segment` (nil = none).
-    func setKenBurns(_ segment: SegmentID, _ kenBurns: KenBurns?) {
-        perform(.setKenBurns(videoID, segment, kenBurns), label: kenBurns == nil ? "Remove Ken Burns" : "Ken Burns")
-    }
-}
-
-
 /// A vertical Short's framing (SHORT-004): the crop follows the speaker's face, or sits where
 /// it's set by hand for this scene (or drag the picture sideways in the preview).
 struct FramingSection: View {

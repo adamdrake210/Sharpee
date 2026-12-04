@@ -1,24 +1,6 @@
 import SwiftUI
 import EditorCore
 
-/// "Fix sync" for a recording already made: when the sound runs ahead of the picture (lips
-/// move after the words), the picture is played a little earlier. Takes recorded with an
-/// iPhone as the camera before the recorder's clap check existed need this (about 0.35 s).
-/// Nothing in the file changes and the sound stays put, so the transcript and cuts still fit.
-extension EditorSession {
-    /// Sets how late a recording's picture is (nil or 0 = in sync). One undoable edit.
-    func setPictureDelay(_ source: SourceID, _ delay: Double?) {
-        perform(.setPictureDelay(source, delay), label: delay == nil || delay == 0 ? "Undo sync fix" : "Fix sync")
-    }
-
-    /// The delay the recorder's clap check measured, for a one-click fix (the biggest if
-    /// several cameras were checked; nil if none were).
-    static var measuredPictureDelay: Double? {
-        let delays = UserDefaults.app.dictionary(forKey: "RecorderPictureDelays") as? [String: Double] ?? [:]
-        return delays.values.filter { $0 > 0.01 }.max()
-    }
-}
-
 /// The "Sound and picture" section of the scene and media inspectors.
 struct SyncSection: View {
     let session: EditorSession

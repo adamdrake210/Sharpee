@@ -165,22 +165,13 @@ struct MediaInspector: View {
 
     // MARK: Background blur (FX-001)
 
-    /// The other videos on layers showing the same recording, e.g. the other pieces of a take
-    /// that was split, so one click can blur them all.
-    private var otherPieces: [Item] {
-        guard case .media(let id, _) = item.content else { return [] }
-        return session.video.layers.flatMap(\.items).filter { other in
-            guard other.id != item.id, case .media(let otherID, _) = other.content else { return false }
-            return otherID == id
-        }
-    }
 
     /// Blur behind the person in a camera video on a layer (like a scene's), e.g. a take
     /// recorded along to the scenes. It stays locked to its take.
     private var blurSection: some View {
         let blur = item.blur
         let radius = blur?.radius ?? Blur.defaultRadius
-        let others = otherPieces
+        let others = session.otherPieces(of: item)
         return InspectorSection(title: "Background blur") {
             Toggle("Blur the background", isOn: Binding(get: { blur != nil }, set: { on in
                 change(on ? "Blur background" : "Remove background blur") { $0.blur = on ? Blur(radius: radius) : nil }
@@ -195,13 +186,7 @@ struct MediaInspector: View {
                     Text("Every piece of it").font(.system(size: 11))
                     Spacer()
                     Button("Same for all") {
-                        // This item's setting on every piece of the recording, as one undo step.
-                        let ops = ([item] + others).map { piece -> EditOperation in
-                            var copy = piece
-                            copy.blur = blur
-                            return .updateItem(session.videoID, copy)
-                        }
-                        session.perform(ops, label: blur == nil ? "Remove background blur" : "Blur background")
+                        session.setBlur(blur, onEveryPieceOf: item)
                     }
                     .disabled(others.allSatisfy { $0.blur == blur })
                     .help("Give all \(others.count + 1) pieces of this recording on the timeline the same blur")

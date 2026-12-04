@@ -187,3 +187,21 @@ import EditorCore
         for key in ["x", "a", "1", " "] { #expect(!session.handleShortcutKey(key)) }
     }
 }
+
+/// Item edits that used to be written inside the inspector views.
+@MainActor
+@Suite struct ItemEditTests {
+    @Test func pinningToTimeAndBackKeepsTheTimes() throws {
+        let session = sampleSession()
+        let id = try #require(SampleProject.titleItem(in: session.project))
+        let before = try #require(session.resolved.itemTimes[id])
+        session.setMoveWithSpeech(try #require(session.video.item(id)?.item), false)
+        let pinned = try #require(session.video.item(id)?.item)
+        #expect(pinned.start.isAbsolute && pinned.end.isAbsolute)
+        session.setMoveWithSpeech(pinned, true)
+        let attached = try #require(session.video.item(id)?.item)
+        #expect(!attached.start.isAbsolute)
+        let after = try #require(session.resolved.itemTimes[id])
+        #expect(abs(after.start - before.start) < 0.001 && abs(after.end - before.end) < 0.001)
+    }
+}

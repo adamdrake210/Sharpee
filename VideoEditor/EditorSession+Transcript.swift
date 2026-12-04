@@ -1,8 +1,7 @@
 import AppKit
 import EditorCore
 
-/// Small helpers the transcript pane needs from the session. Kept in an extension (rather than
-/// in `EditorSession.swift`) so the transcript branch doesn't collide with other panes' edits.
+/// Session helpers for the transcript: pausing, copying the script and chapters.
 extension EditorSession {
     /// K: pause (does nothing if already paused).
     func pausePlayback() {
