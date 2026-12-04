@@ -7,14 +7,14 @@ import EditorCore
 extension EditorSession {
     /// The loudness the export aims for, in LUFS.
     static var loudnessTarget: Double {
-        get { UserDefaults.standard.object(forKey: "LoudnessTarget") as? Double ?? -14 }
-        set { UserDefaults.standard.set(newValue, forKey: "LoudnessTarget") }
+        get { UserDefaults.app.object(forKey: "LoudnessTarget") as? Double ?? -14 }
+        set { UserDefaults.app.set(newValue, forKey: "LoudnessTarget") }
     }
 
     /// Whether the export is made YouTube-ready.
     var youTubeLoudness: Bool {
         // (also set by the toolbar meter and the Export popover)
-        UserDefaults.standard.object(forKey: "YouTubeLoudness") as? Bool ?? true
+        UserDefaults.app.object(forKey: "YouTubeLoudness") as? Bool ?? true
     }
 }
 

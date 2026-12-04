@@ -198,13 +198,13 @@ struct ShortBriefSheet: View {
 @MainActor
 enum ShortsSettings {
     static var tightenPauses: Bool {
-        get { UserDefaults.standard.object(forKey: "ShortsTightenPauses") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "ShortsTightenPauses") }
+        get { UserDefaults.app.object(forKey: "ShortsTightenPauses") as? Bool ?? true }
+        set { UserDefaults.app.set(newValue, forKey: "ShortsTightenPauses") }
     }
     /// The longest pause left between words, in seconds.
     static var longestPause: Double {
-        get { UserDefaults.standard.object(forKey: "ShortsLongestPause") as? Double ?? 0.1 }
-        set { UserDefaults.standard.set(newValue, forKey: "ShortsLongestPause") }
+        get { UserDefaults.app.object(forKey: "ShortsLongestPause") as? Double ?? 0.1 }
+        set { UserDefaults.app.set(newValue, forKey: "ShortsLongestPause") }
     }
 }
 

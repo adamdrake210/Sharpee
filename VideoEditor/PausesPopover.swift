@@ -9,9 +9,9 @@ struct PausesPopover: View {
     @Environment(\.dismiss) private var dismiss
 
     // Remembered between uses.
-    @AppStorage("PausesMinimum") private var minimum = 1.0
-    @AppStorage("PausesRemove") private var remove = false
-    @AppStorage("PausesLength") private var length = 0.4
+    @AppStorage("PausesMinimum", store: .app) private var minimum = 1.0
+    @AppStorage("PausesRemove", store: .app) private var remove = false
+    @AppStorage("PausesLength", store: .app) private var length = 0.4
 
     private var target: Double { remove ? 0 : length }
 

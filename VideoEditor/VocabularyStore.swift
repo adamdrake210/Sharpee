@@ -9,10 +9,10 @@ enum VocabularyStore {
 
     static var vocabulary: Vocabulary {
         get {
-            guard let data = UserDefaults.standard.data(forKey: key) else { return Vocabulary() }
+            guard let data = UserDefaults.app.data(forKey: key) else { return Vocabulary() }
             return (try? JSONDecoder().decode(Vocabulary.self, from: data)) ?? Vocabulary()
         }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: key) }
+        set { UserDefaults.app.set(try? JSONEncoder().encode(newValue), forKey: key) }
     }
 }
 

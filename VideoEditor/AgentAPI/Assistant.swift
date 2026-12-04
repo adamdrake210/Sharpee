@@ -211,7 +211,7 @@ nonisolated struct AssistantClient {
     }
 
     /// A stand-in server for testing (`-AssistantURL`), instead of the real API.
-    static var testURL: URL? { UserDefaults.standard.string(forKey: "AssistantURL").flatMap(URL.init(string:)) }
+    static var testURL: URL? { UserDefaults.app.string(forKey: "AssistantURL").flatMap(URL.init(string:)) }
 
     func send(_ body: Data) async throws -> Data {
         var req = URLRequest(url: Self.testURL ?? URL(string: "https://api.anthropic.com/v1/messages")!)

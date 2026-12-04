@@ -11,10 +11,10 @@ enum TitleLibrary {
     /// Saved styles (in the order saved). A saved style with a built-in name replaces it.
     static var saved: [TitleStyle] {
         get {
-            guard let data = UserDefaults.standard.data(forKey: savedKey) else { return [] }
+            guard let data = UserDefaults.app.data(forKey: savedKey) else { return [] }
             return (try? JSONDecoder().decode([TitleStyle].self, from: data)) ?? []
         }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: savedKey) }
+        set { UserDefaults.app.set(try? JSONEncoder().encode(newValue), forKey: savedKey) }
     }
 
     /// Every style to choose from: built-ins first, then saved ones.
@@ -37,7 +37,7 @@ enum TitleLibrary {
 
     static func delete(_ name: String) {
         saved.removeAll { $0.name == name }
-        if UserDefaults.standard.string(forKey: defaultKey) == name { UserDefaults.standard.removeObject(forKey: defaultKey) }
+        if UserDefaults.app.string(forKey: defaultKey) == name { UserDefaults.app.removeObject(forKey: defaultKey) }
     }
 
     /// "Title style 1", "Title style 2"…: the first name not taken.
@@ -49,10 +49,10 @@ enum TitleLibrary {
 
     /// The style new titles get (Bold lower · yellow until one is chosen).
     static var defaultStyle: TitleStyle {
-        style(named: UserDefaults.standard.string(forKey: defaultKey)) ?? .yellowTile
+        style(named: UserDefaults.app.string(forKey: defaultKey)) ?? .yellowTile
     }
 
-    static func setDefault(_ name: String) { UserDefaults.standard.set(name, forKey: defaultKey) }
+    static func setDefault(_ name: String) { UserDefaults.app.set(name, forKey: defaultKey) }
 
     static func isDefault(_ name: String) -> Bool { defaultStyle.name == name }
 }
@@ -73,7 +73,7 @@ extension EditorSession {
     /// The in/out animations new titles get: the ones chosen last (Pop in, Fade out at first).
     static var lastTitleAnimation: (in: TextAnimation?, out: TextAnimation?) {
         get {
-            let d = UserDefaults.standard
+            let d = UserDefaults.app
             func read(_ key: String, _ fallback: TextAnimation) -> TextAnimation? {
                 guard let raw = d.string(forKey: key) else { return fallback }
                 return TextAnimation(rawValue: raw)          // "none" → nil
@@ -81,8 +81,8 @@ extension EditorSession {
             return (read("TitleLastIn", .pop), read("TitleLastOut", .fade))
         }
         set {
-            UserDefaults.standard.set(newValue.in?.rawValue ?? "none", forKey: "TitleLastIn")
-            UserDefaults.standard.set(newValue.out?.rawValue ?? "none", forKey: "TitleLastOut")
+            UserDefaults.app.set(newValue.in?.rawValue ?? "none", forKey: "TitleLastIn")
+            UserDefaults.app.set(newValue.out?.rawValue ?? "none", forKey: "TitleLastOut")
         }
     }
 

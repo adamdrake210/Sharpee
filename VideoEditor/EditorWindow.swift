@@ -95,8 +95,8 @@ final class EditorSplitController: NSSplitViewController {
     /// handoff's laptop defaults. After that, `autosaveName` restores Adam's own sizes.
     private func applyDefaultSizesOnFirstLaunch() {
         let key = "EditorDefaultSizesApplied"
-        guard !UserDefaults.standard.bool(forKey: key) else { return }
-        UserDefaults.standard.set(true, forKey: key)
+        guard !UserDefaults.app.bool(forKey: key) else { return }
+        UserDefaults.app.set(true, forKey: key)
         // Big windows (external displays) get the handoff's larger defaults.
         let large = splitView.bounds.width >= 2200
         let library = large ? Theme.External.library : Theme.Laptop.library

@@ -20,8 +20,11 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
   persistence. Foundation + Observation only. `cd Packages/EditorCore && swift test`.
 - `VideoEditor/`: the app target (synchronized folder: new files are picked up automatically).
 - `VideoEditorTests/`: app tests (Swift Testing), hosted in Sharpee with `AppState.isRunningTests`
-  keeping it inert. `xcodebuild test ... -only-testing:VideoEditorTests` (see README).
-  Add a regression test with every app-side bug fix.
+  keeping it inert (no window content, no project, no agent server). `xcodebuild test ...
+  -only-testing:VideoEditorTests` (see README). Add a regression test with every app-side bug
+  fix, and a test for every new agent tool (`AgentToolTests.swift`: result, edit, refusals).
+- Settings: always `UserDefaults.app` (and `@AppStorage(..., store: .app)`), never `.standard`:
+  under tests it's a throwaway set with temporary projects/library/skills folders.
 - `VideoEditor.xcodeproj`: links EditorCore as a local package.
 
 ## Rules

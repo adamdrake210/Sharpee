@@ -10,7 +10,7 @@ enum EndCardStore {
     private static let key = "EndCard"
 
     static var card: EndCard {
-        guard let data = UserDefaults.standard.data(forKey: key),
+        guard let data = UserDefaults.app.data(forKey: key),
               let card = try? JSONDecoder().decode(EndCard.self, from: data) else { return EndCard() }
         return card
     }
@@ -21,7 +21,7 @@ enum EndCardStore {
 /// as a scene, with the two lines as titles centred on a Short's frame.
 enum EndCardRenderer {
     static var folder: URL {
-        if let path = UserDefaults.standard.string(forKey: "EndCardsFolder") {
+        if let path = UserDefaults.app.string(forKey: "EndCardsFolder") {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
         return URL.applicationSupportDirectory.appending(path: "VideoEditor/EndCards")

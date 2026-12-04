@@ -11,10 +11,10 @@ import EditorCore
 struct ExportPanel: View {
     let session: EditorSession
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("ExportCodec") private var codec = ExportCodec.h264.rawValue
-    @AppStorage("ExportSubtitles") private var subtitles = true
-    @AppStorage("YouTubeLoudness") private var youTubeReady = true
-    @AppStorage("LoudnessTarget") private var target = -14.0
+    @AppStorage("ExportCodec", store: .app) private var codec = ExportCodec.h264.rawValue
+    @AppStorage("ExportSubtitles", store: .app) private var subtitles = true
+    @AppStorage("YouTubeLoudness", store: .app) private var youTubeReady = true
+    @AppStorage("LoudnessTarget", store: .app) private var target = -14.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

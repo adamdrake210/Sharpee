@@ -19,7 +19,7 @@ final class AppState {
     /// New projects go here by default (design doc §3.1; a setting later, PROJ-004).
     /// (`-projectsFolder <path>` overrides it, for testing.)
     static var projectsFolder: URL {
-        UserDefaults.standard.string(forKey: "projectsFolder").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
+        UserDefaults.app.string(forKey: "projectsFolder").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
             ?? URL.moviesDirectory.appending(path: "VideoEditor")
     }
     private static let lastProjectKey = "LastProjectPath"
@@ -31,7 +31,7 @@ final class AppState {
     init() {
         if Self.isRunningTests { session = EditorSession.sample(); return }
         // Reopen the last project, or show the sample from the mockups.
-        if let path = UserDefaults.standard.string(forKey: Self.lastProjectKey),
+        if let path = UserDefaults.app.string(forKey: Self.lastProjectKey),
            let project = try? ProjectStore.load(from: URL(fileURLWithPath: path)) {
             session = EditorSession(project: project, package: URL(fileURLWithPath: path))
             session.reattachTakeCompanions()
@@ -100,7 +100,7 @@ final class AppState {
         }
         if isOpen {
             session.projectMoved(to: target, name: clean)
-            UserDefaults.standard.set(target.path, forKey: Self.lastProjectKey)
+            UserDefaults.app.set(target.path, forKey: Self.lastProjectKey)
         } else if var project = try? ProjectStore.load(from: target) {
             project.name = clean
             try? ProjectStore.save(project, to: target)
@@ -111,7 +111,7 @@ final class AppState {
 
     /// After the open project was moved to the Trash: nothing real is open any more.
     func closeProject() {
-        UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
+        UserDefaults.app.removeObject(forKey: Self.lastProjectKey)
         session.close()
         session = EditorSession.sample()
         showingHome = true
@@ -200,7 +200,7 @@ final class AppState {
     /// File ▸ Open Sample Project
     func openSample() {
         guard canLeaveProject() else { return }
-        UserDefaults.standard.removeObject(forKey: Self.lastProjectKey)
+        UserDefaults.app.removeObject(forKey: Self.lastProjectKey)
         show(EditorSession.sample())
     }
 
@@ -227,7 +227,7 @@ final class AppState {
         session.reattachTakeCompanions()
         showingHome = false
         if let url = newSession.packageURL, !Self.isRunningTests {
-            UserDefaults.standard.set(url.path, forKey: Self.lastProjectKey)
+            UserDefaults.app.set(url.path, forKey: Self.lastProjectKey)
             ProjectIndex.noteOpened(url)
         }
     }

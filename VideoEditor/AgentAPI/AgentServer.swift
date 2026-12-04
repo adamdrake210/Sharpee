@@ -29,21 +29,21 @@ final class AgentServer {
     // MARK: Settings (in the app's preferences; `-AgentPort` / `-AgentToken` override them for tests)
 
     static var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: "AgentAPIEnabled") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "AgentAPIEnabled") }
+        get { UserDefaults.app.object(forKey: "AgentAPIEnabled") as? Bool ?? true }
+        set { UserDefaults.app.set(newValue, forKey: "AgentAPIEnabled") }
     }
     static var port: UInt16 {
-        get { UInt16(UserDefaults.standard.integer(forKey: "AgentPort")).nonZero ?? 47800 }
-        set { UserDefaults.standard.set(Int(newValue), forKey: "AgentPort") }
+        get { UInt16(UserDefaults.app.integer(forKey: "AgentPort")).nonZero ?? 47800 }
+        set { UserDefaults.app.set(Int(newValue), forKey: "AgentPort") }
     }
     /// A random secret made on first use. Agents send it as `Authorization: Bearer <token>`.
     static var token: String {
-        if let t = UserDefaults.standard.string(forKey: "AgentToken"), !t.isEmpty { return t }
+        if let t = UserDefaults.app.string(forKey: "AgentToken"), !t.isEmpty { return t }
         let t = (0..<24).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
-        UserDefaults.standard.set(t, forKey: "AgentToken")
+        UserDefaults.app.set(t, forKey: "AgentToken")
         return t
     }
-    static func newToken() { UserDefaults.standard.removeObject(forKey: "AgentToken"); _ = token }
+    static func newToken() { UserDefaults.app.removeObject(forKey: "AgentToken"); _ = token }
 
     static var mcpURL: String { "http://127.0.0.1:\(port)/mcp" }
     /// The command that connects Claude Code (shown in Settings to copy).

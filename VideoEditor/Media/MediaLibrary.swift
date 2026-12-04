@@ -52,7 +52,7 @@ final class MediaLibrary {
     // MARK: The folder
 
     static var folder: URL {
-        if let path = UserDefaults.standard.string(forKey: "libraryFolder") {
+        if let path = UserDefaults.app.string(forKey: "libraryFolder") {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
         return FileManager.default.homeDirectoryForCurrentUser.appending(path: "Movies/VideoEditor/Library")
@@ -64,7 +64,7 @@ final class MediaLibrary {
     }
 
     static func setFolder(_ url: URL) {
-        UserDefaults.standard.set(url.path, forKey: "libraryFolder")
+        UserDefaults.app.set(url.path, forKey: "libraryFolder")
         shared.startWatching()
     }
 

@@ -110,7 +110,7 @@ final class PlaybackEngine {
             problem = nil
             watchEnd(of: item)
             watchStatus(of: item)
-            if let path = UserDefaults.standard.string(forKey: "testValidateTo") {
+            if let path = UserDefaults.app.string(forKey: "testValidateTo") {
                 CompositionCheck.write(videoComposition, asset: composition, to: path)
             }
             player.replaceCurrentItem(with: item)

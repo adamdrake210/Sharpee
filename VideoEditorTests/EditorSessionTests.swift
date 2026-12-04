@@ -1,0 +1,111 @@
+import Foundation
+import Testing
+import EditorCore
+@testable import VideoEditor
+
+/// The editor session: what's allowed when (export, renaming), saving, and settings that
+/// change what an edit does.
+@MainActor
+@Suite struct EditorSessionTests {
+    @Test func theTestsUseTheirOwnFolders() {
+        #expect(AppState.projectsFolder.path.hasPrefix(UserDefaults.testFolder.path))
+        #expect(MediaLibrary.folder.path.hasPrefix(UserDefaults.testFolder.path))
+        #expect(SkillStore.folder.path.hasPrefix(UserDefaults.testFolder.path))
+        #expect(UserDefaults.app !== UserDefaults.standard)
+    }
+
+    @Test func exportBlockersSayWhyNot() throws {
+        #expect(sampleSession().exportBlocker == "Open or create a project to export.")
+
+        let empty = try savedSession(Project.empty(name: "Empty"))
+        defer { removeProject(empty) }
+        #expect(empty.exportBlocker == "The video is empty.")
+
+        let (sample, _) = SampleProject.make()
+        let session = try savedSession(sample)
+        defer { removeProject(session) }
+        session.exportProgress = 0.5
+        #expect(session.exportBlocker == "An export is already running.")
+        #expect(session.busyWithFiles == "an export")
+        session.exportProgress = nil
+        session.cleaningVoice[session.project.sources[0].id] = 0.2
+        #expect(session.exportBlocker?.contains("Studio Sound") == true)
+        #expect(session.busyWithFiles == "Studio Sound")
+    }
+
+    @Test func editsAreSavedAndLogged() async throws {
+        let (sample, _) = SampleProject.make()
+        let session = try savedSession(sample)
+        defer { removeProject(session) }
+        let package = try #require(session.packageURL)
+        session.perform(.addMarker(session.videoID, Marker(at: .absolute(2), note: "saved?")), label: "Add marker")
+
+        #expect(await waitUntil { ((try? ProjectStore.load(from: package))?.videos[0].markers.count ?? 0) == 1 })
+        let log = try String(contentsOf: package.appending(path: "log/operations.jsonl"), encoding: .utf8)
+        #expect(log.contains("Add marker"))
+
+        session.undo()                                   // undo is saved too
+        #expect(await waitUntil { (try? ProjectStore.load(from: package))?.videos[0].markers.isEmpty == true })
+        session.redo()
+        #expect(session.video.markers.count == 1)
+    }
+
+    @Test func aNewShortIsTightenedOnlyWhenTheSettingIsOn() throws {
+        func shortLength(tighten: Bool) throws -> Double {
+            UserDefaults.app.set(tighten, forKey: "ShortsTightenPauses")
+            defer { UserDefaults.app.removeObject(forKey: "ShortsTightenPauses") }
+            let session = sampleSession()
+            let id = try #require(session.newShort(ranges: [TimeRange(0, 30)], name: "S"))
+            #expect(session.videoID == id && session.video.kind == .short)
+            return session.duration
+        }
+        let loose = try shortLength(tighten: false)
+        let tight = try shortLength(tighten: true)
+        #expect(abs(loose - 30) < 0.05)                  // exactly the stretch
+        #expect(tight < loose)
+    }
+
+    @Test func aShortNeedsASelection() {
+        let session = sampleSession()
+        session.newShortFromSelection()
+        #expect(session.lastError?.contains("Select the words") == true)
+        #expect(session.project.videos.count == 1)
+    }
+}
+
+/// Renaming projects (Home ▸ Rename, or the title in the toolbar).
+@MainActor
+@Suite struct RenameProjectTests {
+    @Test func renamingTheOpenProjectMovesItsFolderAndKeepsItOpen() throws {
+        let app = AppState()
+        let session = try savedSession(Project.empty(name: "Old"))
+        defer { removeProject(session); removeProject(app.session) }
+        app.open(try #require(session.packageURL))
+        let opened = app.session
+        let target = try app.renameProject(at: try #require(opened.packageURL), to: "New: name/with slashes")
+
+        #expect(target.lastPathComponent == "New- name-with slashes.\(ProjectStore.fileExtension)")
+        #expect(app.session === opened)                   // still open, with its undo history
+        #expect(app.isOpen(target))
+        #expect(FileManager.default.fileExists(atPath: target.path))
+        #expect(opened.project.name == "New- name-with slashes")
+    }
+
+    @Test func renamingIsRefusedOnAClashOrWhileBusy() throws {
+        let app = AppState()
+        let a = try savedSession(Project.empty(name: "Taken"))
+        let b = try savedSession(Project.empty(name: "Other"))
+        defer { removeProject(a); removeProject(b); removeProject(app.session) }
+        let bURL = try #require(b.packageURL)
+        // a's folder has a UUID in its name; rename it to a plain name first, then clash with it.
+        let plain = try app.renameProject(at: try #require(a.packageURL), to: "Taken")
+        #expect(throws: (any Error).self) { try app.renameProject(at: bURL, to: "Taken") }
+        #expect(FileManager.default.fileExists(atPath: bURL.path))
+        try? FileManager.default.removeItem(at: plain)
+
+        app.open(bURL)
+        app.session.exportProgress = 0.5
+        #expect(throws: (any Error).self) { try app.renameProject(at: bURL, to: "Busy") }
+        app.session.exportProgress = nil
+    }
+}

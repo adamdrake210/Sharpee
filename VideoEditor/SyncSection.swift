@@ -14,7 +14,7 @@ extension EditorSession {
     /// The delay the recorder's clap check measured, for a one-click fix (the biggest if
     /// several cameras were checked; nil if none were).
     static var measuredPictureDelay: Double? {
-        let delays = UserDefaults.standard.dictionary(forKey: "RecorderPictureDelays") as? [String: Double] ?? [:]
+        let delays = UserDefaults.app.dictionary(forKey: "RecorderPictureDelays") as? [String: Double] ?? [:]
         return delays.values.filter { $0 > 0.01 }.max()
     }
 }

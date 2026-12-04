@@ -12,7 +12,11 @@ struct VideoEditorApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if app.showingHome {
+                if AppState.isRunningTests {
+                    // Running the unit tests: no editor (its panes would save their sizes in
+                    // Adam's real settings, which AppKit writes to directly).
+                    Text("Running tests…")
+                } else if app.showingHome {
                     // All projects (the house button in the toolbar).
                     HomeView()
                 } else {
@@ -69,7 +73,7 @@ struct EditorRootView: View {
                     LaunchOptions.apply(to: NSApp.windows.first { $0.isVisible })
                     LaunchOptions.applyMedia(app)
                     // -testSettings YES: opens the Settings window (for screenshots).
-                    if UserDefaults.standard.bool(forKey: "testSettings") { openSettings() }
+                    if UserDefaults.app.bool(forKey: "testSettings") { openSettings() }
                 }
             }
             .alert("Export finished", isPresented: Binding(get: { session.exportedFile != nil },
@@ -248,12 +252,12 @@ enum LaunchOptions {
     static func applyMedia(_ app: AppState) {
         // -testFontFile font.ttf: makes that font usable by this run of the app only (nothing is
         // installed), e.g. to test the end card in Manrope.
-        if let path = UserDefaults.standard.string(forKey: "testFontFile") {
+        if let path = UserDefaults.app.string(forKey: "testFontFile") {
             CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: (path as NSString).expandingTildeInPath) as CFURL, .process, nil)
         }
         guard !mediaApplied else { return }
         mediaApplied = true
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.app
         Task {
             // -testVocabulary "Kipsta;Česko=Čechách": the vocabulary to use (term=misheard,…).
             if let spec = defaults.string(forKey: "testVocabulary") {
@@ -510,7 +514,7 @@ enum LaunchOptions {
                     try? FileManager.default.copyItem(at: package, to: copy)
                 }
                 ProjectIndex.noteOpened(URL(fileURLWithPath: "/Volumes/Old Drive/Prague walk.vedproj"))
-                UserDefaults.standard.set(mode, forKey: "HomeViewMode")
+                UserDefaults.app.set(mode, forKey: "HomeViewMode")
                 app.goHome()
             }
             // -testListDevices file.txt: writes the cameras and microphones the recorder offers
@@ -764,7 +768,7 @@ enum LaunchOptions {
     }
 
     static func apply(to window: NSWindow?) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.app
         if let size = defaults.string(forKey: "windowSize")?.split(separator: "x").compactMap({ Double($0) }),
            size.count == 2, let window {
             window.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true)

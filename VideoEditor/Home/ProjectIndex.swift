@@ -41,8 +41,8 @@ final class ProjectIndex {
 
     /// Projects opened from outside the projects folder, most recent first.
     static var recents: [String] {
-        get { UserDefaults.standard.stringArray(forKey: recentsKey) ?? [] }
-        set { UserDefaults.standard.set(Array(newValue.prefix(50)), forKey: recentsKey) }
+        get { UserDefaults.app.stringArray(forKey: recentsKey) ?? [] }
+        set { UserDefaults.app.set(Array(newValue.prefix(50)), forKey: recentsKey) }
     }
 
     /// Remembers a project that was opened (so it's listed even if it's somewhere else).

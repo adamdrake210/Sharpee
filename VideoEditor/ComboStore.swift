@@ -13,7 +13,7 @@ final class ComboStore {
     private(set) var combos: [Combo] = []
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
+        if let data = UserDefaults.app.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([Combo].self, from: data) {
             combos = saved
         }
@@ -25,16 +25,16 @@ final class ComboStore {
     /// inserted anywhere and changed like any combo. Only once: a deleted combo stays deleted.
     private func addEndCardOnce() {
         let done = "EndCardComboMade"
-        guard !UserDefaults.standard.bool(forKey: done) else { return }
+        guard !UserDefaults.app.bool(forKey: done) else { return }
         if !combos.contains(where: { $0.name == EndCard.comboName }), let combo = EndCardRenderer.makeCombo(from: EndCardStore.card) {
             combos.append(combo)
             save()
         }
-        UserDefaults.standard.set(true, forKey: done)
+        UserDefaults.app.set(true, forKey: done)
     }
 
     private func save() {
-        UserDefaults.standard.set(try? JSONEncoder().encode(combos), forKey: Self.key)
+        UserDefaults.app.set(try? JSONEncoder().encode(combos), forKey: Self.key)
     }
 
     func combo(_ id: UUID) -> Combo? { combos.first { $0.id == id } }

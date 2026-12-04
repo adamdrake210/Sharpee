@@ -70,17 +70,17 @@ final class Recorder {
     private(set) var diskWarning: String?
 
     // The choices, remembered between recordings.
-    var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: "RecorderMode") ?? "") ?? .camera {
-        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "RecorderMode"); if oldValue != mode { reopen() } }
+    var mode: Mode = Mode(rawValue: UserDefaults.app.string(forKey: "RecorderMode") ?? "") ?? .camera {
+        didSet { UserDefaults.app.set(mode.rawValue, forKey: "RecorderMode"); if oldValue != mode { reopen() } }
     }
-    var cameraID: String? { didSet { UserDefaults.standard.set(cameraID, forKey: "RecorderCamera"); restartPreview() } }
-    var micID: String? { didSet { UserDefaults.standard.set(micID, forKey: "RecorderMic"); restartPreview() } }
+    var cameraID: String? { didSet { UserDefaults.app.set(cameraID, forKey: "RecorderCamera"); restartPreview() } }
+    var micID: String? { didSet { UserDefaults.app.set(micID, forKey: "RecorderMic"); restartPreview() } }
     var displayID: CGDirectDisplayID? {
-        didSet { UserDefaults.standard.set(displayID.map { Int($0) }, forKey: "RecorderDisplay"); restartPreview() }
+        didSet { UserDefaults.app.set(displayID.map { Int($0) }, forKey: "RecorderDisplay"); restartPreview() }
     }
     /// An app or window to record instead of the whole display (nil: the display `displayID`).
-    var appOrWindow: ScreenCapture.Target? = UserDefaults.standard.string(forKey: "RecorderAppOrWindow").flatMap(ScreenCapture.Target.init(key:)) {
-        didSet { UserDefaults.standard.set(appOrWindow?.key, forKey: "RecorderAppOrWindow"); if oldValue != appOrWindow { restartPreview() } }
+    var appOrWindow: ScreenCapture.Target? = UserDefaults.app.string(forKey: "RecorderAppOrWindow").flatMap(ScreenCapture.Target.init(key:)) {
+        didSet { UserDefaults.app.set(appOrWindow?.key, forKey: "RecorderAppOrWindow"); if oldValue != appOrWindow { restartPreview() } }
     }
 
     /// What the screen picker shows and sets: a display, an app or a window.
@@ -101,19 +101,19 @@ final class Recorder {
         apps = found.apps
         windows = found.windows
     }
-    var placement: RecordingPlacement = RecordingPlacement(rawValue: UserDefaults.standard.string(forKey: "RecorderPlacement") ?? "") ?? .scene {
-        didSet { UserDefaults.standard.set(placement.rawValue, forKey: "RecorderPlacement") }
+    var placement: RecordingPlacement = RecordingPlacement(rawValue: UserDefaults.app.string(forKey: "RecorderPlacement") ?? "") ?? .scene {
+        didSet { UserDefaults.app.set(placement.rawValue, forKey: "RecorderPlacement") }
     }
-    var sound: RecordingSound = RecordingSound(rawValue: UserDefaults.standard.string(forKey: "RecorderSound") ?? "") ?? .keepScene {
-        didSet { UserDefaults.standard.set(sound.rawValue, forKey: "RecorderSound") }
+    var sound: RecordingSound = RecordingSound(rawValue: UserDefaults.app.string(forKey: "RecorderSound") ?? "") ?? .keepScene {
+        didSet { UserDefaults.app.set(sound.rawValue, forKey: "RecorderSound") }
     }
     /// Recording the screen along to playback (REC-010): from where, and (with a selection) to where.
     struct OverPlayback: Equatable { var start: Double; var end: Double? }
     var overPlayback: OverPlayback?
     /// The microphone while recording over playback: off unless switched on (it would pick up
     /// the playback from the speakers; headphones help).
-    var overPlaybackMic: Bool = UserDefaults.standard.bool(forKey: "RecorderOverPlaybackMic") {
-        didSet { UserDefaults.standard.set(overPlaybackMic, forKey: "RecorderOverPlaybackMic"); restartPreview() }
+    var overPlaybackMic: Bool = UserDefaults.app.bool(forKey: "RecorderOverPlaybackMic") {
+        didSet { UserDefaults.app.set(overPlaybackMic, forKey: "RecorderOverPlaybackMic"); restartPreview() }
     }
     /// When playback and the take started (host-clock seconds), recording over playback.
     @ObservationIgnored private(set) var playbackHostStart: Double = 0
@@ -122,8 +122,8 @@ final class Recorder {
 
     /// Also record the sound the Mac is playing (a video in the browser, music, another app), as
     /// a separate sound file placed on a "Computer sound" layer, in any mode.
-    var computerSound: Bool = UserDefaults.standard.bool(forKey: "RecorderComputerSound") {
-        didSet { UserDefaults.standard.set(computerSound, forKey: "RecorderComputerSound"); if oldValue != computerSound { reopen() } }
+    var computerSound: Bool = UserDefaults.app.bool(forKey: "RecorderComputerSound") {
+        didSet { UserDefaults.app.set(computerSound, forKey: "RecorderComputerSound"); if oldValue != computerSound { reopen() } }
     }
     /// The computer's sound level in dB (for its meter).
     private(set) var computerLevel: Float = -120
@@ -131,7 +131,7 @@ final class Recorder {
     /// How late each camera's pictures arrive (seconds, by camera ID), measured with a clap:
     /// an iPhone over Continuity Camera is a few hundred milliseconds behind a USB microphone.
     private(set) var pictureDelays: [String: Double] =
-        UserDefaults.standard.dictionary(forKey: "RecorderPictureDelays") as? [String: Double] ?? [:]
+        UserDefaults.app.dictionary(forKey: "RecorderPictureDelays") as? [String: Double] ?? [:]
 
     /// The chosen camera's delay; recordings from it have their pictures moved this much earlier.
     var pictureDelay: Double {
@@ -139,7 +139,7 @@ final class Recorder {
         set {
             guard let cameraID else { return }
             pictureDelays[cameraID] = (newValue * 100).rounded() / 100
-            UserDefaults.standard.set(pictureDelays, forKey: "RecorderPictureDelays")
+            UserDefaults.app.set(pictureDelays, forKey: "RecorderPictureDelays")
             capture?.pictureDelay = mode.usesCamera ? pictureDelay : 0
         }
     }
@@ -149,20 +149,20 @@ final class Recorder {
     private(set) var syncCheck: SyncCheckState = .idle
 
     /// Voice only: the footage's sound under the voiceover.
-    var footageSound: FootageSound = FootageSound(rawValue: UserDefaults.standard.string(forKey: "RecorderFootageSound") ?? "") ?? .lower {
-        didSet { UserDefaults.standard.set(footageSound.rawValue, forKey: "RecorderFootageSound") }
+    var footageSound: FootageSound = FootageSound(rawValue: UserDefaults.app.string(forKey: "RecorderFootageSound") ?? "") ?? .lower {
+        didSet { UserDefaults.app.set(footageSound.rawValue, forKey: "RecorderFootageSound") }
     }
     /// Voice only: hear the video while recording (needs headphones, or the microphone picks
     /// it up). Off: it plays silently, so you can still watch it to time your words.
-    var hearVideo: Bool = UserDefaults.standard.bool(forKey: "RecorderHearVideo") {
-        didSet { UserDefaults.standard.set(hearVideo, forKey: "RecorderHearVideo") }
+    var hearVideo: Bool = UserDefaults.app.bool(forKey: "RecorderHearVideo") {
+        didSet { UserDefaults.app.set(hearVideo, forKey: "RecorderHearVideo") }
     }
     /// The video is playing along with the take (recording over playback, or a voiceover).
     @ObservationIgnored private var playingAlong = false
 
     /// Hide the editor while recording the screen (REC-008).
-    var hideWindow: Bool = UserDefaults.standard.object(forKey: "RecorderHideWindow") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(hideWindow, forKey: "RecorderHideWindow") }
+    var hideWindow: Bool = UserDefaults.app.object(forKey: "RecorderHideWindow") as? Bool ?? true {
+        didSet { UserDefaults.app.set(hideWindow, forKey: "RecorderHideWindow") }
     }
 
     /// The live camera (for the preview) and the screen capture.
@@ -188,9 +188,9 @@ final class Recorder {
     static let lowDisk: Int64 = 2_000_000_000, criticalDisk: Int64 = 300_000_000
 
     init() {
-        cameraID = UserDefaults.standard.string(forKey: "RecorderCamera")
-        micID = UserDefaults.standard.string(forKey: "RecorderMic")
-        displayID = (UserDefaults.standard.object(forKey: "RecorderDisplay") as? Int).map { CGDirectDisplayID($0) }
+        cameraID = UserDefaults.app.string(forKey: "RecorderCamera")
+        micID = UserDefaults.app.string(forKey: "RecorderMic")
+        displayID = (UserDefaults.app.object(forKey: "RecorderDisplay") as? Int).map { CGDirectDisplayID($0) }
     }
 
     var isRecording: Bool { phase == .recording || phase == .paused || phase == .finishing }
@@ -578,7 +578,7 @@ final class Recorder {
         case .screenAndCamera: testSources = [TestPatternSource(width: 2880, height: 1800, withSound: false), TestPatternSource()]
         case .screenOnly:
             // -testScreenSize 1000x1600: a pretend window instead of a display.
-            let size = (UserDefaults.standard.string(forKey: "testScreenSize") ?? "2880x1800").split(separator: "x").compactMap { Int($0) }
+            let size = (UserDefaults.app.string(forKey: "testScreenSize") ?? "2880x1800").split(separator: "x").compactMap { Int($0) }
             testSources = [TestPatternSource(width: size.first ?? 2880, height: size.last ?? 1800, withSound: true)]
         case .voice:
             // A tone for the microphone (its pictures are ignored by the sound-only file).

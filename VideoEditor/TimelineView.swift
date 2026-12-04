@@ -172,7 +172,7 @@ final class TimelineView: NSView {
         playheadClip.addSubview(playheadView)
         // -testDragItemEnd "Vanoce|1.5": after opening, drags the end of the first item whose
         // label starts with "Vanoce" 1.5 s to the left, through the same code as the mouse.
-        if let spec = UserDefaults.standard.string(forKey: "testDragItemEnd")?.split(separator: "|"), spec.count == 2,
+        if let spec = UserDefaults.app.string(forKey: "testDragItemEnd")?.split(separator: "|"), spec.count == 2,
            let seconds = Double(spec[1]) {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(6))

@@ -13,10 +13,10 @@ enum CaptionLibrary {
     /// Saved styles (newest last). A saved style with a built-in name replaces the built-in one.
     static var saved: [CaptionStyle] {
         get {
-            guard let data = UserDefaults.standard.data(forKey: savedKey) else { return [] }
+            guard let data = UserDefaults.app.data(forKey: savedKey) else { return [] }
             return (try? JSONDecoder().decode([CaptionStyle].self, from: data)) ?? []
         }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: savedKey) }
+        set { UserDefaults.app.set(try? JSONEncoder().encode(newValue), forKey: savedKey) }
     }
 
     /// Every style to choose from: built-ins first, then saved ones.
@@ -60,11 +60,11 @@ enum CaptionLibrary {
         case (false, true): .bold
         case (true, true): .shortsSubtitle
         }
-        return style(named: UserDefaults.standard.string(forKey: key(translated: translated, short: short))) ?? fallback
+        return style(named: UserDefaults.app.string(forKey: key(translated: translated, short: short))) ?? fallback
     }
 
     static func setDefault(_ name: String, translated: Bool, short: Bool) {
-        UserDefaults.standard.set(name, forKey: key(translated: translated, short: short))
+        UserDefaults.app.set(name, forKey: key(translated: translated, short: short))
     }
 
     static func isDefault(_ name: String, translated: Bool, short: Bool) -> Bool {
@@ -73,12 +73,12 @@ enum CaptionLibrary {
 
     /// The style new captions get (as spoken) and new translated subtitles get.
     static func defaultStyle(translated: Bool) -> CaptionStyle {
-        let name = UserDefaults.standard.string(forKey: translated ? subtitleKey : defaultKey)
+        let name = UserDefaults.app.string(forKey: translated ? subtitleKey : defaultKey)
         return style(named: name) ?? (translated ? .subtitle : .clean)
     }
 
     static func setDefault(_ name: String, translated: Bool) {
-        UserDefaults.standard.set(name, forKey: translated ? subtitleKey : defaultKey)
+        UserDefaults.app.set(name, forKey: translated ? subtitleKey : defaultKey)
     }
 
     static func isDefault(_ name: String, translated: Bool) -> Bool {

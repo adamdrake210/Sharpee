@@ -45,7 +45,7 @@ struct PreviewCanvas: View {
     /// While dragging the selected overlay: the new top-left, in normalised coordinates.
     @State private var dragPosition: CGPoint?
     /// The Shorts safe-zone guides are on (button below the preview).
-    @AppStorage("ShortsSafeZones") private var showSafeZones = false
+    @AppStorage("ShortsSafeZones", store: .app) private var showSafeZones = false
     /// While dragging a vertical Short's picture sideways: how far, in points.
     @State private var cropShift: CGFloat?
     /// While resizing an image or video by a handle: its new place and size.
@@ -814,7 +814,7 @@ struct ShortsSafeZones: View {
 /// The button below a Short's preview that shows or hides the safe-zone guides (off unless
 /// switched on: they're only a guide, and they cover the picture).
 struct SafeZonesToggle: View {
-    @AppStorage("ShortsSafeZones") private var on = false
+    @AppStorage("ShortsSafeZones", store: .app) private var on = false
     var body: some View {
         Button { on.toggle() } label: {
             Label("Guides", systemImage: on ? "rectangle.dashed" : "rectangle").labelStyle(.titleAndIcon)

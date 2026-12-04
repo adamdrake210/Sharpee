@@ -7,13 +7,13 @@ extension EditorSession {
     /// The zoom Z and the menu's first item give. Stored in the app's preferences.
     static var defaultZoom: Zoom {
         get {
-            let d = UserDefaults.standard
+            let d = UserDefaults.app
             return Zoom(amount: d.object(forKey: "ZoomAmount") as? Double ?? 1.11,
                         easeSeconds: d.object(forKey: "ZoomEase") as? Double ?? 0.4)
         }
         set {
-            UserDefaults.standard.set(newValue.amount, forKey: "ZoomAmount")
-            UserDefaults.standard.set(newValue.easeSeconds, forKey: "ZoomEase")
+            UserDefaults.app.set(newValue.amount, forKey: "ZoomAmount")
+            UserDefaults.app.set(newValue.easeSeconds, forKey: "ZoomEase")
         }
     }
 

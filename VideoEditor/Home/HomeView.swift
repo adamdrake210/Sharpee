@@ -10,8 +10,8 @@ struct HomeView: View {
     @Environment(AppState.self) private var app
     @State private var index = ProjectIndex()
     @State private var search = ""
-    @AppStorage("HomeViewMode") private var mode = "grid"
-    @AppStorage("HomeSort") private var sort = "recent"
+    @AppStorage("HomeViewMode", store: .app) private var mode = "grid"
+    @AppStorage("HomeSort", store: .app) private var sort = "recent"
     @State private var listOrder: [KeyPathComparator<ProjectSummary>] = [KeyPathComparator(\.sortModified, order: .reverse)]
     @State private var listSelection: ProjectSummary.ID?
     @State private var renaming: ProjectSummary?

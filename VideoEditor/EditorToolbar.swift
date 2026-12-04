@@ -348,8 +348,8 @@ struct HQToggle: View {
 /// the "Make YouTube-ready" switch.
 struct LoudnessMeter: View {
     let session: EditorSession
-    @AppStorage("YouTubeLoudness") private var youTubeReady = true
-    @AppStorage("LoudnessTarget") private var target = -14.0
+    @AppStorage("YouTubeLoudness", store: .app) private var youTubeReady = true
+    @AppStorage("LoudnessTarget", store: .app) private var target = -14.0
     @State private var showing = false
 
     private var lufs: Double? { session.playback?.mixLoudness }

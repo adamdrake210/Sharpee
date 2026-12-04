@@ -13,7 +13,7 @@ struct SettingsView: View {
     @State private var loudness = EditorSession.loudnessTarget
 
     /// The open tab (remembered; `-SettingsTab ai` opens the AI tab, for testing).
-    @AppStorage("SettingsTab") private var tab = "general"
+    @AppStorage("SettingsTab", store: .app) private var tab = "general"
 
     var body: some View {
         TabView(selection: $tab) {

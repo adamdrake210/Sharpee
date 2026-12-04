@@ -14,7 +14,7 @@ final class SkillStore {
     private(set) var skills: [Skill] = []
 
     static var folder: URL {
-        if let path = UserDefaults.standard.string(forKey: "SkillsFolder") {
+        if let path = UserDefaults.app.string(forKey: "SkillsFolder") {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
         return URL.applicationSupportDirectory.appending(path: "VideoEditor/Skills")
