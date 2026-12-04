@@ -222,23 +222,9 @@ extension TranscriptTextView {
         case 49:                              // Space
             session.togglePlay()
         default:
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "j": session.skip(-5)
-            case "k": session.pausePlayback()
-            case "l": session.skip(5)
-            case "s": session.splitAtPlayhead()
-            case "c":                           // captions on the selected words (QUICK-004)
-                if session.canAddCaptions { session.addCaptionsToSelection() } else { NSSound.beep() }
-            case "z":                           // zoom the scene under the playhead (QUICK-006)
-                session.toggleZoomAtPlayhead()
-            case "t":                           // a title over the selection, or at the playhead
-                if session.canAddTitle { session.addTitle() } else { NSSound.beep() }
-            case "m":                           // a marker with an instruction at the playhead (FLOW-002)
-                session.addMarkerAtPlayhead()
-            case ";":                           // the combo palette (FLOW-001)
-                session.comboPaletteShown = true
-            default: super.keyDown(with: event)
-            }
+            // J K L S C T M Z ; (shared with the timeline: EditorSession+Shortcuts.swift).
+            if let key = event.charactersIgnoringModifiers, session.handleShortcutKey(key) { return }
+            super.keyDown(with: event)
         }
     }
 

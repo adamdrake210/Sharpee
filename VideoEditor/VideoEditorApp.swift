@@ -163,8 +163,9 @@ struct EditorCommands: Commands {
             Divider()
             Button("Split at Playhead") { session.splitAtPlayhead() }
             Divider()
-            // Captions (QUICK-004) and translated subtitles (CAP-005). C is handled by the
-            // transcript view, so typing a "c" elsewhere never adds captions.
+            // Captions (QUICK-004) and translated subtitles (CAP-005). C, like T and M, is
+            // handled by the transcript and timeline views (EditorSession+Shortcuts.swift), so
+            // typing a "c" in a text field never adds captions.
             Button("Add Captions to Selection (C)") { session.addCaptionsToSelection() }
                 .disabled(!session.canAddCaptions)
             Button("Add English Subtitles to Selection") { session.addCaptionsToSelection(translateTo: .en) }
@@ -175,8 +176,7 @@ struct EditorCommands: Commands {
             Button("English Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .en) }
                 .disabled(!session.hasWords)
             Divider()
-            // Over the selected words, or at the playhead. T is handled by the transcript and
-            // timeline views, like C.
+            // Over the selected words, or at the playhead.
             Button("Add Title (T)") { session.addTitle() }
                 .disabled(!session.canAddTitle)
             Divider()

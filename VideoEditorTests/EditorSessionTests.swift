@@ -158,3 +158,32 @@ import EditorCore
         #expect(progress() == 0.5)
     }
 }
+
+/// The single-key shortcuts shared by the transcript and the timeline.
+@MainActor
+@Suite struct ShortcutKeyTests {
+    @Test func lettersDoTheirJob() {
+        let session = sampleSession()
+        session.seek(to: 10)
+        #expect(session.handleShortcutKey("l"))
+        #expect(abs(session.playhead - 15) < 0.01)
+        #expect(session.handleShortcutKey("J"))                 // capitals work too
+        #expect(abs(session.playhead - 10) < 0.01)
+
+        let pieces = session.video.spine.count
+        #expect(session.handleShortcutKey("s"))
+        #expect(session.video.spine.count == pieces + 1)
+
+        #expect(session.handleShortcutKey("m"))                 // opens the marker's note sheet
+        #expect(session.markerDraft?.isNew == true)
+        session.markerDraft = nil
+
+        #expect(session.handleShortcutKey(";"))
+        #expect(session.comboPaletteShown)
+    }
+
+    @Test func otherKeysAreLeftToTheView() {
+        let session = sampleSession()
+        for key in ["x", "a", "1", " "] { #expect(!session.handleShortcutKey(key)) }
+    }
+}

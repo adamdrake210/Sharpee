@@ -874,19 +874,8 @@ final class TimelineView: NSView {
         default:
             break
         }
-        if plain, let key = event.charactersIgnoringModifiers?.lowercased() {
-            switch key {
-            case "j": session.skip(-5); return
-            case "k": if session.isPlaying { session.togglePlay() }; return
-            case "l": session.skip(5); return
-            case "s": session.splitAtPlayhead(); return
-            case "t": session.addTitle(); return
-            case "m": session.addMarkerAtPlayhead(); return
-            case "z": session.toggleZoomAtPlayhead(); return
-            case ";": session.comboPaletteShown = true; return
-            default: break
-            }
-        }
+        // J K L S C T M Z ; (shared with the transcript: EditorSession+Shortcuts.swift).
+        if plain, let key = event.charactersIgnoringModifiers, session.handleShortcutKey(key) { return }
         super.keyDown(with: event)
     }
 }
