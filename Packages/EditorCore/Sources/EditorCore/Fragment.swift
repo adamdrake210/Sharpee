@@ -272,10 +272,7 @@ public struct Fragment: Codable, Sendable, Hashable {
             var item = part.item
             item.id = ItemID()
             item.start = resolved.anchor(at: start)
-            item.end = switch item.start {
-            case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + length)
-            case .absolute(let t): .absolute(t + length)
-            }
+            item.end = item.start.shifted(by: length)
             if case .media(_, let locked) = item.content, let source = part.source {
                 item.content = .media(sourceID(for: source), speechLocked: locked)
             }

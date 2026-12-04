@@ -487,13 +487,8 @@ enum Spine {
                     newSpine.append(before)
                 }
                 if cut.end < placed.timeline.end {
-                    // Part after the cut (a new ID, because it's now a separate piece).
-                    var after = seg
-                    if cut.start > pieceStart {
-                        after.id = SegmentID()
-                        after.startsScene = false        // it continues the same scene
-                        after.transition = nil
-                    }
+                    // Part after the cut: a separate piece now, if something before it was kept.
+                    var after = cut.start > pieceStart ? seg.continuation() : seg
                     after.range.start = seg.range.start + (max(cut.end, pieceStart) - pieceStart)
                     piece = after
                     pieceStart = max(cut.end, pieceStart)
@@ -685,7 +680,7 @@ enum Spine {
                 var before = seg
                 before.range.end = seg.range.start + (a - t.start)
                 spine.append(before)
-                seg.id = SegmentID(); seg.startsScene = false; seg.transition = nil
+                seg = seg.continuation()
                 seg.range.start = before.range.end
             }
             var inside = seg
@@ -693,8 +688,7 @@ enum Spine {
             inside.volume = level
             spine.append(inside)
             if b < t.end {                                   // after the stretch: unchanged
-                var after = seg
-                after.id = SegmentID(); after.startsScene = false; after.transition = nil
+                var after = seg.continuation()
                 after.range.start = inside.range.end
                 spine.append(after)
             }

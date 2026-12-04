@@ -104,10 +104,7 @@ extension EditorSession {
         } else {
             let t = min(playhead, max(0, resolved.duration - 0.5))
             start = resolved.anchor(at: t)
-            end = switch start {
-            case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + Self.titleSeconds)
-            case .absolute(let s): .absolute(s + Self.titleSeconds)
-            }
+            end = start.shifted(by: Self.titleSeconds)
         }
         let look = style ?? TitleLibrary.defaultStyle
         var item = Item(start: start, end: end, content: .title(text: text, style: look.name))

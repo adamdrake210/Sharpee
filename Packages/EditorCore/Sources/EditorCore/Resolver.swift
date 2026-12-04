@@ -198,6 +198,12 @@ public struct ResolvedVideo: Sendable {
         return best
     }
 
+    /// An anchor at timeline time `t` of the same kind as `other`: a fixed time if `other` is
+    /// one (e.g. music from 0:00 stays at fixed times), otherwise on the word there.
+    public func anchor(at t: Double, keepingKindOf other: Anchor) -> Anchor {
+        other.isAbsolute ? .absolute(t) : anchor(at: t)
+    }
+
     /// The anchor for something placed at a timeline time: the word under the playhead, plus
     /// an offset (design doc §3.3: "insert a title at the playhead").
     public func anchor(at time: Double) -> Anchor {

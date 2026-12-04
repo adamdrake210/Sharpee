@@ -2223,3 +2223,37 @@ extension Fragment.Paste {
         #expect(copy.markers.count == 1 && copy.markers[0].id != marker.id && copy.markers[0].note == marker.note)
     }
 }
+
+@Suite struct AnchorHelperTests {
+    @Test func shiftingKeepsTheKind() {
+        let id = WordID()
+        #expect(Anchor.word(id, edge: .end, offset: 0.2).shifted(by: 3) == .word(id, edge: .end, offset: 3.2))
+        #expect(Anchor.absolute(10).shifted(by: 2.5) == .absolute(12.5))
+        #expect(Anchor.absolute(1).isAbsolute)
+        #expect(!Anchor.word(id, edge: .start, offset: 0).isAbsolute)
+    }
+
+    @Test func anAnchorLikeAnotherOne() {
+        let (p, _, words) = makeSimpleProject()
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.anchor(at: 4.6, keepingKindOf: .absolute(0)) == .absolute(4.6))
+        guard case .word(let id, _, let offset) = r.anchor(at: 4.6, keepingKindOf: .word(words[0].id, edge: .start, offset: 0))
+        else { Issue.record("not a word anchor"); return }
+        #expect(id == words[3].id)                  // w3 plays from 4.5 s
+        #expect(abs(offset - 0.1) < 0.0001)
+    }
+
+    /// Splitting a scene in two: the transition into it stays with the first half (which
+    /// starts the scene); the second half starts a new scene with no transition of its own.
+    @Test func splittingKeepsTheTransitionOnTheFirstHalf() throws {
+        var (p, vid, _) = makeSimpleProject()
+        try p.apply(.split(vid, at: 6))
+        let fade = Transition(kind: .crossfade, duration: 0.5)
+        try p.apply(.setTransition(vid, p.videos[0].spine[1].id, fade))
+        try p.apply(.split(vid, at: 9))
+        let spine = p.videos[0].spine
+        #expect(spine.count == 3)
+        #expect(spine[1].transition == fade && spine[1].startsScene)
+        #expect(spine[2].transition == nil && spine[2].startsScene)
+    }
+}

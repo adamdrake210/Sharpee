@@ -283,7 +283,7 @@ struct TitleInspector: View {
 
     // MARK: Edits (each one is an undoable operation)
 
-    private var isAnchored: Bool { if case .word = item.start { true } else { false } }
+    private var isAnchored: Bool { !item.start.isAbsolute }
 
     @State private var commitTask: Task<Void, Never>?
 

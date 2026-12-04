@@ -84,10 +84,7 @@ public enum Recordings {
         if bubble == .fullScreen { transform = fitted(aspect: aspect, canvas: video.canvas) }
         var item = Item(start: resolved.anchor(at: span.start), end: .absolute(0), content: .media(source.id, speechLocked: false),
                         transform: transform)
-        item.end = switch item.start {
-        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
-        case .absolute(let t): .absolute(t + span.duration)
-        }
+        item.end = item.start.shifted(by: span.duration)
         if sound == .keepScene { item.volume = 0 }
         let free = video.layers.last { layer in
             layer.kind == .video && !layer.items.contains { resolved.itemTimes[$0.id]?.overlaps(span) ?? false }
@@ -211,10 +208,7 @@ extension Recordings {
         let span = TimeRange(start, start + source.duration)
         var item = Item(start: resolved.anchor(at: start), end: .absolute(0), content: .media(source.id, speechLocked: true),
                         transform: Transform(x: 0, y: 0, scale: 1))
-        item.end = switch item.start {
-        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
-        case .absolute(let t): .absolute(t + span.duration)
-        }
+        item.end = item.start.shifted(by: span.duration)
         item.speechSync = sync
         if !withSound { item.volume = 0 }
         let free = video.layers.last { layer in
@@ -243,10 +237,7 @@ extension Recordings {
         free.mediaOffset = first.recordingStart > 0.001 ? first.recordingStart : nil
         free.start = resolved.anchor(at: time.start)
         let length = time.duration
-        free.end = switch free.start {
-        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + length)
-        case .absolute(let t): .absolute(t + length)
-        }
+        free.end = free.start.shifted(by: length)
         return free
     }
 }
@@ -299,10 +290,7 @@ extension Recordings {
         var ops: [EditOperation] = project.source(source.id) == nil ? [.addSource(source)] : []
         var item = Item(start: resolved.anchor(at: start), end: .absolute(0), content: .media(source.id, speechLocked: false),
                         transform: Transform(x: 0, y: 0, scale: 1))
-        item.end = switch item.start {
-        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + span.duration)
-        case .absolute(let t): .absolute(t + span.duration)
-        }
+        item.end = item.start.shifted(by: span.duration)
         // A free layer of that name, or a new one.
         let free = video.layers.last { layer in
             layer.kind == .sound && layer.name == layerName

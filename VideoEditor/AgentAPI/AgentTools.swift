@@ -458,10 +458,7 @@ enum AgentTools {
 
         // A whole-video item stays at fixed times; otherwise it's attached to the words, like a drop.
         let anchorStart: Anchor = whole ? .absolute(start) : s.resolved.anchor(at: start)
-        let anchorEnd: Anchor = switch anchorStart {
-        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + (end - start))
-        case .absolute(let t): .absolute(t + (end - start))
-        }
+        let anchorEnd = anchorStart.shifted(by: end - start)
         var item = Item(start: anchorStart, end: anchorEnd, content: .media(source.id, speechLocked: false), transform: transform)
         if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
         let layerKind: LayerKind = switch kind {
@@ -525,7 +522,7 @@ enum AgentTools {
         let original = s.resolved.itemTimes[id] ?? TimeRange(0, 0)
         let length = original.duration
         if let start = double(args["start"]) {
-            item.start = (item.start.isAbsolute) ? .absolute(max(0, start)) : s.resolved.anchor(at: max(0, start))
+            item.start = s.resolved.anchor(at: max(0, start), keepingKindOf: item.start)
             item.end = endAnchor(double(args["end"]) ?? start + length, after: item.start, session: s)
         } else if let end = double(args["end"]) {
             item.end = endAnchor(end, after: item.start, session: s)
@@ -803,10 +800,6 @@ enum AgentTools {
         }
         return ["ok": true]
     }
-}
-
-extension Anchor {
-    var isAbsolute: Bool { if case .absolute = self { true } else { false } }
 }
 
 extension Video {

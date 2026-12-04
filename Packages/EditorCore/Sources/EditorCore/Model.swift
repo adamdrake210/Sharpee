@@ -288,6 +288,17 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     /// and word anchors keep pointing there. (If the original is cut, the copy takes the words.)
     public var isRepeat: Bool?
 
+    /// What's left of this piece after a cut in it: a separate piece now (a new ID) that
+    /// continues the same scene, so it doesn't start a scene or have a transition into it.
+    /// The caller sets its range.
+    func continuation() -> Segment {
+        var rest = self
+        rest.id = SegmentID()
+        rest.startsScene = false
+        rest.transition = nil
+        return rest
+    }
+
     public init(source: SourceID, range: TimeRange, zoom: Zoom? = nil, blur: Blur? = nil) {
         self.source = source; self.range = range; self.zoom = zoom; self.blur = blur
     }
@@ -454,6 +465,18 @@ public enum Anchor: Codable, Sendable, Hashable {
     case absolute(Double)
 
     public enum Edge: String, Codable, Sendable { case start, end }
+
+    /// At a fixed time (not attached to a word).
+    public var isAbsolute: Bool { if case .absolute = self { true } else { false } }
+
+    /// The same kind of anchor, `seconds` later: a word anchor keeps its word and moves its
+    /// offset; a fixed time moves. Used for an item's end ("its start plus its length").
+    public func shifted(by seconds: Double) -> Anchor {
+        switch self {
+        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + seconds)
+        case .absolute(let t): .absolute(t + seconds)
+        }
+    }
 }
 
 /// A title, caption, image, sound… on a layer.

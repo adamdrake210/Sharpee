@@ -113,7 +113,7 @@ struct TimelineData {
             layer.items.flatMap { item -> [Clip] in
                 guard let t = resolved.itemTimes[item.id] else { return [] }
                 let label = Self.label(for: item, project: project)
-                let anchored: Bool = { if case .word = item.start { true } else { false } }()
+                let anchored = !item.start.isAbsolute
                 if let pieces = resolved.lockedPieces[item.id], !pieces.isEmpty {
                     return pieces.map { piece in
                         // (The link icon: it follows its take.)

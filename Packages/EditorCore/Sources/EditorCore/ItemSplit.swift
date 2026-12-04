@@ -21,7 +21,7 @@ extension ResolvedVideo {
         guard let range = itemTimes[item.id],
               time > range.start + 0.05, time < range.end - 0.05 else { return nil }
         // An item at a fixed time (e.g. music from 0:00) stays at fixed times.
-        let cut: Anchor = if case .absolute = item.start { .absolute(time) } else { anchor(at: time) }
+        let cut = anchor(at: time, keepingKindOf: item.start)
         var first = item, second = item
         second.id = ItemID()
         first.end = cut

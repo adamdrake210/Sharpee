@@ -61,7 +61,7 @@ extension ResolvedVideo {
             // Keep a piece only if it's long enough to hear (and to grab on the timeline).
             let keepsStart = range.start - r.start > 0.05, keepsEnd = r.end - range.end > 0.05
             // Fixed-time items (e.g. music from 0:00) stay at fixed times; others follow the speech.
-            func at(_ t: Double) -> Anchor { if case .absolute = item.start { .absolute(t) } else { anchor(at: t) } }
+            func at(_ t: Double) -> Anchor { anchor(at: t, keepingKindOf: item.start) }
             switch (keepsStart, keepsEnd) {
             case (false, false):
                 deleted.append(item.id)

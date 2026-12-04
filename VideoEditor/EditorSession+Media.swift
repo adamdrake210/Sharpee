@@ -102,16 +102,8 @@ extension EditorSession {
         let start = max(0, start)
         let length = original.duration
         var item = item
-        if case .absolute = item.start {
-            item.start = .absolute(start)
-            item.end = .absolute(start + length)
-        } else {
-            item.start = resolved.anchor(at: start)
-            item.end = switch item.start {
-            case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + length)
-            case .absolute(let t): .absolute(t + length)
-            }
-        }
+        item.start = resolved.anchor(at: start, keepingKindOf: item.start)
+        item.end = item.start.shifted(by: length)
         return item
     }
 
@@ -153,10 +145,7 @@ extension EditorSession {
         // Anchored to the word being spoken there, so it moves with the speech when earlier
         // parts are cut; it keeps its own length.
         let start = resolved.anchor(at: time)
-        let end: Anchor = switch start {
-        case .word(let id, let edge, let offset): .word(id, edge: edge, offset: offset + length)
-        case .absolute(let t): .absolute(t + length)
-        }
+        let end = start.shifted(by: length)
         var item = Item(start: start, end: end, content: .media(source.id, speechLocked: false),
                         transform: Self.defaultTransform(source, kind: kind, canvas: video.canvas))
         item.chromaKey = chromaKey

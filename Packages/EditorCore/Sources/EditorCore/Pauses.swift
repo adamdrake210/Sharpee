@@ -84,11 +84,9 @@ public enum Pauses {
                 var before = piece
                 before.range.end = cut.start
                 spine.append(before)
-                // The rest is a new piece, with a new ID (like any other cut).
-                piece.id = SegmentID()
+                // The rest is a new piece (like any other cut).
+                piece = piece.continuation()
                 piece.range.start = cut.end
-                piece.startsScene = false        // it continues the same scene
-                piece.transition = nil
             }
             spine.append(piece)
         }
