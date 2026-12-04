@@ -27,7 +27,7 @@ import EditorCore
         let first = app.session
         try #require(app.isOpen(a))
 
-        first.exportProgress = 0.3                        // as if exporting
+        first.exportJob.progress = 0.3                        // as if exporting
         app.open(b)                                       // File ▸ Open, or Home
         #expect(app.session === first)
         #expect(first.lastError?.contains("export") == true)
@@ -38,7 +38,7 @@ import EditorCore
         app.openSample()
         #expect(app.session === first)
 
-        first.exportProgress = nil                        // the export finished
+        first.exportJob.progress = nil                        // the export finished
         app.open(b)
         #expect(app.isOpen(b))
         #expect(first.isClosed)

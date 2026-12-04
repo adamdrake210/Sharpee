@@ -14,13 +14,13 @@ import EditorCore
 
     @Test func whatAdamDoesWhileAnAgentWaitsForAnExportIsHis() async throws {
         let session = EditorSession.sample()
-        session.exportProgress = 0.5                    // as if an export were running
+        session.exportJob.progress = 0.5                    // as if an export were running
         let call = Task { _ = try await AgentTools.run("get_export", ["wait": 10], session: session, agent: "Grokbot") }
         try await Task.sleep(for: .milliseconds(400))   // the agent is waiting now
 
         addMarker(session, note: "Adam's")
         session.lastError = "Studio Sound failed"       // a job of Adam's fails meanwhile
-        session.exportProgress = nil                    // the export ends; the call returns
+        session.exportJob.progress = nil                    // the export ends; the call returns
         try await call.value
 
         #expect(session.editor.history.last?.label == "Add marker")

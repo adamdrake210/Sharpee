@@ -24,10 +24,10 @@ import EditorCore
         let (sample, _) = SampleProject.make()
         let session = try savedSession(sample)
         defer { removeProject(session) }
-        session.exportProgress = 0.5
+        session.exportJob.progress = 0.5
         #expect(session.exportBlocker == "An export is already running.")
         #expect(session.busyWithFiles == "an export")
-        session.exportProgress = nil
+        session.exportJob.progress = nil
         session.cleaningVoice[session.project.sources[0].id] = 0.2
         #expect(session.exportBlocker?.contains("Studio Sound") == true)
         #expect(session.busyWithFiles == "Studio Sound")
@@ -104,9 +104,9 @@ import EditorCore
         try? FileManager.default.removeItem(at: plain)
 
         app.open(bURL)
-        app.session.exportProgress = 0.5
+        app.session.exportJob.progress = 0.5
         #expect(throws: (any Error).self) { try app.renameProject(at: bURL, to: "Busy") }
-        app.session.exportProgress = nil
+        app.session.exportJob.progress = nil
     }
 }
 

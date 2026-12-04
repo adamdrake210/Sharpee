@@ -607,7 +607,7 @@ enum AgentTools {
             }
         } else {
             // As the Export panel suggests: "My talk.mp4", or "My talk - Short 1.mp4" for a Short.
-            let base = s.video.kind == .short ? "\(s.project.name) - \(s.video.name)" : s.project.name
+            let base = s.suggestedExportName
             var n = 1
             var candidate: URL
             repeat {
@@ -618,7 +618,7 @@ enum AgentTools {
         }
         let codec: ExportCodec = (args["format"] as? String) == "hevc" ? .hevc : .h264
         s.export(to: file, codec: codec, subtitles: (args["subtitles"] as? Bool) ?? true)
-        guard s.exportProgress != nil else { throw Failure(s.exportBlocker ?? "The export couldn't start.") }
+        guard s.exportJob.isRunning else { throw Failure(s.exportBlocker ?? "The export couldn't start.") }
         return ["started": true, "video": s.video.name, "file": file.path, "duration": round(s.resolved.duration),
                 "next": "Call get_export (e.g. with wait: 30) until it's finished."]
     }
@@ -628,13 +628,13 @@ enum AgentTools {
         // Wait (in short steps, so the app stays responsive) while it runs.
         let until = Date().addingTimeInterval(min(max(0, wait), 50))
         await s.pausingAgent {
-            while s.exportProgress != nil, Date() < until { try? await Task.sleep(for: .milliseconds(250)) }
+            while s.exportJob.isRunning, Date() < until { try? await Task.sleep(for: .milliseconds(250)) }
         }
-        guard let file = s.exportFile else { return ["state": "none", "note": "Nothing has been exported in this project since it opened."] }
-        if let progress = s.exportProgress {
+        guard let file = s.exportJob.file else { return ["state": "none", "note": "Nothing has been exported in this project since it opened."] }
+        if let progress = s.exportJob.progress {
             return ["state": "running", "file": file.path, "progress": round(progress)]
         }
-        switch s.exportEnded {
+        switch s.exportJob.ended {
         case (true, _)?:
             var result: [String: Any] = ["state": "finished", "file": file.path]
             if let bytes = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber {

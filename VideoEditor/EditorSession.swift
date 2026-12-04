@@ -212,8 +212,7 @@ final class EditorSession {
         jobs = []
         for task in translationTasks.values { task.cancel() }
         translationTasks = [:]
-        exportTask?.cancel()
-        exportTask = nil
+        exportJob.cancel()
     }
 
     // MARK: Translation (background)
@@ -239,21 +238,14 @@ final class EditorSession {
 
     /// The Export popover is open (toolbar button or File ▸ Export…).
     var showExportPanel = false
-    /// Progress (0…1) of the running export, nil when none is running.
-    var exportProgress: Double?
-    /// The file of the last finished export (shows "Export finished" with Show in Finder).
-    var exportedFile: URL?
-    @ObservationIgnored private var exportTask: Task<Void, Never>?
-    /// The file the running (or last) export writes, and how the last one ended (nil error:
-    /// finished). For agents asking how their export is going (`get_export`).
-    @ObservationIgnored private(set) var exportFile: URL?
-    @ObservationIgnored private(set) var exportEnded: (finished: Bool, error: String?)?
+    /// The running (or last) export.
+    let exportJob = ExportJob()
 
     /// Why export isn't possible right now, or nil when it is.
     var exportBlocker: String? {
         if packageURL == nil { return "Open or create a project to export." }
         if resolved.duration <= 0 { return "The video is empty." }
-        if exportProgress != nil { return "An export is already running." }
+        if exportJob.isRunning { return "An export is already running." }
         if !cleaningVoice.isEmpty { return "Studio Sound is still being prepared (see Jobs)." }
         if video.followsFace, !findingFaces.isEmpty { return "The speaker's face is still being found (see Jobs)." }
         if blurStillPreparing { return "The background blur is still being prepared (see Jobs)." }
@@ -285,42 +277,10 @@ final class EditorSession {
         // English subtitles from translated captions (CAP-006: one file per language).
         let english = Subtitles.translatedCues(project: project, video: video, language: .en)
         let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
-        exportProgress = 0
-        exportFile = url
-        exportEnded = nil
-        exportTask = Task { [weak self] in
-            do {
-                try await exporter.run { p in
-                    Task { @MainActor in if self?.exportProgress != nil { self?.exportProgress = p } }
-                }
-                if let srt {
-                    try srt.write(to: url.deletingPathExtension().appendingPathExtension("srt"),
-                                  atomically: true, encoding: .utf8)
-                }
-                if let englishSRT {
-                    try englishSRT.write(to: url.deletingPathExtension().appendingPathExtension("en.srt"),
-                                         atomically: true, encoding: .utf8)
-                }
-                self?.exportProgress = nil
-                self?.exportedFile = url
-                self?.exportEnded = (true, nil)
-            } catch is CancellationError {
-                self?.exportProgress = nil
-                self?.exportEnded = (false, "The export was cancelled.")
-            } catch {
-                self?.exportProgress = nil
-                self?.exportEnded = (false, error.localizedDescription)
-                self?.lastError = error.localizedDescription
-            }
-        }
+        exportJob.start(exporter, subtitles: srt, englishSubtitles: englishSRT) { [weak self] in self?.lastError = $0 }
     }
 
-    func cancelExport() {
-        exportTask?.cancel()
-        exportTask = nil
-        exportProgress = nil
-        if exportFile != nil, exportEnded == nil { exportEnded = (false, "The export was cancelled.") }
-    }
+    func cancelExport() { exportJob.cancel() }
 
     /// Face paths for following the speaker in Shorts (SHORT-004), and the ones being found.
     var faceTracks: [SourceID: FaceTrack] = [:]
@@ -824,7 +784,7 @@ final class EditorSession {
     /// Sound, translation), so it can't be moved yet.
     var busyWithFiles: String? {
         if !transcribing.isEmpty { return "a transcription" }
-        if exportProgress != nil { return "an export" }
+        if exportJob.isRunning { return "an export" }
         if !cleaningVoice.isEmpty { return "Studio Sound" }
         if !translating.isEmpty { return "a translation" }
         if !findingFaces.isEmpty { return "face finding" }

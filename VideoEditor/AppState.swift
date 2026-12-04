@@ -52,7 +52,7 @@ final class AppState {
     /// False (with an alert saying why) when the open project can't be left yet: while it's
     /// exporting, since opening another project would stop the export.
     func canLeaveProject() -> Bool {
-        guard session.exportProgress == nil else {
+        guard !session.exportJob.isRunning else {
             session.lastError = "An export is running. Wait for it to finish (or cancel it in Jobs) before opening another project."
             return false
         }

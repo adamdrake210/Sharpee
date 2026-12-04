@@ -77,15 +77,15 @@ struct EditorRootView: View {
                     #endif
                 }
             }
-            .alert("Export finished", isPresented: Binding(get: { session.exportedFile != nil },
-                                                           set: { if !$0 { session.exportedFile = nil } })) {
+            .alert("Export finished", isPresented: Binding(get: { session.exportJob.finishedFile != nil },
+                                                           set: { if !$0 { session.exportJob.finishedFile = nil } })) {
                 Button("Show in Finder") {
-                    if let url = session.exportedFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-                    session.exportedFile = nil
+                    if let url = session.exportJob.finishedFile { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    session.exportJob.finishedFile = nil
                 }
-                Button("OK", role: .cancel) { session.exportedFile = nil }
+                Button("OK", role: .cancel) { session.exportJob.finishedFile = nil }
             } message: {
-                Text(session.exportedFile?.lastPathComponent ?? "")
+                Text(session.exportJob.finishedFile?.lastPathComponent ?? "")
             }
             .alert(session.notice?.title ?? "", isPresented: Binding(get: { session.notice != nil },
                                                                    set: { if !$0 { session.notice = nil } })) {

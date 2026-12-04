@@ -19,7 +19,7 @@ struct ExportPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Export").font(.headline)
-            if let progress = session.exportProgress {
+            if let progress = session.exportJob.progress {
                 ProgressView(value: progress) {
                     Text("Exporting… \(Int(progress * 100))%").font(.system(size: 12))
                 }
@@ -72,7 +72,7 @@ struct ExportPanel: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.quickTimeMovie, .mpeg4Movie]
         // A Short gets its own name: "My talk - Short 1.mp4".
-        panel.nameFieldStringValue = session.video.kind == .short ? "\(session.project.name) - \(session.video.name).mp4" : "\(session.project.name).mp4"
+        panel.nameFieldStringValue = session.suggestedExportName + ".mp4"
         panel.directoryURL = URL.moviesDirectory
         panel.message = "Choose where to save the video."
         dismiss()
