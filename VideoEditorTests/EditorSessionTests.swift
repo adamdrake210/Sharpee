@@ -228,3 +228,15 @@ import EditorCore
         #expect(session.video.layer(titleLayer.id)?.items.contains { $0.id == title } == true)
     }
 }
+
+extension LayerMenuTests {
+    @Test func renamingIgnoresBlankNames() throws {
+        let session = sampleSession()
+        session.addLayer(.sound)
+        let id = try #require(session.video.layers.last?.id)
+        session.renameLayer(id, to: "  Game audio ")
+        #expect(session.video.layer(id)?.name == "Game audio")
+        session.renameLayer(id, to: "   ")
+        #expect(session.video.layer(id)?.name == "Game audio")
+    }
+}

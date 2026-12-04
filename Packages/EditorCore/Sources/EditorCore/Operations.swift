@@ -66,6 +66,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case moveLayer(VideoID, LayerID, StackMove)                     // QUICK-010: ⇧] / ⇧[
     /// Removes a layer and everything on it (right-click a layer's name in the timeline).
     case deleteLayer(VideoID, LayerID)
+    case renameLayer(VideoID, LayerID, String)
     case addCaptions(VideoID, from: WordID, through: WordID, Captions) // QUICK-004, CAP-001/002/005
     /// Captions of a voiceover's words (`Captions.layer`) between two timeline times.
     case addLayerCaptions(VideoID, TimeRange, Captions)
@@ -365,6 +366,12 @@ extension Project {
             try addCaptions(videoID, from: from, through: through, captions: captions)
         case .addLayerCaptions(let videoID, let range, let captions):
             try addLayerCaptions(videoID, range: range, captions: captions)
+
+        case .renameLayer(let videoID, let layerID, let name):
+            try editVideo(videoID) { video, _ in
+                guard let i = video.layers.firstIndex(where: { $0.id == layerID }) else { throw EditError.unknownLayer }
+                video.layers[i].name = name
+            }
 
         case .deleteLayer(let videoID, let layerID):
             try editVideo(videoID) { video, _ in

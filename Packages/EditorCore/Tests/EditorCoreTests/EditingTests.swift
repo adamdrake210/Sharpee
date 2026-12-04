@@ -165,6 +165,15 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(c.layer == nil)        // back to the scenes' words
         #expect(throws: EditError.self) { try p.apply(.deleteLayer(vid, voice.id)) }
     }
+
+    @Test func renameLayer() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let layer = Layer(name: "Computer sound", kind: .sound)
+        try p.apply(.addLayer(vid, layer))
+        try p.apply(.renameLayer(vid, layer.id, "Game audio"))
+        #expect(p.videos[0].layer(layer.id)?.name == "Game audio")
+        #expect(throws: EditError.self) { try p.apply(.renameLayer(vid, LayerID(), "x")) }
+    }
 }
 
 @MainActor @Suite struct EditorTests {

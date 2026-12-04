@@ -185,7 +185,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   sound, an overlay, an image, a title) left or right; it keeps its length. With snapping on,
   its start or end snaps to nearby edges, words and the playhead. Captions don't move this way.
 - **Adding and deleting layers:** right-click a layer's name on the left of the timeline.
-  **Delete Layer** removes it and anything on it (⌘Z brings it back), e.g. an empty
+  **Rename Layer…** gives it a new name. **Delete Layer** removes it and anything on it (⌘Z brings it back), e.g. an empty
   "Computer sound" row. **New Layer** ▸ Titles, Captions, Images, Video overlays, Screen,
   Sounds or Music adds an empty one (right-click any name, including Scene).
 - **Waveforms on sound and music rows:** those rows are taller and show each clip's own

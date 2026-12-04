@@ -66,6 +66,13 @@ extension EditorSession {
         perform(.addLayer(videoID, Layer(name: name, kind: kind)), label: "Add layer")
     }
 
+    /// Renames a layer (blank names and no change are ignored).
+    func renameLayer(_ id: LayerID, to name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let layer = video.layer(id), layer.name != clean else { return }
+        perform(.renameLayer(videoID, id, clean), label: "Rename layer")
+    }
+
     /// Deletes a layer and everything on it (one undo step).
     func deleteLayer(_ id: LayerID) {
         guard let layer = video.layer(id) else { return }

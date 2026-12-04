@@ -65,6 +65,10 @@ extension TimelineView {
         let menu = NSMenu()
         if let i = rowRects().firstIndex(where: { $0.minY <= p.y && p.y < $0.maxY }),
            let id = data.rows[i].layerID, let layer = session.video.layer(id) {
+            let rename = NSMenuItem(title: "Rename Layer…", action: #selector(renameLayerFromMenu(_:)), keyEquivalent: "")
+            rename.representedObject = id
+            rename.target = self
+            menu.addItem(rename)
             let count = layer.items.count
             let title = count == 0 ? "Delete Layer \"\(layer.name)\""
                 : "Delete Layer \"\(layer.name)\" and Its \(count) Item\(count == 1 ? "" : "s")"
@@ -90,6 +94,23 @@ extension TimelineView {
     @objc func deleteLayerFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? LayerID else { return }
         session.deleteLayer(id)
+    }
+
+    /// Asks for the new name in a small sheet on the window, with the current name selected.
+    @objc func renameLayerFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? LayerID, let layer = session.video.layer(id),
+              let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Rename Layer"
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        let field = NSTextField(string: layer.name)
+        field.frame = NSRect(x: 0, y: 0, width: 240, height: 22)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [session] response in
+            if response == .alertFirstButtonReturn { session.renameLayer(id, to: field.stringValue) }
+        }
     }
 
     @objc func addLayerFromMenu(_ sender: NSMenuItem) {
