@@ -9,13 +9,6 @@ struct MediaInspector: View {
     let layer: Layer
 
     /// The slider values while dragging (saved on release).
-    @State private var scaleDraft: Double?
-    @State private var rangeDraft: Double?
-    @State private var volumeDraft: Double?
-    @State private var fadeInDraft: Double?
-    @State private var fadeOutDraft: Double?
-    @State private var duckDraft: Double?
-    @State private var blurDraft: Double?
 
     /// Pictures get green screen and size; sounds only a level.
     private var isVisual: Bool { !layer.kind.isAudio && source?.kind != .audio }
@@ -30,12 +23,6 @@ struct MediaInspector: View {
         guard let s = source, s.pixelWidth > 0 else { return 9.0 / 16 }
         let canvas = session.video.canvas
         return Double(s.pixelHeight) / Double(s.pixelWidth) * Double(canvas.width) / Double(canvas.height)
-    }
-
-    /// Slider values in whole percent, sticking at 100% when close to it.
-    static func snap(_ v: Double) -> Double {
-        let r = (v * 100).rounded() / 100
-        return abs(r - 1) < 0.04 ? 1 : r
     }
 
     var body: some View {
@@ -63,44 +50,38 @@ struct MediaInspector: View {
                         }))
                         .font(.system(size: 12))
                         if let key = item.chromaKey {
-                            let range = rangeDraft ?? key.range
-                            HStack {
-                                Text("Strength").font(.system(size: 11))
-                                Spacer()
-                                Text("\(Int(range))°").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                            }
-                            Slider(value: Binding(get: { range }, set: { rangeDraft = $0.rounded() }), in: 10...70) { editing in
-                                if !editing, let r = rangeDraft {
-                                    rangeDraft = nil
-                                    change("Green screen strength") { $0.chromaKey?.range = r }
+                            DraftSlider(saved: key.range, in: 10...70, round: { $0.rounded() }) { r in
+                                change("Green screen strength") { $0.chromaKey?.range = r }
+                            } content: { range, slider in
+                                HStack {
+                                    Text("Strength").font(.system(size: 11))
+                                    Spacer()
+                                    Text("\(Int(range))°").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                                 }
+                                slider
                             }
-                            .controlSize(.small)
                             Text("More removes more shades of green; less keeps green things that aren't the screen.")
                                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     InspectorSection(title: "Size and position") {
-                        let scale = scaleDraft ?? item.transform.scale
-                        HStack {
-                            Text("Size").font(.system(size: 11))
-                            Spacer()
-                            Text("\(Int((scale * 100).rounded()))% of the width").font(.system(size: 11))
-                                .foregroundStyle(Color(Theme.secondaryLabel))
-                        }
-                        Slider(value: Binding(get: { scale }, set: { scaleDraft = $0 }), in: 0.1...1) { editing in
-                            if !editing, let s = scaleDraft {
-                                scaleDraft = nil
-                                // Resize around the centre.
-                                change("Resize") { item in
-                                    let cx = item.transform.x + item.transform.scale / 2
-                                    let cy = item.transform.y + item.transform.scale * heightPerWidth / 2
-                                    item.transform = Transform(x: cx - s / 2, y: cy - s * heightPerWidth / 2, scale: s)
-                                }
+                        DraftSlider(saved: item.transform.scale, in: 0.1...1) { s in
+                            // Resize around the centre.
+                            change("Resize") { item in
+                                let cx = item.transform.x + item.transform.scale / 2
+                                let cy = item.transform.y + item.transform.scale * heightPerWidth / 2
+                                item.transform = Transform(x: cx - s / 2, y: cy - s * heightPerWidth / 2, scale: s)
                             }
+                        } content: { scale, slider in
+                            HStack {
+                                Text("Size").font(.system(size: 11))
+                                Spacer()
+                                Text("\(Int((scale * 100).rounded()))% of the width").font(.system(size: 11))
+                                    .foregroundStyle(Color(Theme.secondaryLabel))
+                            }
+                            slider
                         }
-                        .controlSize(.small)
                         HStack(spacing: 6) {
                             Button("Full screen") { change("Full screen") { $0.transform = Transform(x: 0, y: 0, scale: 1) } }
                                 .frame(maxWidth: .infinity)
@@ -120,36 +101,12 @@ struct MediaInspector: View {
                 }
             }
         }
-        .onChange(of: item.id) {
-            scaleDraft = nil; rangeDraft = nil; volumeDraft = nil
-            fadeInDraft = nil; fadeOutDraft = nil; duckDraft = nil; blurDraft = nil
-        }
     }
 
     /// The item's own sound level (AUD-001): 0–200% and mute.
     private var volumeSection: some View {
-        let saved = item.volume ?? 1
-        let volume = volumeDraft ?? saved
-        return InspectorSection(title: "Volume") {
-            HStack(spacing: 8) {
-                Text("\(Int((volume * 100).rounded()))%")
-                    .font(.system(size: 12, design: .monospaced))
-                    .frame(width: 44, alignment: .leading)
-                Slider(value: Binding(get: { volume }, set: { volumeDraft = Self.snap($0) }), in: 0...Segment.maxVolume) { editing in
-                    if !editing, let v = volumeDraft {
-                        volumeDraft = nil
-                        if v != saved { session.setItemVolume(item.id, v) }
-                    }
-                }
-                .controlSize(.small)
-                Button {
-                    session.setItemVolume(item.id, saved == 0 ? 1 : 0)
-                } label: {
-                    Image(systemName: volume == 0 ? "speaker.slash" : "speaker.wave.2").frame(width: 18)
-                }
-                .buttonStyle(.borderless)
-                .help(saved == 0 ? "Unmute" : "Mute")
-            }
+        InspectorSection(title: "Volume") {
+            VolumeRow(saved: item.volume ?? 1) { session.setItemVolume(item.id, $0) }
         }
     }
 
@@ -157,30 +114,25 @@ struct MediaInspector: View {
     /// timeline (the round handles at the top corners of a selected sound).
     private var fadeSection: some View {
         InspectorSection(title: "Fade") {
-            fadeRow("In", value: fadeInDraft ?? item.fadeIn ?? 0, draft: $fadeInDraft) { v in
+            fadeRow("In", saved: item.fadeIn ?? 0) { v in
                 change(v == 0 ? "Remove fade in" : "Fade in") { $0.fadeIn = v == 0 ? nil : v }
             }
-            fadeRow("Out", value: fadeOutDraft ?? item.fadeOut ?? 0, draft: $fadeOutDraft) { v in
+            fadeRow("Out", saved: item.fadeOut ?? 0) { v in
                 change(v == 0 ? "Remove fade out" : "Fade out") { $0.fadeOut = v == 0 ? nil : v }
             }
         }
     }
 
-    private func fadeRow(_ name: String, value: Double, draft: Binding<Double?>, save: @escaping (Double) -> Void) -> some View {
-        HStack(spacing: 8) {
-            Text(name).font(.system(size: 11)).frame(width: 26, alignment: .leading)
-            Slider(value: Binding(get: { value }, set: { draft.wrappedValue = ($0 * 10).rounded() / 10 }),
-                   in: 0...AudioEnvelope.maxFade) { editing in
-                if !editing, let v = draft.wrappedValue {
-                    draft.wrappedValue = nil
-                    save(v)
-                }
+    private func fadeRow(_ name: String, saved: Double, save: @escaping (Double) -> Void) -> some View {
+        DraftSlider(saved: saved, in: 0...AudioEnvelope.maxFade, round: { roundTo($0, step: 0.1) }, commit: save) { value, slider in
+            HStack(spacing: 8) {
+                Text(name).font(.system(size: 11)).frame(width: 26, alignment: .leading)
+                slider
+                Text(value == 0 ? "Off" : String(format: "%.1f s", value))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+                    .frame(width: 44, alignment: .trailing)
             }
-            .controlSize(.small)
-            Text(value == 0 ? "Off" : String(format: "%.1f s", value))
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(Color(Theme.secondaryLabel))
-                .frame(width: 44, alignment: .trailing)
         }
     }
 
@@ -192,20 +144,17 @@ struct MediaInspector: View {
             }))
             .font(.system(size: 12))
             if let saved = item.duck {
-                let level = duckDraft ?? saved
-                HStack(spacing: 8) {
-                    Text("To").font(.system(size: 11)).frame(width: 26, alignment: .leading)
-                    Slider(value: Binding(get: { level }, set: { duckDraft = ($0 * 20).rounded() / 20 }), in: 0...0.8) { editing in
-                        if !editing, let v = duckDraft {
-                            duckDraft = nil
-                            if v != saved { change("Level under speech") { $0.duck = v } }
-                        }
+                DraftSlider(saved: saved, in: 0...0.8, round: { roundTo($0, step: 0.05) }) { v in
+                    change("Level under speech") { $0.duck = v }
+                } content: { level, slider in
+                    HStack(spacing: 8) {
+                        Text("To").font(.system(size: 11)).frame(width: 26, alignment: .leading)
+                        slider
+                        Text("\(Int((level * 100).rounded()))%")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Color(Theme.secondaryLabel))
+                            .frame(width: 44, alignment: .trailing)
                     }
-                    .controlSize(.small)
-                    Text("\(Int((level * 100).rounded()))%")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(Theme.secondaryLabel))
-                        .frame(width: 44, alignment: .trailing)
                 }
                 Text("Of its volume, while you speak. It comes back up in pauses longer than a second.")
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
@@ -230,7 +179,7 @@ struct MediaInspector: View {
     /// recorded along to the scenes. It stays locked to its take.
     private var blurSection: some View {
         let blur = item.blur
-        let radius = blurDraft ?? blur?.radius ?? Blur.defaultRadius
+        let radius = blur?.radius ?? Blur.defaultRadius
         let others = otherPieces
         return InspectorSection(title: "Background blur") {
             Toggle("Blur the background", isOn: Binding(get: { blur != nil }, set: { on in
@@ -239,20 +188,7 @@ struct MediaInspector: View {
             .font(.system(size: 12))
             .help("Keeps you sharp and blurs what's behind you, in this video")
             if let blur {
-                HStack(spacing: 8) {
-                    Text("Strength").font(.system(size: 11))
-                    Slider(value: Binding(get: { radius }, set: { blurDraft = $0.rounded() }), in: Blur.radii) { editing in
-                        if !editing, let r = blurDraft {
-                            blurDraft = nil
-                            if r != blur.radius { change("Blur strength") { $0.blur = Blur(radius: r) } }
-                        }
-                    }
-                    .controlSize(.small)
-                    Text("\(Int(radius))")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(Theme.secondaryLabel))
-                        .frame(width: 24, alignment: .trailing)
-                }
+                BlurStrengthRow(saved: blur.radius) { r in change("Blur strength") { $0.blur = Blur(radius: r) } }
             }
             if !others.isEmpty {
                 HStack(spacing: 6) {

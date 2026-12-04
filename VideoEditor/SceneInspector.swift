@@ -10,22 +10,11 @@ struct SceneInspector: View {
     let placed: ResolvedVideo.PlacedSegment
 
     /// Slider values while dragging (saved on release).
-    @State private var volumeDraft: Double?
-    @State private var amountDraft: Double?
-    @State private var zoomDraft: Double?
-    @State private var easeDraft: Double?
-    @State private var blurDraft: Double?
 
     private var segment: Segment { placed.segment }
     private var source: SourceMedia? { session.project.source(segment.source) }
     private var sceneNumber: Int { session.resolved.sceneStarts.filter { $0 <= placed.index }.count + 1 }
     private var sceneTime: TimeRange { session.resolved.sceneTime(of: placed.index) }
-
-    /// Slider values in whole percent, sticking at 100% when close to it.
-    static func snap(_ v: Double) -> Double {
-        let r = (v * 100).rounded() / 100
-        return abs(r - 1) < 0.04 ? 1 : r
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -71,7 +60,7 @@ struct SceneInspector: View {
     /// Blur behind the person: on this scene, with a strength, and for every scene at once.
     private var blurSection: some View {
         let blur = segment.blur
-        let radius = blurDraft ?? blur?.radius ?? Blur.defaultRadius
+        let radius = blur?.radius ?? Blur.defaultRadius
         // Scenes the "all scenes" buttons would change (those with a person-type recording).
         let blurrable = session.video.spine.filter { session.project.source($0.source)?.kind.canBlurBackground == true }
         return InspectorSection(title: "Background blur") {
@@ -81,20 +70,7 @@ struct SceneInspector: View {
             .font(.system(size: 12))
             .help("Keeps you sharp and blurs what's behind you, for this scene only")
             if let blur {
-                HStack(spacing: 8) {
-                    Text("Strength").font(.system(size: 11))
-                    Slider(value: Binding(get: { radius }, set: { blurDraft = $0.rounded() }), in: Blur.radii) { editing in
-                        if !editing, let r = blurDraft {
-                            blurDraft = nil
-                            if r != blur.radius { session.setSceneBlur(segment.id, Blur(radius: r)) }
-                        }
-                    }
-                    .controlSize(.small)
-                    Text("\(Int(radius))")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(Theme.secondaryLabel))
-                        .frame(width: 24, alignment: .trailing)
-                }
+                BlurStrengthRow(saved: blur.radius) { session.setSceneBlur(segment.id, Blur(radius: $0)) }
             }
             HStack(spacing: 6) {
                 Text("All scenes").font(.system(size: 11))
@@ -135,33 +111,27 @@ struct SceneInspector: View {
                 .frame(width: 130)
             }
             if let z = segment.zoom {
-                let amount = zoomDraft ?? z.amount
-                let ease = easeDraft ?? z.easeSeconds
-                HStack {
-                    Text("Amount").font(.system(size: 11))
-                    Spacer()
-                    Text(EditorSession.zoomName(amount)).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                }
-                Slider(value: Binding(get: { amount }, set: { zoomDraft = ($0 * 100).rounded() / 100 }), in: Zoom.amounts) { editing in
-                    if !editing, let a = zoomDraft {
-                        zoomDraft = nil
-                        if a != z.amount { var n = z; n.amount = a; session.setSceneZoom(segment.id, n) }
+                DraftSlider(saved: z.amount, in: Zoom.amounts, round: { roundTo($0, step: 0.01) }) { a in
+                    var n = z; n.amount = a; session.setSceneZoom(segment.id, n)
+                } content: { amount, slider in
+                    HStack {
+                        Text("Amount").font(.system(size: 11))
+                        Spacer()
+                        Text(EditorSession.zoomName(amount)).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     }
+                    slider
                 }
-                .controlSize(.small)
-                HStack {
-                    Text("Ease in").font(.system(size: 11))
-                    Spacer()
-                    Text(ease == 0 ? "Punch-in" : String(format: "%.1f s", ease))
-                        .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                }
-                Slider(value: Binding(get: { ease }, set: { easeDraft = ($0 * 10).rounded() / 10 }), in: Zoom.eases) { editing in
-                    if !editing, let e = easeDraft {
-                        easeDraft = nil
-                        if e != z.easeSeconds { var n = z; n.easeSeconds = e; session.setSceneZoom(segment.id, n) }
+                DraftSlider(saved: z.easeSeconds, in: Zoom.eases, round: { roundTo($0, step: 0.1) }) { e in
+                    var n = z; n.easeSeconds = e; session.setSceneZoom(segment.id, n)
+                } content: { ease, slider in
+                    HStack {
+                        Text("Ease in").font(.system(size: 11))
+                        Spacer()
+                        Text(ease == 0 ? "Punch-in" : String(format: "%.1f s", ease))
+                            .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     }
+                    slider
                 }
-                .controlSize(.small)
             }
             Text("Z zooms the scene under the playhead (\(EditorSession.zoomName(EditorSession.defaultZoom.amount)), "
                  + "change the default in Settings). Right-click a scene on the timeline for other amounts.")
@@ -173,29 +143,9 @@ struct SceneInspector: View {
     // MARK: Audio
 
     private var audioSection: some View {
-        let saved = segment.volume ?? 1
-        let volume = volumeDraft ?? saved
         return InspectorSection(title: "Audio") {
-            HStack(spacing: 8) {
-                Text("\(Int((volume * 100).rounded()))%")
-                    .font(.system(size: 12, design: .monospaced))
-                    .frame(width: 44, alignment: .leading)
-                Slider(value: Binding(get: { volume }, set: { volumeDraft = Self.snap($0) }), in: 0...Segment.maxVolume) { editing in
-                    if !editing, let v = volumeDraft {
-                        volumeDraft = nil
-                        if v != saved { session.setSceneVolume(segment.id, v) }
-                    }
-                }
-                .controlSize(.small)
-                // Mute / unmute (unmuting goes back to 100%).
-                Button {
-                    session.setSceneVolume(segment.id, saved == 0 ? 1 : 0)
-                } label: {
-                    Image(systemName: volume == 0 ? "speaker.slash" : "speaker.wave.2")
-                        .frame(width: 18)
-                }
-                .buttonStyle(.borderless)
-                .help(saved == 0 ? "Unmute this scene" : "Mute this scene")
+            VolumeRow(saved: segment.volume ?? 1, muteHelp: "Mute this scene", unmuteHelp: "Unmute this scene") {
+                session.setSceneVolume(segment.id, $0)
             }
             let pieces = session.video.scene(containing: placed.index).map { session.video.spine[$0].volume }
             if Set(pieces.map { $0 ?? 1 }).count > 1 {
@@ -235,20 +185,16 @@ struct SceneInspector: View {
                 .frame(width: 130)
             }
             if let kb = segment.kenBurns {
-                let amount = amountDraft ?? kb.amount
-                HStack {
-                    Text("Zoom").font(.system(size: 11))
-                    Spacer()
-                    Text("\(Int((amount * 100).rounded()))%").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                }
-                Slider(value: Binding(get: { amount }, set: { amountDraft = ($0 * 100).rounded() / 100 }),
-                       in: KenBurns.amounts) { editing in
-                    if !editing, let a = amountDraft {
-                        amountDraft = nil
-                        if a != kb.amount { session.setKenBurns(segment.id, KenBurns(kind: kb.kind, amount: a)) }
+                DraftSlider(saved: kb.amount, in: KenBurns.amounts, round: { roundTo($0, step: 0.01) }) {
+                    session.setKenBurns(segment.id, KenBurns(kind: kb.kind, amount: $0))
+                } content: { amount, slider in
+                    HStack {
+                        Text("Zoom").font(.system(size: 11))
+                        Spacer()
+                        Text("\(Int((amount * 100).rounded()))%").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     }
+                    slider
                 }
-                .controlSize(.small)
                 Text("A slow \(kb.kind.name.lowercased()) across the whole scene (\(String(format: "%.1f s", sceneTime.duration))). "
                      + (kb.kind == .zoomIn || kb.kind == .zoomOut ? "Zoom is how far in it goes."
                                                                    : "Pans happen zoomed in, so there's room to move."))
@@ -384,12 +330,8 @@ struct VoiceSection: View {
     let source: SourceMedia
     /// The layer the sound is on (for a voiceover): its other takes can get the same settings.
     var layer: Layer? = nil
-    /// The strength while dragging (saved on release).
-    @State private var strengthDraft: Double?
-
     var body: some View {
         let cleanup = source.voice ?? VoiceCleanup()
-        let strength = strengthDraft ?? cleanup.studioSound
         return InspectorSection(title: "Voice") {
             Toggle("Studio Sound", isOn: Binding(get: { cleanup.studioSound > 0 }, set: { on in
                 var c = cleanup
@@ -399,22 +341,19 @@ struct VoiceSection: View {
             .font(.system(size: 12))
             .help("Removes background noise and room echo, keeping your voice")
             if cleanup.studioSound > 0 {
-                HStack(spacing: 8) {
-                    Text("Strength").font(.system(size: 11))
-                    Slider(value: Binding(get: { strength }, set: { strengthDraft = max(0.1, ($0 * 10).rounded() / 10) }),
-                           in: 0.1...1) { editing in
-                        if !editing, let v = strengthDraft {
-                            strengthDraft = nil
-                            var c = cleanup
-                            c.studioSound = v
-                            if c != cleanup { session.setVoiceCleanup(source.id, c) }
-                        }
+                DraftSlider(saved: cleanup.studioSound, in: 0.1...1, round: { max(0.1, roundTo($0, step: 0.1)) }) { v in
+                    var c = cleanup
+                    c.studioSound = v
+                    session.setVoiceCleanup(source.id, c)
+                } content: { strength, slider in
+                    HStack(spacing: 8) {
+                        Text("Strength").font(.system(size: 11))
+                        slider
+                        Text("\(Int((strength * 100).rounded()))%")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Color(Theme.secondaryLabel))
+                            .frame(width: 36, alignment: .trailing)
                     }
-                    .controlSize(.small)
-                    Text("\(Int((strength * 100).rounded()))%")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Color(Theme.secondaryLabel))
-                        .frame(width: 36, alignment: .trailing)
                 }
             }
             Toggle("Even out loud and quiet words", isOn: Binding(get: { cleanup.compress }, set: { on in

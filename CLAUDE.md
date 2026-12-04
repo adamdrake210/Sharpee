@@ -29,6 +29,8 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
   keeping it inert (no window content, no project, no agent server). `xcodebuild test ...
   -only-testing:VideoEditorTests` (see README). Add a regression test with every app-side bug
   fix, and a test for every new agent tool (`AgentToolTests.swift`: result, edit, refusals).
+- Inspector sliders that make an edit: use `DraftSlider` (or `VolumeRow` / `BlurStrengthRow`),
+  which saves once on release, only if the value changed.
 - Settings: always `UserDefaults.app` (and `@AppStorage(..., store: .app)`), never `.standard`:
   under tests it's a throwaway set with temporary projects/library/skills folders.
 - `VideoEditor.xcodeproj`: links EditorCore as a local package.
