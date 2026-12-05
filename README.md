@@ -663,6 +663,15 @@ Both show in the preview and the export.
   words per caption, weight, colours, outline, shadow, capitals, box, position. **Save Style…**
   keeps a style for every project; **Make Default** makes new captions (or new translated
   subtitles) use it. Drag the captions on the preview to move them.
+- **Font:** Inspector ▸ Look ▸ **Font** lists every font installed on the Mac (e.g. Manrope,
+  installed from Google Fonts), with **Weight** from Thin and Extra light to Black. Variable
+  fonts (one file with a weight slider, like Manrope) get that exact weight. A font that isn't
+  installed (a project opened on another Mac) falls back to the system font. Titles have the
+  same light weights.
+- **Spoken word (word by word):** a **Spoken word** section sets how the word being said
+  stands out: its **colour**, a rounded **box behind the word** (with its own colour; dark
+  letters on a yellow box by default), an **underline** in its colour, and **Bigger** (the
+  word drawn 15% larger, with room made around it). They combine, and Save Style keeps them.
 - **The captions' box:** selected captions show a dashed box, the area their lines wrap in.
   Drag its left or right handle to make it narrower or wider (the other side stays put), e.g.
   a narrow box on the left of the frame keeps the captions there, on more, shorter lines.

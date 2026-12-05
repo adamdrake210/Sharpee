@@ -36,6 +36,7 @@ struct CaptionInspector: View {
                     }
                     styleSection
                     lookSection
+                    if style.mode == .wordByWord { spokenWordSection }
                     positionSection
                 }
             }
@@ -146,17 +147,25 @@ struct CaptionInspector: View {
 
     private var lookSection: some View {
         InspectorSection(title: "Look") {
+            // Any font installed on this Mac (e.g. Manrope, installed from Google Fonts).
+            Picker("Font", selection: Binding(get: { style.font ?? "" }, set: { f in
+                change("Caption font") { $0.font = f.isEmpty ? nil : f }
+            })) {
+                Text("System (SF Pro)").tag("")
+                Divider()
+                ForEach(Self.families, id: \.self) { Text($0).tag($0) }
+                // A font used on another Mac that isn't installed here.
+                if let f = style.font, !Self.families.contains(f) { Text("\(f) (missing)").tag(f) }
+            }
+            .font(.system(size: 12))
+            controls.weightPicker(\.weight)
+                .font(.system(size: 12))
             slider("Size", value: \.size, range: 24...130, format: { "\(Int($0)) px" })
             slider("Words per caption", value: \.maxCharactersDouble, range: 10...84,
                    format: { $0 < 30 ? "few" : $0 < 60 ? "some" : "many" })
             // The box the lines wrap in (also dragged by its sides on the preview).
             slider("Box width", value: \.maxWidth, range: CaptionStyle.widths, format: { "\(Int(($0 * 100).rounded()))% of the frame" })
-            controls.weightPicker(\.weight)
-                .font(.system(size: 12))
-            HStack {
-                colorWell("Text", \.color)
-                if style.mode == .wordByWord { colorWell("Spoken word", \.highlightColor) }
-            }
+            colorWell("Text", \.color)
             slider("Outline", value: \.outlineWidth, range: 0...14, format: { $0 == 0 ? "none" : "\(Int($0)) px" })
             HStack {
                 Toggle("Shadow", isOn: Binding(get: { style.shadow }, set: { v in change("Caption shadow") { $0.shadow = v } }))
@@ -172,6 +181,30 @@ struct CaptionInspector: View {
             }
         }
     }
+
+    /// Word by word: how the word being spoken stands out.
+    private var spokenWordSection: some View {
+        InspectorSection(title: "Spoken word") {
+            colorWell("Colour", \.highlightColor)
+            Toggle("Box behind the word", isOn: Binding(get: { style.wordBoxColor != nil }, set: { v in
+                change("Spoken word box") { $0.wordBoxColor = v ? "#FFD60A" : nil
+                    // A yellow box needs dark letters on it.
+                    if v, $0.highlightColor == "#FFD60A" { $0.highlightColor = "#000000" } }
+            }))
+            .font(.system(size: 12))
+            if style.wordBoxColor != nil { colorWell("Box colour", \.wordBoxColorValue) }
+            HStack {
+                Toggle("Underline", isOn: Binding(get: { style.wordUnderline }, set: { v in change("Spoken word underline") { $0.wordUnderline = v } }))
+                Toggle("Bigger", isOn: Binding(get: { style.wordGrow }, set: { v in change("Spoken word bigger") { $0.wordGrow = v } }))
+            }
+            .font(.system(size: 12))
+            Text("Set the colour to the text's colour for no colour change.")
+                .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+        }
+    }
+
+    /// Installed font families, A–Z (read once).
+    private static let families: [String] = NSFontManager.shared.availableFontFamilies
 
     private var positionSection: some View {
         InspectorSection(title: "Position") {
@@ -220,6 +253,12 @@ struct CaptionInspector: View {
 }
 
 extension CaptionStyle {
+    /// The spoken-word box colour, for a colour well (only shown while there is a box).
+    var wordBoxColorValue: String {
+        get { wordBoxColor ?? "#FFD60A" }
+        set { wordBoxColor = newValue }
+    }
+
     /// `maxCharacters` as a Double, for a slider.
     var maxCharactersDouble: Double {
         get { Double(maxCharacters) }

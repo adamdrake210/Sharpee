@@ -71,7 +71,9 @@ struct StyleControls<Style> {
 /// Values the style editors share.
 enum StyleEditing {
     /// Weight names and the font weights they stand for.
-    static let weights: [(String, Double)] = [("Regular", 0), ("Medium", 0.23), ("Semibold", 0.3),
+    /// (The light ones follow the usual font names: Thin is weight 100, Extra light 200, Light 300.)
+    static let weights: [(String, Double)] = [("Thin", -0.8), ("Extra light", -0.6), ("Light", -0.4),
+                                              ("Regular", 0), ("Medium", 0.23), ("Semibold", 0.3),
                                               ("Bold", 0.4), ("Heavy", 0.56), ("Black", 0.62)]
 
     /// "#RRGGBB" for a colour (as styles store colours).

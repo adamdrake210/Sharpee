@@ -206,7 +206,32 @@ nonisolated final class TitleRenderer: @unchecked Sendable {
         let wanted = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
         // Core Text picks the family's face closest to the weight asked for.
         let matched = CTFontDescriptorCreateMatchingFontDescriptor(wanted, Set([kCTFontFamilyNameAttribute as String]) as CFSet) ?? wanted
-        return CTFontCreateWithFontDescriptor(matched, size, nil)
+        let font = CTFontCreateWithFontDescriptor(matched, size, nil)
+        // A variable font (one file with a weight slider, like Manrope) has no separate faces
+        // to pick from, so Core Text's match is rough: set its weight axis exactly instead.
+        guard let axes = CTFontCopyVariationAxes(font) as? [[CFString: Any]],
+              let axis = axes.first(where: { ($0[kCTFontVariationAxisIdentifierKey] as? NSNumber)?.uint32Value == weightAxis }),
+              let low = (axis[kCTFontVariationAxisMinimumValueKey] as? NSNumber)?.doubleValue,
+              let high = (axis[kCTFontVariationAxisMaximumValueKey] as? NSNumber)?.doubleValue else { return font }
+        let value = min(max(cssWeight(weight), low), high)
+        let varied = CTFontDescriptorCreateCopyWithVariation(CTFontCopyFontDescriptor(font),
+                                                             NSNumber(value: weightAxis), CGFloat(value))
+        return CTFontCreateWithFontDescriptor(varied, size, nil)
+    }
+
+    /// The "wght" variation axis ('w','g','h','t' as a number).
+    private static let weightAxis: UInt32 = 0x7767_6874
+
+    /// Core Text's weight scale (−0.8 … 0.62) as the usual 100 … 900 font weight (Thin 100,
+    /// Extra light 200, Light 300, Regular 400 … Black 900), in between where it falls between.
+    static func cssWeight(_ weight: Double) -> Double {
+        let points: [(Double, Double)] = [(-0.8, 100), (-0.6, 200), (-0.4, 300), (0, 400), (0.23, 500),
+                                          (0.3, 600), (0.4, 700), (0.56, 800), (0.62, 900)]
+        if weight <= points[0].0 { return points[0].1 }
+        for (a, b) in zip(points, points.dropFirst()) where weight <= b.0 {
+            return a.1 + (b.1 - a.1) * (weight - a.0) / (b.0 - a.0)
+        }
+        return points.last!.1
     }
 
     // MARK: Helpers

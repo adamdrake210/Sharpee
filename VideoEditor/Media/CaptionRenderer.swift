@@ -65,37 +65,67 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
     private func draw(_ text: String, highlight: Int?, style: CaptionStyle, scale: Double, canvas: CGSize) -> Rendered? {
         let unit = min(canvas.width, canvas.height) / 1080 * scale                 // one 1080p pixel
         let fontSize = style.size * unit
-        let font = Self.font(size: fontSize, weight: style.weight)
+        // The style's font (e.g. Manrope), or the system font if it has none or it's missing.
+        let font = TitleRenderer.font(style.font, size: fontSize, weight: style.weight)
         let shown = style.uppercase ? text.uppercased() : text
         let words = shown.split(separator: " ").map(String.init)
         guard !words.isEmpty else { return nil }
 
+        // Word-by-word effects on the word being spoken: a box behind it, a line under it,
+        // drawn bigger. (Its colour is set in `line`.)
+        let highlight = highlight.flatMap { words.indices.contains($0) ? $0 : nil }
+        let grow: CGFloat = highlight != nil && style.wordGrow ? 1.15 : 1
+        let wordBox = highlight != nil ? style.wordBoxColor : nil
+
         // Measure every word and the space, then break into lines of balanced width.
         let fill = Self.color(style.color), accent = Self.color(style.highlightColor)
-        func line(_ range: Range<Int>, stroke: Bool) -> CTLine {
-            let s = NSMutableAttributedString()
-            for i in range {
-                if i > range.lowerBound { s.append(NSAttributedString(string: " ")) }
-                s.append(NSAttributedString(string: words[i]))
-                if !stroke, i == highlight {
-                    s.addAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, value: accent,
-                                   range: NSRange(location: s.length - (words[i] as NSString).length,
-                                                  length: (words[i] as NSString).length))
-                }
-            }
+        let clear = CGColor(gray: 0, alpha: 0)
+        /// Where a word starts and ends in the string of the line `range` (UTF-16 units).
+        func span(of word: Int, in range: Range<Int>) -> NSRange {
+            var location = 0
+            for i in range.lowerBound..<word { location += (words[i] as NSString).length + 1 }
+            return NSRange(location: location, length: (words[word] as NSString).length)
+        }
+        /// How wide a word is on its own.
+        func wordWidth(_ i: Int) -> CGFloat {
+            CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(
+                string: words[i], attributes: [kCTFontAttributeName as NSAttributedString.Key: font])), nil, nil, nil))
+        }
+        /// Extra room on each side of the spoken word, so a bigger word or its box doesn't
+        /// touch the words next to it.
+        let room: CGFloat = highlight.map { h in
+            wordWidth(h) * (grow - 1) / 2 + (wordBox != nil ? fontSize * 0.12 : 0)
+        } ?? 0
+        /// A line of words (only the outline if `stroke`). A grown spoken word is left out
+        /// (drawn clear, keeping its place) and drawn on its own, bigger, by `drawGrown`.
+        /// `spaced: false` leaves out the room around the spoken word, so where lines break
+        /// doesn't change from word to word.
+        func line(_ range: Range<Int>, stroke: Bool, spaced: Bool = true) -> CTLine {
+            let s = NSMutableAttributedString(string: words[range].joined(separator: " "))
             let all = NSRange(location: 0, length: s.length)
-            s.addAttribute(kCTFontAttributeName as NSAttributedString.Key, value: font, range: all)
+            let key = { (k: CFString) in k as NSAttributedString.Key }
+            s.addAttribute(key(kCTFontAttributeName), value: font, range: all)
             if stroke {
                 // A positive stroke width draws only the outline. It's a percentage of the
                 // font size and is centred on the letter edge, so double it.
-                s.addAttribute(kCTStrokeWidthAttributeName as NSAttributedString.Key,
-                               value: style.outlineWidth * unit * 2 / fontSize * 100, range: all)
-                s.addAttribute(kCTStrokeColorAttributeName as NSAttributedString.Key,
-                               value: Self.color(style.outlineColor), range: all)
+                s.addAttribute(key(kCTStrokeWidthAttributeName), value: style.outlineWidth * unit * 2 / fontSize * 100, range: all)
+                s.addAttribute(key(kCTStrokeColorAttributeName), value: Self.color(style.outlineColor), range: all)
             } else {
-                // Highlighted word already has its colour; the rest get the fill colour.
-                s.enumerateAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, in: all) { v, r, _ in
-                    if v == nil { s.addAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, value: fill, range: r) }
+                s.addAttribute(key(kCTForegroundColorAttributeName), value: fill, range: all)
+            }
+            if let h = highlight, range.contains(h) {
+                let r = span(of: h, in: range)
+                if spaced, room > 0 {
+                    // Kerning after a character widens the gap after it: the last letter of the
+                    // word before (Core Text ignores kerning on the space itself), and the
+                    // word's own last letter.
+                    if r.location > 1 { s.addAttribute(key(kCTKernAttributeName), value: room, range: NSRange(location: r.location - 2, length: 1)) }
+                    s.addAttribute(key(kCTKernAttributeName), value: room, range: NSRange(location: r.location + r.length - 1, length: 1))
+                }
+                if grow != 1 {
+                    s.addAttribute(key(stroke ? kCTStrokeColorAttributeName : kCTForegroundColorAttributeName), value: clear, range: r)
+                } else if !stroke {
+                    s.addAttribute(key(kCTForegroundColorAttributeName), value: accent, range: r)
                 }
             }
             return CTLineCreateWithAttributedString(s)
@@ -103,7 +133,7 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
         func width(_ l: CTLine) -> CGFloat { CGFloat(CTLineGetTypographicBounds(l, nil, nil, nil)) }
 
         let maxWidth = style.maxWidth * canvas.width
-        let lines = Self.balancedLines(count: words.count, maxWidth: maxWidth) { width(line($0, stroke: false)) }
+        let lines = Self.balancedLines(count: words.count, maxWidth: maxWidth) { width(line($0, stroke: false, spaced: false)) }
 
         // Sizes.
         var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
@@ -114,7 +144,11 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
         let blockHeight = lineHeight * CGFloat(lines.count)
         let boxPadX = style.boxColor == nil ? 0 : fontSize * 0.45
         let boxPadY = style.boxColor == nil ? 0 : fontSize * 0.2
-        let margin = ceil(style.outlineWidth * unit + (style.shadow ? 10 * unit : 0) + 2)
+        // Room around the text for the outline and shadow, and in word-by-word mode for a
+        // grown word or a word box at the edge (the same for every word, so captions don't jump).
+        let effectRoom = style.mode == .wordByWord
+            ? fontSize * ((style.wordGrow ? 0.12 : 0) + (style.wordBoxColor != nil ? 0.2 : 0)) : 0
+        let margin = ceil(style.outlineWidth * unit + (style.shadow ? 10 * unit : 0) + 2 + effectRoom)
         let w = Int(ceil(blockWidth + 2 * boxPadX + 2 * margin))
         let h = Int(ceil(blockHeight + 2 * boxPadY + 2 * margin))
 
@@ -132,14 +166,55 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
             ctx.fillPath()
         }
 
-        // Lines from the top (Core Graphics' y axis points up).
-        func eachLine(_ body: (Range<Int>, CGPoint) -> Void) {
-            for (i, range) in lines.enumerated() {
-                let x = margin + boxPadX + (blockWidth - lineWidths[i]) / 2
-                let baseline = CGFloat(h) - margin - boxPadY - lineHeight * CGFloat(i) - (lineHeight - (ascent + descent)) / 2 - ascent
-                body(range, CGPoint(x: x, y: baseline))
-            }
+        // Where each line starts: its left end on the baseline (Core Graphics' y axis points up).
+        func origin(_ i: Int) -> CGPoint {
+            let x = margin + boxPadX + (blockWidth - lineWidths[i]) / 2
+            let baseline = CGFloat(h) - margin - boxPadY - lineHeight * CGFloat(i) - (lineHeight - (ascent + descent)) / 2 - ascent
+            return CGPoint(x: x, y: baseline)
         }
+        func eachLine(_ body: (Range<Int>, CGPoint) -> Void) {
+            for (i, range) in lines.enumerated() { body(range, origin(i)) }
+        }
+
+        // The spoken word: its line, where it sits (bigger if grown) and its own baseline.
+        var spoken: (rect: CGRect, baseline: CGFloat)?
+        if let hl = highlight, let i = lines.firstIndex(where: { $0.contains(hl) }) {
+            let p = origin(i), l = line(lines[i], stroke: false), r = span(of: hl, in: lines[i])
+            let x0 = CTLineGetOffsetForStringIndex(l, r.location, nil)
+            let plain = CGRect(x: p.x + x0, y: p.y - descent, width: wordWidth(hl), height: ascent + descent)
+            // Grown about its centre.
+            let rect = plain.insetBy(dx: -plain.width * (grow - 1) / 2, dy: -plain.height * (grow - 1) / 2)
+            spoken = (rect, rect.minY + descent * grow)
+        }
+        // The spoken word on its own, bigger (outline or letters).
+        func drawGrown(stroke: Bool) {
+            guard grow != 1, let hl = highlight, let spoken else { return }
+            let s = NSMutableAttributedString(string: words[hl])
+            let all = NSRange(location: 0, length: s.length)
+            s.addAttribute(kCTFontAttributeName as NSAttributedString.Key, value: font, range: all)
+            if stroke {
+                s.addAttribute(kCTStrokeWidthAttributeName as NSAttributedString.Key,
+                               value: style.outlineWidth * unit * 2 / fontSize * 100, range: all)
+                s.addAttribute(kCTStrokeColorAttributeName as NSAttributedString.Key, value: Self.color(style.outlineColor), range: all)
+            } else {
+                s.addAttribute(kCTForegroundColorAttributeName as NSAttributedString.Key, value: accent, range: all)
+            }
+            ctx.saveGState()
+            ctx.translateBy(x: spoken.rect.minX, y: spoken.baseline)
+            ctx.scaleBy(x: grow, y: grow)
+            ctx.textPosition = .zero
+            CTLineDraw(CTLineCreateWithAttributedString(s), ctx)
+            ctx.restoreGState()
+        }
+
+        // A rounded box behind the spoken word.
+        if let wordBox, let spoken {
+            let rect = spoken.rect.insetBy(dx: -fontSize * 0.16 * grow, dy: -fontSize * 0.05 * grow)
+            ctx.setFillColor(Self.color(wordBox))
+            ctx.addPath(CGPath(roundedRect: rect, cornerWidth: fontSize * 0.16, cornerHeight: fontSize * 0.16, transform: nil))
+            ctx.fillPath()
+        }
+
         if style.shadow {
             ctx.setShadow(offset: CGSize(width: 0, height: -2 * unit), blur: 8 * unit,
                           color: CGColor(gray: 0, alpha: 0.75))
@@ -147,9 +222,19 @@ nonisolated final class CaptionRenderer: @unchecked Sendable {
         if style.outlineWidth > 0 {
             ctx.setLineJoin(.round)
             eachLine { range, p in ctx.textPosition = p; CTLineDraw(line(range, stroke: true), ctx) }
+            drawGrown(stroke: true)
             ctx.setShadow(offset: .zero, blur: 0, color: nil)        // the outline already carries it
         }
         eachLine { range, p in ctx.textPosition = p; CTLineDraw(line(range, stroke: false), ctx) }
+        drawGrown(stroke: false)
+
+        // A line under the spoken word, in its colour.
+        if style.wordUnderline, let spoken {
+            let thickness = max(2 * unit, fontSize * 0.07) * grow
+            ctx.setFillColor(accent)
+            ctx.fill(CGRect(x: spoken.rect.minX, y: spoken.baseline - fontSize * 0.1 * grow - thickness,
+                            width: spoken.rect.width, height: thickness))
+        }
 
         guard let image = ctx.makeImage() else { return nil }
         return Rendered(image: image, margin: margin)

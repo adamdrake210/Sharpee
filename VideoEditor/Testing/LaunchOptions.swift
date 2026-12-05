@@ -493,6 +493,21 @@ enum LaunchOptions {
             app.session.selection = .item(item.id)
             if let r = app.session.resolved.itemTimes[item.id] { app.session.seek(to: r.start + 2) }
         }
+        // -testCaptionLook "Manrope,-0.6,box,underline,grow": selects the first captions item and
+        // gives it that font and weight, word by word, with those spoken-word effects.
+        if let parts = defaults.string(forKey: "testCaptionLook")?.split(separator: ",").map(String.init), parts.count >= 2,
+           let item = app.session.video.layers.flatMap(\.items).first(where: { if case .captions = $0.content { true } else { false } }) {
+            app.session.updateCaptions(item.id, label: "Caption look") { c, _ in
+                c.style.font = parts[0]
+                c.style.weight = Double(parts[1]) ?? c.style.weight
+                c.style.mode = .wordByWord
+                if parts.contains("box") { c.style.wordBoxColor = "#FFD60A"; c.style.highlightColor = "#000000" }
+                c.style.wordUnderline = parts.contains("underline")
+                c.style.wordGrow = parts.contains("grow")
+            }
+            app.session.selection = .item(item.id)
+            if let r = app.session.resolved.itemTimes[item.id] { app.session.seek(to: r.start + 1.2) }
+        }
         // -testInsertEndCard YES: puts the playhead at the end and inserts the "End Card" combo.
         if defaults.bool(forKey: "testInsertEndCard"),
            let card = ComboStore.shared.combos.first(where: { $0.name == EndCard.comboName }) {

@@ -20,14 +20,23 @@ public struct CaptionStyle: Codable, Sendable, Hashable {
 
     public var name: String
     public var mode: Mode = .static
+    /// The font family, e.g. "Manrope"; nil = the system font (SF Pro). A font that isn't
+    /// installed on this Mac falls back to the system font.
+    public var font: String? = nil
     /// Font size in pixels (at 1080p).
     public var size: Double = 50
-    /// 0.3 (light) … 0.62 (heavy); the same scale as Core Text's font weight trait.
+    /// −0.8 (thin) … 0.62 (black); the same scale as Core Text's font weight trait.
     public var weight: Double = 0.3
     /// "#RRGGBB" colours.
     public var color: String = "#FFFFFF"
     /// Word-by-word: colour of the word being spoken.
     public var highlightColor: String = "#FFD60A"
+    /// Word-by-word: a rounded box behind the word being spoken; nil = none.
+    public var wordBoxColor: String? = nil
+    /// Word-by-word: a line under the word being spoken (in its colour).
+    public var wordUnderline: Bool = false
+    /// Word-by-word: the word being spoken drawn a little bigger.
+    public var wordGrow: Bool = false
     /// Outline around the letters, in pixels (0 = none).
     public var outlineWidth: Double = 0
     public var outlineColor: String = "#000000"
@@ -45,6 +54,31 @@ public struct CaptionStyle: Codable, Sendable, Hashable {
     public var maxWidth: Double = 0.8
 
     public init(name: String) { self.name = name }
+
+    /// Reads a style; anything missing (e.g. a setting added after the project was saved)
+    /// keeps its default, so older projects and saved styles still open.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = CaptionStyle(name: "")
+        name = try c.decode(String.self, forKey: .name)
+        mode = try c.decodeIfPresent(Mode.self, forKey: .mode) ?? d.mode
+        font = try c.decodeIfPresent(String.self, forKey: .font)
+        size = try c.decodeIfPresent(Double.self, forKey: .size) ?? d.size
+        weight = try c.decodeIfPresent(Double.self, forKey: .weight) ?? d.weight
+        color = try c.decodeIfPresent(String.self, forKey: .color) ?? d.color
+        highlightColor = try c.decodeIfPresent(String.self, forKey: .highlightColor) ?? d.highlightColor
+        wordBoxColor = try c.decodeIfPresent(String.self, forKey: .wordBoxColor)
+        wordUnderline = try c.decodeIfPresent(Bool.self, forKey: .wordUnderline) ?? d.wordUnderline
+        wordGrow = try c.decodeIfPresent(Bool.self, forKey: .wordGrow) ?? d.wordGrow
+        outlineWidth = try c.decodeIfPresent(Double.self, forKey: .outlineWidth) ?? d.outlineWidth
+        outlineColor = try c.decodeIfPresent(String.self, forKey: .outlineColor) ?? d.outlineColor
+        shadow = try c.decodeIfPresent(Bool.self, forKey: .shadow) ?? d.shadow
+        boxColor = try c.decodeIfPresent(String.self, forKey: .boxColor)
+        boxOpacity = try c.decodeIfPresent(Double.self, forKey: .boxOpacity) ?? d.boxOpacity
+        uppercase = try c.decodeIfPresent(Bool.self, forKey: .uppercase) ?? d.uppercase
+        maxCharacters = try c.decodeIfPresent(Int.self, forKey: .maxCharacters) ?? d.maxCharacters
+        maxWidth = try c.decodeIfPresent(Double.self, forKey: .maxWidth) ?? d.maxWidth
+    }
 
     // MARK: Built-in styles
 
