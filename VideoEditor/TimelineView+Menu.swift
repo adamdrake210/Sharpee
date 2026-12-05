@@ -15,6 +15,11 @@ extension TimelineView {
         let ease = current?.easeSeconds ?? EditorSession.defaultZoom.easeSeconds
 
         let menu = NSMenu()
+        // Image search for this spot (OVL-007).
+        let image = NSMenuItem(title: "Insert Image…", action: #selector(insertImageFromMenu(_:)), keyEquivalent: "")
+        image.representedObject = time(for: p.x)
+        menu.addItem(image)
+        menu.addItem(.separator())
         // Right-clicking inside a dragged-out stretch: its sound level first (AUD-001).
         if case .range(let r) = session.selection, r.contains(time(for: p.x)) {
             addVolumeItems(to: menu, target: self, action: #selector(volumeFromMenu(_:)))
@@ -116,6 +121,11 @@ extension TimelineView {
     @objc func addLayerFromMenu(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let kind = LayerKind(rawValue: raw) else { return }
         session.addLayer(kind)
+    }
+
+    @objc func insertImageFromMenu(_ sender: NSMenuItem) {
+        guard let t = sender.representedObject as? Double else { return }
+        session.openImageSearch(at: t)
     }
 
     @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {

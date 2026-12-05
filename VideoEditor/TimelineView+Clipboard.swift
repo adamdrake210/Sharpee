@@ -35,6 +35,10 @@ extension TimelineView: NSMenuItemValidation {
            session.resolved.split(item, at: session.playhead) != nil {
             menu.addItem(withTitle: "Split at Playhead", action: #selector(splitItemFromMenu(_:)), keyEquivalent: "")
         }
+        // An image (pasted, searched or dropped) can go into the library for every project (LIB-007).
+        if count == 1, session.libraryFile(for: id) != nil {
+            menu.addItem(withTitle: "Add to Library", action: #selector(addToLibraryFromMenu(_:)), keyEquivalent: "")
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Delete" + what, action: #selector(deleteFromMenu(_:)), keyEquivalent: "")
         for item in menu.items { item.target = self }
@@ -42,4 +46,9 @@ extension TimelineView: NSMenuItemValidation {
     }
 
     @objc func splitItemFromMenu(_ sender: NSMenuItem) { session.splitSelectedItemAtPlayhead() }
+
+    @objc func addToLibraryFromMenu(_ sender: NSMenuItem) {
+        guard case .item(let id) = session.selection else { return }
+        session.addToLibrary(id)
+    }
 }

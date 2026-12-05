@@ -424,6 +424,10 @@ enum LaunchOptions {
         }
         if defaults.bool(forKey: "testRunMarkers") { app.session.runMarkers() }
         if defaults.bool(forKey: "testMarkerSheet") { app.session.seek(to: 8); app.session.addMarkerAtPlayhead() }
+        // -testImageSearch "devil" [-testImageSearchAt 12]: opens Insert Image… there and searches.
+        if defaults.string(forKey: "testImageSearch") != nil {
+            app.session.openImageSearch(at: defaults.object(forKey: "testImageSearchAt") as? Double ?? Double(defaults.string(forKey: "testImageSearchAt") ?? ""))
+        }
         // -testNewEmptyProject "My talk": File ▸ New Project… with that name. -testAddVideo file
         // then adds a video to it (as Add Video… would).
         if let name = defaults.string(forKey: "testNewEmptyProject") {

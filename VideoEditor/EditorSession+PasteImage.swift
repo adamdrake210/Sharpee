@@ -42,30 +42,43 @@ extension EditorSession {
     /// usual still length, small and centred like a dropped image. One undoable edit; the new
     /// image is selected so it can be moved or resized straight away.
     func pasteImage(_ png: Data) {
-        guard let packageURL else { lastError = "Open or create a project first, then paste the image."; return }
-        let folder = packageURL.appending(path: "media")
         let at = playhead
         Task {
             do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let url = Self.unusedName(in: folder)
-                try png.write(to: url, options: .atomic)
-                // Reads the size; then the file is recorded as living inside the project.
-                var source = try await MediaFiles.probe(url)
-                source.location = .collected(relativePath: "media/" + url.lastPathComponent)
-                var scratch = project
-                scratch.sources.append(source)
-                let ops = [EditOperation.addSource(source)]
-                    + layerItemOps(source: source, kind: .image, at: at, length: Self.stillSeconds,
-                                   chromaKey: nil, preferred: nil, project: &scratch)
-                perform(ops, label: "Paste image")
-                // Select the new image (if the edit went through).
-                for case .insertItem(_, _, let item) in ops where video.item(item.id) != nil {
-                    select(items: [item.id])
-                }
+                try await insertImage(png, named: "Pasted image", fileExtension: "png", credit: nil,
+                                      at: at, length: Self.stillSeconds, label: "Paste image")
             } catch {
                 lastError = "Couldn't paste the image: \(error.localizedDescription)"
             }
+        }
+    }
+
+    /// Saves image bytes into the project's media folder ("<name>.png", or "<name> 2.png"…
+    /// if taken) and puts the image on an image layer at `at`, small and centred, selected.
+    /// Pasted images (no credit) and searched ones (with their credit, OVL-009) both come here.
+    func insertImage(_ data: Data, named name: String, fileExtension: String, credit: ImageCredit?,
+                     at: Double, length: Double, label: String) async throws {
+        guard let packageURL else {
+            lastError = "Open or create a project first, then add the image."
+            return
+        }
+        let folder = packageURL.appending(path: "media")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = Self.unusedName(in: folder, name: name, fileExtension: fileExtension)
+        try data.write(to: url, options: .atomic)
+        // Reads the size; then the file is recorded as living inside the project.
+        var source = try await MediaFiles.probe(url)
+        source.location = .collected(relativePath: "media/" + url.lastPathComponent)
+        source.credit = credit
+        var scratch = project
+        scratch.sources.append(source)
+        let ops = [EditOperation.addSource(source)]
+            + layerItemOps(source: source, kind: .image, at: at, length: length,
+                           chromaKey: nil, preferred: nil, project: &scratch)
+        perform(ops, label: label)
+        // Select the new image (if the edit went through).
+        for case .insertItem(_, _, let item) in ops where video.item(item.id) != nil {
+            select(items: [item.id])
         }
     }
 
@@ -85,13 +98,15 @@ extension EditorSession {
         return NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])
     }
 
-    /// "Pasted image 1.png", or the next number that isn't taken.
-    private static func unusedName(in folder: URL) -> URL {
-        var n = 1
+    /// "<name> 1.png", or the next number that isn't taken. (Pasted images are numbered from
+    /// 1; other names are used as they are first, then get " 2", " 3"….)
+    private static func unusedName(in folder: URL, name: String, fileExtension ext: String) -> URL {
+        var n = name == "Pasted image" ? 1 : 0
         while true {
-            let url = folder.appending(path: "Pasted image \(n).png")
+            let file = n == 0 ? "\(name).\(ext)" : "\(name) \(n).\(ext)"
+            let url = folder.appending(path: file)
             if !FileManager.default.fileExists(atPath: url.path) { return url }
-            n += 1
+            n = n == 0 ? 2 : n + 1
         }
     }
 }

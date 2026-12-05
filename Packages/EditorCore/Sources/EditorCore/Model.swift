@@ -67,6 +67,9 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
     /// picture is played that much earlier so lips match the words; the sound, and so the
     /// transcript and every cut, stay where they are. nil = in sync. The file isn't changed.
     public var pictureDelay: Double?
+    /// For an image found with image search (OVL-009): who made it, its licence and where it
+    /// came from, so it can be credited in the description (TXT-008). nil for your own files.
+    public var credit: ImageCredit?
 
     public init(name: String, location: MediaLocation, kind: SourceKind, duration: Double,
                 fps: Double, pixelWidth: Int, pixelHeight: Int) {

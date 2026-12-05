@@ -66,6 +66,7 @@ struct EditorRootView: View {
             .markerNoteSheet(session)
             .modifier(RenameProjectPrompt(session: session))
             .modifier(VideoPrompts(session: session))
+            .modifier(ImageSearchPrompt(session: session))
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -179,6 +180,10 @@ struct EditorCommands: Commands {
             // Over the selected words, or at the playhead.
             Button("Add Title (T)") { session.addTitle() }
                 .disabled(!session.canAddTitle)
+            // Image search (OVL-007), at the playhead. (⌘I is Add Video….)
+            Button("Insert Image…") { session.openImageSearch() }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(session.packageURL == nil)
             Divider()
             // Markers with instructions (FLOW-002). M is handled by the transcript and
             // timeline views, like T.

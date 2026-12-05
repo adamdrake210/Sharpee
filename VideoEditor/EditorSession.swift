@@ -84,6 +84,9 @@ final class EditorSession {
     var comboPrompt: ComboPrompt?
     /// The combo palette (;) is showing.
     var comboPaletteShown = false
+    /// Image search (OVL-007): where the chosen image goes, in timeline seconds. Set to open
+    /// the search sheet (right-click ▸ Insert Image… or ⇧⌘I); nil when it's closed.
+    var imageSearchTime: Double?
     /// The transcript's Find & replace bar is open (TXT-009).
     var findBarShown = false
     /// What it searches for and replaces with (kept while the bar is closed).

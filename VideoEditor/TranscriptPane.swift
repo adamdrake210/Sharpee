@@ -66,6 +66,9 @@ struct TranscriptHeader: View {
                     NSPasteboard.general.setString(session.scriptPlainText, forType: .string)
                 }
                 Button("Copy YouTube Chapters (\(session.chapters.count))") { session.copyChapters() }
+                // Credits for images found with image search (TXT-008).
+                Button("Copy Image Credits (\(session.imageCredits.count))") { session.copyImageCredits() }
+                Button("Copy Chapters and Image Credits") { session.copyChaptersAndCredits() }
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "doc.on.doc").font(.system(size: 11.5))
@@ -77,7 +80,7 @@ struct TranscriptHeader: View {
             .menuIndicator(.visible)
             .fixedSize()
             .padding(.horizontal, 4)
-            .help("Copy the edited script, or YouTube chapter timestamps for the description")
+            .help("Copy the edited script, or YouTube chapters and image credits for the description")
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)

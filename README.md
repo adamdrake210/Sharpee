@@ -443,6 +443,24 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - ⌘V pastes whatever was copied last: items copied with ⌘C in the app, or an image copied
   since anywhere else.
 
+## Image search (⇧⌘I)
+- **Right-click the scene row ▸ Insert Image…** (at the clicked spot), or **Edit Video ▸
+  Insert Image…** / **⇧⌘I** (at the playhead). Type a word ("devil", "Prague") and press
+  Return: a grid of free images from [Openverse](https://openverse.org) (Flickr, Wikimedia
+  Commons, museums…). Each shows its title, author and licence; hover for the full credit.
+- Only images that may be used in **monetised videos** are shown (no "NC" licences) (OVL-011).
+- Click one: it's downloaded into the project (`media/<title>.jpg`) and goes onto an image
+  layer at that spot, small and centred and selected, lasting **until the end of the
+  sentence** being spoken there (2–15 s; 5 s where nobody speaks) (OVL-008, OVL-010).
+- Only the search words are sent to Openverse; no account or key. A search shows up to 20
+  images (the most Openverse allows without an account).
+- **Credits (TXT-008):** each searched image keeps its title, author, licence and page
+  (OVL-009). **Transcript ▸ Copy ▸ Copy Image Credits** copies a list for the YouTube
+  description, in the order the images appear, once each; **Copy Chapters and Image
+  Credits** copies both lists. Public-domain and CC0 images, and your own, need no credit.
+- **Add to Library (LIB-007):** right-click an image on the timeline (searched, pasted or
+  dropped) ▸ **Add to Library** copies it into the library for every project (e.g. a logo).
+
 ## Markers with instructions
 
 While watching, press **M** (in the transcript or timeline; also Edit Video ▸ Add Marker) to
