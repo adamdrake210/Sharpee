@@ -184,7 +184,7 @@ struct ShortBriefSheet: View {
                 .disabled(AssistantClient.testURL == nil && APIKeyStore.key == nil)
             }
             if AssistantClient.testURL == nil && APIKeyStore.key == nil {
-                Text("Add your Anthropic API key in Settings (⌘,) first.").font(.system(size: 11)).foregroundStyle(.orange)
+                Text("Add your Anthropic API key in Settings (⌘,) ▸ API Keys first.").font(.system(size: 11)).foregroundStyle(.orange)
             }
         }
         .padding(18)

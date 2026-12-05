@@ -45,7 +45,7 @@ final class AssistantRun {
         // Testing: `-AssistantURL http://127.0.0.1:…` sends requests to a stand-in server
         // instead (no key needed, nothing billed, no Keychain prompt).
         guard let key = AssistantClient.testURL != nil ? "test" : APIKeyStore.key else {
-            error = "Add your Anthropic API key in Settings (⌘,) to use the assistant."
+            error = "Add your Anthropic API key in Settings (⌘,) ▸ API Keys to use the assistant."
             return
         }
         let run = UUID()

@@ -123,7 +123,7 @@ final class AgentServer {
     /// Runs "New Short with AI" and waits for it to finish (up to 5 minutes).
     private func makeShort(brief: String, maxSeconds: Int, session: EditorSession) async -> LocalServer.Response {
         guard AssistantClient.testURL != nil || APIKeyStore.key != nil else {
-            return .json(400, ["ok": false, "error": "No Anthropic API key in Sharpee's Settings."])
+            return .json(400, ["ok": false, "error": "No Anthropic API key in Sharpee's Settings ▸ API Keys."])
         }
         guard !session.assistant.isRunning else { return .json(409, ["ok": false, "error": "The assistant is busy; try again shortly."]) }
         let before = Set(session.project.videos.map(\.id))

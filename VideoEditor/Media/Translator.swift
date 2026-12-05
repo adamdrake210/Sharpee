@@ -23,7 +23,7 @@ nonisolated struct Translator {
         case noKey, http(Int, String), refused, badReply
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your Anthropic API key in Settings (⌘,) to translate."
+            case .noKey: "Add your Anthropic API key in Settings (⌘,) ▸ API Keys to translate."
             case .http(let code, let detail): "Translation failed (\(code)): \(detail)"
             case .refused: "Claude declined to translate this text."
             case .badReply: "Translation failed: the reply couldn't be read."

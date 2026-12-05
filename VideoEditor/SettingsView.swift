@@ -2,17 +2,15 @@ import AppKit
 import SwiftUI
 import EditorCore
 
-/// The Settings window (⌘,), in two tabs. General: the media library folder (LIB-003), the
-/// vocabulary, default zoom and export loudness. AI: the Anthropic API key (kept in the Keychain,
-/// not in the project or the app's preferences), the editing skills and the agent API.
+/// The Settings window (⌘,), in three tabs. General: the media library folder (LIB-003), the
+/// vocabulary, default zoom and export loudness. AI: the editing skills and the agent API.
+/// API Keys: the Anthropic and Pixabay keys (kept in the Keychain).
 struct SettingsView: View {
-    @State private var key = ""
-    @State private var saved = APIKeyStore.key != nil
     @State private var libraryPath = (MediaLibrary.folder.path as NSString).abbreviatingWithTildeInPath
     @State private var zoom = EditorSession.defaultZoom
     @State private var loudness = EditorSession.loudnessTarget
 
-    /// The open tab (remembered; `-SettingsTab ai` opens the AI tab, for testing).
+    /// The open tab (remembered; `-SettingsTab ai` or `keys` opens that tab, for testing).
     @AppStorage("SettingsTab", store: .app) private var tab = "general"
 
     var body: some View {
@@ -72,30 +70,18 @@ struct SettingsView: View {
             .tabItem { Label("General", systemImage: "gearshape") }
             .tag("general")
 
-            // AI: the Anthropic key, the editing skills the AI follows (AI-001) and the agent API.
+            // AI: the editing skills the AI follows (AI-001) and the agent API.
             Form {
-            Section {
-                SecureField("Anthropic API key", text: $key, prompt: Text(saved ? "Saved in the Keychain" : "sk-ant-…"))
-                    .onSubmit(save)
-                HStack {
-                    Text(saved ? "A key is saved." : "No key yet.")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                    Spacer()
-                    if saved { Button("Remove") { APIKeyStore.save(""); saved = APIKeyStore.key != nil } }
-                    Button("Save", action: save).disabled(key.isEmpty)
-                }
-            } header: {
-                Text("Claude")
-            } footer: {
-                Text("Used by the command bar (⌘K), New Short with AI and subtitle translation (Claude, \(AssistantClient.model), through your Anthropic account). Get a key at console.anthropic.com.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
                 SkillsSettings()
                 AgentAPISettings()
             }
             .formStyle(.grouped)
             .tabItem { Label("AI", systemImage: "sparkles") }
             .tag("ai")
+
+            APIKeysSettings()
+                .tabItem { Label("API Keys", systemImage: "key") }
+                .tag("keys")
         }
         .frame(width: 620, height: 640)
     }
@@ -110,11 +96,5 @@ struct SettingsView: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         MediaLibrary.setFolder(url)
         libraryPath = (url.path as NSString).abbreviatingWithTildeInPath
-    }
-
-    private func save() {
-        APIKeyStore.save(key)
-        key = ""
-        saved = APIKeyStore.key != nil
     }
 }

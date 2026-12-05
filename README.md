@@ -476,8 +476,15 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   shows who filmed it and links to its page.
 - **The first time**, the sheet asks for a free **Pixabay API key** (log in at
   [pixabay.com/api/docs](https://pixabay.com/api/docs/), where your key is shown); it's kept in
-  the Keychain. **Change Key…** in the sheet replaces it. Pixabay allows 100 searches a minute.
+  the Keychain. **Change Key…** in the sheet, or **Settings ▸ API Keys**, replaces it. Pixabay allows 100 searches a minute.
   Only the search words go to Pixabay. (Pexels was the first choice, but it has paused new keys.)
+
+## API keys (Settings ▸ API Keys)
+- **Settings (⌘,) ▸ API Keys** lists every key the app uses: **Anthropic** (command bar, New
+  Short with AI, subtitle translation) and **Pixabay** (B-roll search). Each shows whether a key
+  is saved (with its last four characters, to tell keys apart), a box to paste a new one, a
+  **Remove** button and a link to where to get one. Keys are kept in the login Keychain, never
+  in a project or the app's preferences. Image search (Openverse) needs no key.
 
 ## Markers with instructions
 
@@ -527,8 +534,8 @@ pauses while you type and carries on when you press Return.
 - The ⌘K assistant and agents over MCP are told which skills exist (name + use when) and read
   the right one with `read_skill` before that kind of edit; New Short with AI always reads a
   Shorts skill first if there is one. Your skill wins over the built-in advice.
-- Settings now has two tabs: **General** (library, vocabulary, zoom, loudness) and **AI** (Claude
-  API key, editing skills, agent API).
+- Settings has three tabs: **General** (library, vocabulary, zoom, loudness), **AI** (editing
+  skills, agent API) and **API Keys** (see below).
 
 ## Ask Claude (⌘K)
 
@@ -617,7 +624,7 @@ Both show in the preview and the export.
   lot (for Shorts).
 - **English subtitles:** right-click ▸ Add English Subtitles (⌥⌘C), or Edit Video ▸ English
   Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
-  add your Anthropic API key in **Settings (⌘,)** first (kept in the Keychain). Only sentences
+  add your Anthropic API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences
   that changed since the last translation are sent again.
 - Caption text always comes from the transcript, so corrections and cuts show up straight away.
 - **Inspector:** as spoken / English / Czech; on the video or subtitle file only; style
