@@ -247,6 +247,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Camera, the built-in camera or a USB webcam) and the **microphone** (every input macOS
   offers: built-in, the iPhone's, USB mics, audio interfaces), with a live preview and a level
   meter. The first time, macOS asks for camera and microphone permission.
+- **Framing outline:** a dashed head-and-shoulders outline over the camera preview, with a
+  short centre line above it, to line yourself up in the middle before recording. It's only
+  on screen, never in the recording. The button at the top right of the preview turns it off
+  or on (remembered).
 - Choose where it goes before recording: **Into the scene** at the playhead (the rest moves
   later) or **As a layer** from the playhead (a camera bubble bottom-right you can move and
   resize), with the sound: keep the scene's (default), the recording's, or both. The choices

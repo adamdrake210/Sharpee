@@ -7,6 +7,8 @@ struct RecorderPanel: View {
     let session: EditorSession
     @Environment(\.dismiss) private var dismiss
     private var recorder: Recorder { session.recorder }
+    /// Whether the head-and-shoulders outline shows over the camera (remembered; on by default).
+    @AppStorage("RecorderFramingGuide", store: .app) private var framingGuide = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -54,6 +56,21 @@ struct RecorderPanel: View {
                     LevelMeter(level: recorder.level).frame(width: 240, height: 10)
                 }
                 .foregroundStyle(.white.opacity(0.8))
+            }
+            if recorder.mode.usesCamera {
+                if framingGuide { FramingGuide() }
+                // Top right: turn the outline on or off.
+                Button {
+                    framingGuide.toggle()
+                } label: {
+                    Image(systemName: framingGuide ? "person.crop.rectangle.fill" : "person.crop.rectangle")
+                        .font(.system(size: 13)).foregroundStyle(.white)
+                        .padding(6).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .help(framingGuide ? "Hide the framing outline" : "Show an outline to centre yourself in the picture")
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(8)
             }
             if recorder.mode == .screenAndCamera, recorder.capture != nil, recorder.phase == .previewing {
                 Text("Camera · the screen is recorded too: \(screenLabel)")
