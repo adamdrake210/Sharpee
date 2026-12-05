@@ -220,13 +220,14 @@ private struct CreditSection: View {
                 HStack(spacing: 8) {
                     Text(credit.licenseName).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     if let page = credit.pageURL.flatMap(URL.init(string:)) {
-                        Link("Image page", destination: page).font(.system(size: 11))
+                        Link(credit.provider == "jamendo" || credit.provider == "freesound" ? "Sound page" : "Image page",
+                             destination: page).font(.system(size: 11))
                     }
                 }
                 if credit.needsCredit {
-                    Button("Copy All Image Credits (\(session.imageCredits.count))") { session.copyImageCredits() }
+                    Button("Copy All Credits (\(session.imageCredits.count))") { session.copyImageCredits() }
                         .controlSize(.small)
-                    Text("For the YouTube description: every searched image in this video, in order.")
+                    Text("For the YouTube description: every searched image, song and sound in this video, in order.")
                         .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                         .fixedSize(horizontal: false, vertical: true)
                 } else {

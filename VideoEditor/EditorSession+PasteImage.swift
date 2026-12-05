@@ -85,18 +85,21 @@ extension EditorSession {
 
     /// Puts a file that's now inside the project's media folder onto a layer at `at` (an image
     /// small and centred, a video filling the frame), one undoable edit, and selects it.
-    /// `muted`: the item's own sound off (B-roll, so the speech carries on).
+    /// `muted`: the item's own sound off (B-roll, so the speech carries on). A video or sound
+    /// lasts `length` at most, and never longer than its file. `layerKind`: which kind of layer
+    /// (see `layerItemOps`).
     func placeProjectFile(_ url: URL, kind: MediaLibrary.Kind, credit: ImageCredit?, at: Double, length: Double,
-                          muted: Bool, label: String) async throws {
+                          muted: Bool, label: String, layerKind: LayerKind? = nil) async throws {
         // Reads the size (and length); then the file is recorded as living inside the project.
         var source = try await MediaFiles.probe(url)
         source.location = .collected(relativePath: "media/" + url.lastPathComponent)
         source.credit = credit
+        let length = kind != .image && source.duration > 0 ? min(length, source.duration) : length
         var scratch = project
         scratch.sources.append(source)
         let ops = [EditOperation.addSource(source)]
             + layerItemOps(source: source, kind: kind, at: at, length: length,
-                           chromaKey: nil, preferred: nil, project: &scratch).map { op in
+                           chromaKey: nil, preferred: nil, project: &scratch, layerKind: layerKind).map { op in
                 guard muted, case .insertItem(let v, let l, var item) = op else { return op }
                 item.volume = 0
                 return .insertItem(v, l, item)

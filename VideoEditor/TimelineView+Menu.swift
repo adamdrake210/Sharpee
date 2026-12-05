@@ -22,6 +22,11 @@ extension TimelineView {
         let broll = NSMenuItem(title: "Insert B-roll…", action: #selector(insertBrollFromMenu(_:)), keyEquivalent: "")
         broll.representedObject = time(for: p.x)
         menu.addItem(broll)
+        for (title, kind) in [("Insert Music…", AudioSearch.Kind.music), ("Insert Sound Effect…", .soundEffect)] {
+            let item = NSMenuItem(title: title, action: #selector(insertAudioFromMenu(_:)), keyEquivalent: "")
+            item.representedObject = [time(for: p.x), kind.rawValue] as [Any]
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         // Right-clicking inside a dragged-out stretch: its sound level first (AUD-001).
         if case .range(let r) = session.selection, r.contains(time(for: p.x)) {
@@ -134,6 +139,12 @@ extension TimelineView {
     @objc func insertBrollFromMenu(_ sender: NSMenuItem) {
         guard let t = sender.representedObject as? Double else { return }
         session.openBrollSearch(at: t)
+    }
+
+    @objc func insertAudioFromMenu(_ sender: NSMenuItem) {
+        guard let parts = sender.representedObject as? [Any], let t = parts.first as? Double,
+              let raw = parts.last as? String, let kind = AudioSearch.Kind(rawValue: raw) else { return }
+        session.openAudioSearch(kind, at: t)
     }
 
     @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {

@@ -30,7 +30,7 @@ import Testing
         let list = Credits.list(project: p, resolved: ResolvedVideo(project: p, video: p.videos[0]))
         #expect(list.map(\.title) == ["First", "Second"])
         let text = Credits.text(list)
-        #expect(text.hasPrefix("Image credits:\n• “First” by Jane Doe (https://www.flickr.com/photos/x/1), CC BY 2.0"))
+        #expect(text.hasPrefix("Credits:\n• “First” by Jane Doe (https://www.flickr.com/photos/x/1), CC BY 2.0"))
     }
 
     @Test func licenceNames() {

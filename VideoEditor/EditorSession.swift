@@ -89,6 +89,9 @@ final class EditorSession {
     var imageSearchTime: Double?
     /// B-roll search (Pixabay): where the chosen clip goes. Set to open the sheet; nil when closed.
     var brollSearchTime: Double?
+    /// Music or sound-effect search: where the chosen file goes and what's searched for. Set to
+    /// open the sheet; nil when closed.
+    var audioSearch: AudioSearchRequest?
     /// The transcript's Find & replace bar is open (TXT-009).
     var findBarShown = false
     /// What it searches for and replaces with (kept while the bar is closed).

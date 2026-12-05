@@ -432,6 +432,12 @@ enum LaunchOptions {
         if defaults.string(forKey: "testBrollSearch") != nil {
             app.session.openBrollSearch(at: Double(defaults.string(forKey: "testBrollSearchAt") ?? ""))
         }
+        // -testAudioSearch "whoosh" [-testAudioSearchKind sound] [-testAudioSearchAt 12]
+        // [-testAudioSearchPick 0]: opens Insert Music… (or Sound Effect…) there and searches.
+        if defaults.string(forKey: "testAudioSearch") != nil {
+            app.session.openAudioSearch(defaults.string(forKey: "testAudioSearchKind") == "sound" ? .soundEffect : .music,
+                                        at: Double(defaults.string(forKey: "testAudioSearchAt") ?? ""))
+        }
         // -testAddToTimeline "Take 2" [-testAddToTimelineAt 12] [-testAddToTimelineAs layer]: what
         // the sidebar's right-click ▸ Add to Timeline does (as a scene unless "layer").
         if let name = defaults.string(forKey: "testAddToTimeline"),

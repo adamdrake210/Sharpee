@@ -65,7 +65,7 @@ struct ImageSearchSheet: View {
                 }
             }
             HStack(alignment: .firstTextBaseline) {
-                Text("From Openverse: only images free to use in monetised videos. Credits for the description: Transcript ▸ Copy ▸ Image Credits.")
+                Text("From Openverse: only images free to use in monetised videos. Credits for the description: Transcript ▸ Copy ▸ Credits.")
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()

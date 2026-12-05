@@ -40,7 +40,7 @@ extension EditorSession {
     func copyImageCredits() {
         let credits = imageCredits
         guard !credits.isEmpty else {
-            notice = ("No images to credit", "Images found with image search (right-click the timeline ▸ Insert Image…) are credited here. Your own images, and public-domain or CC0 ones, need no credit.")
+            notice = ("Nothing to credit", "Images, music and sound effects found with search (right-click the timeline ▸ Insert Image…, Insert Music… or Insert Sound Effect…) are credited here. Your own files, and public-domain, CC0 or Pixabay ones, need no credit.")
             return
         }
         NSPasteboard.general.clearContents()
@@ -54,7 +54,7 @@ extension EditorSession {
         if !list.isEmpty { parts.append(Chapters.text(list, duration: duration)) }
         if !credits.isEmpty { parts.append(Credits.text(credits)) }
         guard !parts.isEmpty else {
-            notice = ("Nothing to copy yet", "Chapters come from titles (T); credits from images found with image search.")
+            notice = ("Nothing to copy yet", "Chapters come from titles (T); credits from images, music and sounds found with search.")
             return
         }
         NSPasteboard.general.clearContents()

@@ -68,6 +68,7 @@ struct EditorRootView: View {
             .modifier(VideoPrompts(session: session))
             .modifier(ImageSearchPrompt(session: session))
             .modifier(BrollSearchPrompt(session: session))
+            .modifier(AudioSearchPrompt(session: session))
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -189,7 +190,12 @@ struct EditorCommands: Commands {
             Button("Insert B-roll…") { session.openBrollSearch() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(session.packageURL == nil)
-            Button("Copy Image Credits") { session.copyImageCredits() }
+            // Free music and sound effects (Openverse), at the playhead.
+            Button("Insert Music…") { session.openAudioSearch(.music) }
+                .disabled(session.packageURL == nil)
+            Button("Insert Sound Effect…") { session.openAudioSearch(.soundEffect) }
+                .disabled(session.packageURL == nil)
+            Button("Copy Credits") { session.copyImageCredits() }
             Divider()
             // Markers with instructions (FLOW-002). M is handled by the transcript and
             // timeline views, like T.

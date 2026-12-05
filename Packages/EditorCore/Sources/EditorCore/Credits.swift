@@ -1,7 +1,7 @@
 import Foundation
 
-/// Who made an image found with image search (OVL-009), or a B-roll clip found on Pixabay, and
-/// under which licence. Kept with the file's `SourceMedia`, so it travels with the project.
+/// Who made an image found with image search (OVL-009), a B-roll clip found on Pixabay, or
+/// music or a sound effect found with audio search, and under which licence. Kept with the file's `SourceMedia`, so it travels with the project.
 public struct ImageCredit: Codable, Sendable, Hashable {
     public var title: String
     public var creator: String?
@@ -51,7 +51,7 @@ public struct ImageCredit: Codable, Sendable, Hashable {
     }
 }
 
-/// The credits list for a video's description (TXT-008): every searched image that needs
+/// The credits list for a video's description (TXT-008): every searched image, song or sound that needs
 /// crediting, once each, in the order they first appear.
 public enum Credits {
     public static func list(project: Project, resolved: ResolvedVideo) -> [ImageCredit] {
@@ -79,7 +79,7 @@ public enum Credits {
 
     /// The text to paste into the description.
     public static func text(_ credits: [ImageCredit]) -> String {
-        (["Image credits:"] + credits.map { "• " + $0.line }).joined(separator: "\n")
+        (["Credits:"] + credits.map { "• " + $0.line }).joined(separator: "\n")
     }
 }
 

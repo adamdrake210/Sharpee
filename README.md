@@ -470,10 +470,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   images (the most Openverse allows without an account).
 - **Credits (TXT-008):** each searched image keeps its title, author, licence and page
   (OVL-009), shown in the inspector's **Credit** section when the image is selected, with
-  **Copy All Image Credits**. The same is in **Edit Video ▸ Copy Image Credits** and
-  **Transcript ▸ Copy** (top right of the transcript) **▸ Copy Image Credits**, which copies a list for the YouTube
-  description, in the order the images appear, once each; **Copy Chapters and Image
-  Credits** copies both lists. Public-domain and CC0 images, and your own, need no credit.
+  **Copy All Credits**. The same is in **Edit Video ▸ Copy Credits** and
+  **Transcript ▸ Copy** (top right of the transcript) **▸ Copy Credits**, which copies a list for the YouTube
+  description (headed "Credits:"), in the order things appear, once each, including searched
+  music and sound effects; **Copy Chapters and Credits** copies both lists. Public-domain and
+  CC0 files, and your own, need no credit.
 - **Add to Library (LIB-007):** right-click an image on the timeline (searched, pasted or
   dropped) ▸ **Add to Library** copies it into the library for every project (e.g. a logo).
 
@@ -492,6 +493,22 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   [pixabay.com/api/docs](https://pixabay.com/api/docs/), where your key is shown); it's kept in
   the Keychain. **Change Key…** in the sheet, or **Settings ▸ API Keys**, replaces it. Pixabay allows 100 searches a minute.
   Only the search words go to Pixabay. (Pexels was the first choice, but it has paused new keys.)
+
+## Music and sound effects search
+- **Right-click the scene row ▸ Insert Music… / Insert Sound Effect…** (at the clicked spot),
+  or **Edit Video ▸ Insert Music… / Insert Sound Effect…** (at the playhead). The sheet has a
+  **Music | Sound Effects** switch. Type a word or mood ("upbeat", "calm piano", "whoosh",
+  "applause") and press Return; each result shows its title, maker, styles, licence and length.
+  Press **▶** to listen (streamed; nothing is saved), then **Add**.
+- From [Openverse](https://openverse.org), like image search, so **no account or key**: music
+  from **Jamendo**, sound effects from **Freesound**. Only the search words are sent.
+- **Only CC0, public-domain and CC BY files** are offered. Creative Commons counts music put
+  to a video as an adaptation, so "ND" tracks can't be used, "SA" ones would put the whole
+  video under that licence, and "NC" ones forbid monetised videos.
+- **Music** is downloaded into the project (`media/<title>.mp3`) and goes on a **Music** layer
+  at that spot, playing until the end of the video (or of the song), **turned down while you
+  speak** (ducking, as for library music). **Sound effects** go on a **Sounds** layer and play
+  in full. Both keep their credit: CC BY ones are in **Transcript ▸ Copy ▸ Copy Credits**.
 
 ## API keys (Settings ▸ API Keys)
 - **Settings (⌘,) ▸ API Keys** lists every key the app uses: **Anthropic** (command bar, New

@@ -131,9 +131,12 @@ extension EditorSession {
     }
 
     /// An item for a dropped file on a suitable layer with room for it, or on a new layer.
+    /// `layerKind`: the kind of layer to use, instead of judging it from the file (a searched
+    /// song goes on a music layer even if it's short).
     func layerItemOps(source: SourceMedia, kind: MediaLibrary.Kind, at time: Double, length: Double,
-                              chromaKey: ChromaKey?, preferred: LayerID?, project: inout Project) -> [EditOperation] {
-        let layerKind = Self.layerKind(for: kind, length: length)
+                              chromaKey: ChromaKey?, preferred: LayerID?, project: inout Project,
+                              layerKind forcedKind: LayerKind? = nil) -> [EditOperation] {
+        let layerKind = forcedKind ?? Self.layerKind(for: kind, length: length)
         let span = TimeRange(time, time + length)
         let video = project.video(videoID) ?? self.video
         let resolved = ResolvedVideo(project: project, video: video)
