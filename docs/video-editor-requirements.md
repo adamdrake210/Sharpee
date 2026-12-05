@@ -236,7 +236,7 @@ _The design phase covers **everything**. These tiers only decide what gets built
 - CAP-005, CAP-007 (translated subtitles)
 
 **Later**
-- LIB-002, LIB-005, LIB-006 (stock B-roll + AI suggestions)
+- LIB-002, LIB-005, LIB-006 (stock B-roll + AI suggestions) _(Pexels B-roll search built 2026-12-05)_
 - SHORT-003 (Grokbot endpoint; easy once the API exists)
 - AI-008 (headless agents)
 
@@ -318,6 +318,7 @@ _None open. Resolved 2026-11-14: 1, 2, 4, 5, 6, 7, 9. Resolved 2026-11-19: 3, 8,
 - 2026-11-24 — Adam's answers on recording: **Recording moved to V1**. New **Screen only** mode (REC-001). Layer audio default changed to **keep the scene's audio**, with replace and mix as options (REC-004). New **REC-010**: record a screen share over a scene while it plays back with audio, locked to the playback, mic off by default, optional auto-stop at the end of a selection. REC-006 layout confirmed. **Mic only**, no system audio. "Record screen over this" added to the selection popup (QUICK-009). Recording-over-playback technical note added. Questions 26–28 resolved.
 - 2026-11-27 — Added EDIT-007 (splits show a visible gap between scenes, with a transition button like Descript's; feeds OVL-003). V1.
 - 2026-11-27 — Added EDIT-008 (Insert scene: + at a scene boundary adds a blank scene) and the cross zoom transition (OVL-003). V1.
+- 2026-12-05 — Built LIB-002/LIB-005 with Pexels only (Adam: "pexels should be good enough"): Insert B-roll… (right-click the scene row, or ⇧⌘B) searches Pexels videos (landscape, or portrait in a Short; at least Full HD), hover plays a muted preview, a picked clip downloads (smallest version ≥ 1080 on its short side) onto a Video overlays layer, full frame, volume 0, until the end of the sentence (capped at the clip's length). Free Pexels API key pasted into the sheet, kept in the Keychain; "Videos provided by Pexels" link shown as Pexels asks. Openverse has no video, so it wasn't an option.
 - 2026-12-05 — Image credits easier to find: a selected searched image shows its credit in the inspector (Credit section, with Copy All Image Credits), and Edit Video ▸ Copy Image Credits.
 - 2026-12-05 — Built OVL-007–011, TXT-008 and LIB-007: image search through the Openverse API (right-click the scene row ▸ Insert Image…, or ⇧⌘I since ⌘I is Add Video…), commercial-use licences only, 20 results per search (the anonymous limit), the picked image downloaded into the project and placed at that spot until the end of the sentence (2–15 s), its credit (title, author, licence, page) kept on its `SourceMedia`; Transcript ▸ Copy ▸ Copy Image Credits / Copy Chapters and Image Credits; right-click an image ▸ Add to Library.
 - 2026-12-04 — Added QUICK-011 (right-click a layer's name: Rename Layer…, Delete Layer, New Layer ▸ kind). Done: a new `deleteLayer` edit removes the layer and its items, and points the transcript and any voiceover captions that used it back at the scenes' words.

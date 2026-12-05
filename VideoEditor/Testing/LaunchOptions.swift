@@ -424,6 +424,11 @@ enum LaunchOptions {
         }
         if defaults.bool(forKey: "testRunMarkers") { app.session.runMarkers() }
         if defaults.bool(forKey: "testMarkerSheet") { app.session.seek(to: 8); app.session.addMarkerAtPlayhead() }
+        // -testBrollSearch "baby crying" [-testBrollSearchAt 12] [-testBrollSearchPick 0]: the same
+        // for B-roll (with -PexelsURL pointing at a stand-in server).
+        if defaults.string(forKey: "testBrollSearch") != nil {
+            app.session.openBrollSearch(at: Double(defaults.string(forKey: "testBrollSearchAt") ?? ""))
+        }
         // -testImageSearch "devil" [-testImageSearchAt 12]: opens Insert Image… there and searches.
         if defaults.string(forKey: "testImageSearch") != nil {
             app.session.openImageSearch(at: defaults.object(forKey: "testImageSearchAt") as? Double ?? Double(defaults.string(forKey: "testImageSearchAt") ?? ""))

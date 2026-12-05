@@ -19,6 +19,9 @@ extension TimelineView {
         let image = NSMenuItem(title: "Insert Image…", action: #selector(insertImageFromMenu(_:)), keyEquivalent: "")
         image.representedObject = time(for: p.x)
         menu.addItem(image)
+        let broll = NSMenuItem(title: "Insert B-roll…", action: #selector(insertBrollFromMenu(_:)), keyEquivalent: "")
+        broll.representedObject = time(for: p.x)
+        menu.addItem(broll)
         menu.addItem(.separator())
         // Right-clicking inside a dragged-out stretch: its sound level first (AUD-001).
         if case .range(let r) = session.selection, r.contains(time(for: p.x)) {
@@ -126,6 +129,11 @@ extension TimelineView {
     @objc func insertImageFromMenu(_ sender: NSMenuItem) {
         guard let t = sender.representedObject as? Double else { return }
         session.openImageSearch(at: t)
+    }
+
+    @objc func insertBrollFromMenu(_ sender: NSMenuItem) {
+        guard let t = sender.representedObject as? Double else { return }
+        session.openBrollSearch(at: t)
     }
 
     @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {

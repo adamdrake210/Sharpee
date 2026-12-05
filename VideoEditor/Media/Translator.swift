@@ -126,25 +126,11 @@ nonisolated enum APIKeyStore {
     private static let service = "VideoEditor.AnthropicAPIKey"
 
     static var key: String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                    kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-        var item: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
-           let key = String(data: data, encoding: .utf8), !key.isEmpty {
-            return key
-        }
+        if let key = Keychain.read(service) { return key }
         let env = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
         return env?.isEmpty == false ? env : nil
     }
 
     /// Saves the key (or removes it when empty).
-    static func save(_ key: String) {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
-        SecItemDelete(base as CFDictionary)
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        var add = base
-        add[kSecValueData as String] = Data(trimmed.utf8)
-        SecItemAdd(add as CFDictionary, nil)
-    }
+    static func save(_ key: String) { Keychain.save(service, key) }
 }

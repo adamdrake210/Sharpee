@@ -58,25 +58,51 @@ extension EditorSession {
     /// Pasted images (no credit) and searched ones (with their credit, OVL-009) both come here.
     func insertImage(_ data: Data, named name: String, fileExtension: String, credit: ImageCredit?,
                      at: Double, length: Double, label: String) async throws {
+        guard let folder = try mediaFolder() else { return }
+        let url = Self.unusedName(in: folder, name: name, fileExtension: fileExtension)
+        try data.write(to: url, options: .atomic)
+        try await placeProjectFile(url, kind: .image, credit: credit, at: at, length: length, muted: false, label: label)
+    }
+
+    /// The project's media folder (made if needed), or nil (with a message) if no project is open.
+    func mediaFolder() throws -> URL? {
         guard let packageURL else {
-            lastError = "Open or create a project first, then add the image."
-            return
+            lastError = "Open or create a project first, then add it."
+            return nil
         }
         let folder = packageURL.appending(path: "media")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// Moves a downloaded file into the project's media folder under a free name.
+    func moveIntoMedia(_ temp: URL, named name: String, fileExtension: String) throws -> URL? {
+        guard let folder = try mediaFolder() else { return nil }
         let url = Self.unusedName(in: folder, name: name, fileExtension: fileExtension)
-        try data.write(to: url, options: .atomic)
-        // Reads the size; then the file is recorded as living inside the project.
+        try FileManager.default.moveItem(at: temp, to: url)
+        return url
+    }
+
+    /// Puts a file that's now inside the project's media folder onto a layer at `at` (an image
+    /// small and centred, a video filling the frame), one undoable edit, and selects it.
+    /// `muted`: the item's own sound off (B-roll, so the speech carries on).
+    func placeProjectFile(_ url: URL, kind: MediaLibrary.Kind, credit: ImageCredit?, at: Double, length: Double,
+                          muted: Bool, label: String) async throws {
+        // Reads the size (and length); then the file is recorded as living inside the project.
         var source = try await MediaFiles.probe(url)
         source.location = .collected(relativePath: "media/" + url.lastPathComponent)
         source.credit = credit
         var scratch = project
         scratch.sources.append(source)
         let ops = [EditOperation.addSource(source)]
-            + layerItemOps(source: source, kind: .image, at: at, length: length,
-                           chromaKey: nil, preferred: nil, project: &scratch)
+            + layerItemOps(source: source, kind: kind, at: at, length: length,
+                           chromaKey: nil, preferred: nil, project: &scratch).map { op in
+                guard muted, case .insertItem(let v, let l, var item) = op else { return op }
+                item.volume = 0
+                return .insertItem(v, l, item)
+            }
         perform(ops, label: label)
-        // Select the new image (if the edit went through).
+        // Select the new item (if the edit went through).
         for case .insertItem(_, _, let item) in ops where video.item(item.id) != nil {
             select(items: [item.id])
         }
@@ -100,7 +126,7 @@ extension EditorSession {
 
     /// "<name> 1.png", or the next number that isn't taken. (Pasted images are numbered from
     /// 1; other names are used as they are first, then get " 2", " 3"….)
-    private static func unusedName(in folder: URL, name: String, fileExtension ext: String) -> URL {
+    static func unusedName(in folder: URL, name: String, fileExtension ext: String) -> URL {
         var n = name == "Pasted image" ? 1 : 0
         while true {
             let file = n == 0 ? "\(name).\(ext)" : "\(name) \(n).\(ext)"

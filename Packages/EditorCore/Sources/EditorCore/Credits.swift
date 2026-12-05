@@ -1,11 +1,12 @@
 import Foundation
 
-/// Who made an image found with image search, and under which licence (OVL-009). Kept with
-/// the image's `SourceMedia`, so it travels with the project.
+/// Who made an image found with image search (OVL-009), or a B-roll clip found on Pexels, and
+/// under which licence. Kept with the file's `SourceMedia`, so it travels with the project.
 public struct ImageCredit: Codable, Sendable, Hashable {
     public var title: String
     public var creator: String?
-    /// The licence's short code, as Openverse gives it: "by", "by-sa", "cc0", "pdm"…
+    /// The licence's short code, as Openverse gives it: "by", "by-sa", "cc0", "pdm"…, or
+    /// "pexels" for the Pexels licence.
     public var license: String
     public var licenseVersion: String?
     public var licenseURL: String?
@@ -21,8 +22,8 @@ public struct ImageCredit: Codable, Sendable, Hashable {
         self.pageURL = pageURL; self.provider = provider
     }
 
-    /// CC0 and public-domain images need no credit; every other Creative Commons licence does.
-    public var needsCredit: Bool { !["cc0", "pdm"].contains(license.lowercased()) }
+    /// CC0, public-domain and Pexels files need no credit; every other Creative Commons licence does.
+    public var needsCredit: Bool { !["cc0", "pdm", "pexels"].contains(license.lowercased()) }
 
     /// Licences that forbid commercial use (the "NC" ones). Image search never shows them
     /// (OVL-011), because the videos may be monetised.
@@ -32,6 +33,7 @@ public struct ImageCredit: Codable, Sendable, Hashable {
     public var licenseName: String {
         switch license.lowercased() {
         case "pdm": return "Public domain"
+        case "pexels": return "Pexels License"
         case "cc0": return "CC0" + (licenseVersion.map { " \($0)" } ?? "")
         default: return "CC " + license.uppercased() + (licenseVersion.map { " \($0)" } ?? "")
         }

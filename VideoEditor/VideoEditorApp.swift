@@ -67,6 +67,7 @@ struct EditorRootView: View {
             .modifier(RenameProjectPrompt(session: session))
             .modifier(VideoPrompts(session: session))
             .modifier(ImageSearchPrompt(session: session))
+            .modifier(BrollSearchPrompt(session: session))
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -183,6 +184,10 @@ struct EditorCommands: Commands {
             // Image search (OVL-007), at the playhead. (⌘I is Add Video….)
             Button("Insert Image…") { session.openImageSearch() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(session.packageURL == nil)
+            // Stock video from Pexels over the video, at the playhead.
+            Button("Insert B-roll…") { session.openBrollSearch() }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(session.packageURL == nil)
             Button("Copy Image Credits") { session.copyImageCredits() }
             Divider()

@@ -91,14 +91,18 @@ struct ImageSearchSheet: View {
             insert(result)
         } label: {
             VStack(alignment: .leading, spacing: 4) {
-                AsyncImage(url: result.thumbnailURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Color(Theme.fieldFill)
-                }
-                .frame(height: 110)
-                .frame(maxWidth: .infinity)
-                .clipped()
+                // A fixed-size box with the preview drawn over it, so a wide image can't widen the tile.
+                Color(Theme.fieldFill)
+                    .frame(height: 110)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        AsyncImage(url: result.thumbnailURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Color.clear
+                        }
+                    }
+                    .clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay {
                     if inserting == result.id { ProgressView().controlSize(.small) }
