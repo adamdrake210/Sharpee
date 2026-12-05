@@ -31,6 +31,8 @@ struct MediaInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
+                    // A searched image: who made it and its licence (OVL-009), and the credits copy.
+                    if let credit = source?.credit { CreditSection(session: session, credit: credit) }
                     if let source, case .recorded = source.location {
                         RecordingPlacementSection(session: session, source: source, isScene: false, item: item)
                     }
@@ -200,5 +202,39 @@ struct MediaInspector: View {
         var copy = item
         body(&copy)
         session.updateItem(copy, label: label)
+    }
+}
+
+/// The credit of an image found with image search, and a button to copy every image credit
+/// for the YouTube description (TXT-008; also in Transcript ▸ Copy).
+private struct CreditSection: View {
+    let session: EditorSession
+    let credit: ImageCredit
+
+    var body: some View {
+        InspectorSection(title: "Credit") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("“\(credit.title.isEmpty ? "Untitled" : credit.title)”" + (credit.creator.map { " by \($0)" } ?? ""))
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Text(credit.licenseName).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                    if let page = credit.pageURL.flatMap(URL.init(string:)) {
+                        Link("Image page", destination: page).font(.system(size: 11))
+                    }
+                }
+                if credit.needsCredit {
+                    Button("Copy All Image Credits (\(session.imageCredits.count))") { session.copyImageCredits() }
+                        .controlSize(.small)
+                    Text("For the YouTube description: every searched image in this video, in order.")
+                        .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("No credit needed for this licence.")
+                        .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

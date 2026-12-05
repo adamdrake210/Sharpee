@@ -184,6 +184,7 @@ struct EditorCommands: Commands {
             Button("Insert Image…") { session.openImageSearch() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(session.packageURL == nil)
+            Button("Copy Image Credits") { session.copyImageCredits() }
             Divider()
             // Markers with instructions (FLOW-002). M is handled by the transcript and
             // timeline views, like T.

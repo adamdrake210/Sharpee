@@ -455,7 +455,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - Only the search words are sent to Openverse; no account or key. A search shows up to 20
   images (the most Openverse allows without an account).
 - **Credits (TXT-008):** each searched image keeps its title, author, licence and page
-  (OVL-009). **Transcript ▸ Copy ▸ Copy Image Credits** copies a list for the YouTube
+  (OVL-009), shown in the inspector's **Credit** section when the image is selected, with
+  **Copy All Image Credits**. The same is in **Edit Video ▸ Copy Image Credits** and
+  **Transcript ▸ Copy** (top right of the transcript) **▸ Copy Image Credits**, which copies a list for the YouTube
   description, in the order the images appear, once each; **Copy Chapters and Image
   Credits** copies both lists. Public-domain and CC0 images, and your own, need no credit.
 - **Add to Library (LIB-007):** right-click an image on the timeline (searched, pasted or
