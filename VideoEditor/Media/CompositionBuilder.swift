@@ -80,8 +80,7 @@ nonisolated enum CompositionBuilder {
     {
         let composition = AVMutableComposition()
         let videoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-        let audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-        guard let videoTrack, let audioTrack else { throw NSError(domain: "CompositionBuilder", code: 1) }
+        guard let videoTrack else { throw NSError(domain: "CompositionBuilder", code: 1) }
 
         var instructions: [SegmentInstruction] = []
         var cursor = CMTime.zero
@@ -131,8 +130,25 @@ nonisolated enum CompositionBuilder {
         // muted stretch of a clip). Not `setVolume(_:at:)`: AVFoundation slides the volume
         // gradually from one of those points to the next, so a muted scene faded back up.
         // AVAudioMix volumes go from 0 to 1; louder than 100% is done by a tap (`GainSchedule`).
-        let volumes = resolved.segments.contains { $0.segment.volume != nil }
-            ? VolumeTrack(track: audioTrack) : nil
+        let needsVolumes = resolved.segments.contains { $0.segment.volume != nil }
+
+        // The scenes' sound goes on one audio track per sound file (and one for silence), not
+        // all on one track. AVPlayer can't switch one track between different kinds of sound:
+        // after a mono recording, a stereo intro (or a Studio Sound copy, which is Apple
+        // Lossless) silenced the rest of the preview, and a volume boost's tap stopped there.
+        // Only one of these tracks sounds at any moment; the others are empty there.
+        var sceneAudio: [ObjectIdentifier: (track: AVMutableCompositionTrack, volumes: VolumeTrack?)] = [:]
+        var sceneAudioOrder: [ObjectIdentifier] = []
+        func sceneAudioTrack(for file: AVAssetTrack?) throws -> (track: AVMutableCompositionTrack, volumes: VolumeTrack?) {
+            let key = file.map(ObjectIdentifier.init) ?? ObjectIdentifier(Silence.self)
+            if let existing = sceneAudio[key] { return existing }
+            guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { throw NSError(domain: "CompositionBuilder", code: 1) }
+            let made = (track: track, volumes: needsVolumes ? VolumeTrack(track: track) : nil)
+            sceneAudio[key] = made
+            sceneAudioOrder.append(key)
+            return made
+        }
 
         for placed in resolved.segments {
             let seg = placed.segment
@@ -147,9 +163,11 @@ nonisolated enum CompositionBuilder {
             // insertTimeRange doesn't copy anything; it records "this part of the timeline
             // comes from that part of the file".
             let range = CMTimeRange(start: start, duration: duration)
-            volumes?.set(seg.volume ?? 1, over: CMTimeRange(start: cursor, duration: duration))
-            if let a = voices[seg.source] ?? file?.audio { try audioTrack.insertTimeRange(range, of: a, at: cursor) }
-            else { try Silence.fill(CMTimeRange(start: cursor, duration: duration), in: audioTrack) }  // a photo, a blank scene
+            let sound = voices[seg.source] ?? file?.audio
+            let audio = try sceneAudioTrack(for: sound)
+            audio.volumes?.set(seg.volume ?? 1, over: CMTimeRange(start: cursor, duration: duration))
+            if let sound { try audio.track.insertTimeRange(range, of: sound, at: cursor) }
+            else { try Silence.fill(CMTimeRange(start: cursor, duration: duration), in: audio.track) }  // a photo, a blank scene
 
             // The picture: shifted by any fades (its first part belongs to the previous fade,
             // and it runs on past its end into the next one).
@@ -205,7 +223,7 @@ nonisolated enum CompositionBuilder {
         // HDR frames and tone-maps them itself (spike gotcha 1).
         videoComposition.instructions = instructions
         var audioMix: AVMutableAudioMix?
-        let tracks = [volumes].compactMap { $0 } + layerVolumes
+        let tracks = sceneAudioOrder.compactMap { sceneAudio[$0]?.volumes } + layerVolumes
         for t in tracks { t.finish() }
         let params = tracks.map(\.parameters)
         if !params.isEmpty {
