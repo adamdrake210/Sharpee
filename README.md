@@ -81,7 +81,9 @@ directly from a terminal may not open a window):
 - **Transcription** starts by itself for every recording without a transcript, one at a time
   (progress in the transcript and the jobs indicator). The audio is cut into ~25 s chunks at
   pauses; whisper writes what's spoken (Czech or English, never translated) and each
-  sentence is tagged CS or EN. If whisper gets stuck repeating a phrase in a chunk (made-up
+  sentence is tagged CS or EN. The transcript is **word for word**: restarts ("I'm going to go
+  with more- I'm going to go along…"), repeats and fillers are kept, so they can be selected
+  and cut. If whisper gets stuck repeating a phrase in a chunk (made-up
   Czech over English speech, e.g. a chunk starting with "And…"), that chunk is recognised
   again in the language spoken around it. A transcript isn't an edit: it isn't undoable and
   survives undo.

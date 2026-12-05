@@ -12,6 +12,8 @@ import EditorCore
 /// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, set to Czech
 ///    (see `runWhisper` for why that also works for English speech). A chunk where whisper got
 ///    stuck repeating itself is recognised again in the language around it (`redoLoopingChunks`).
+///    whisper is shown an example of word-for-word speech (`verbatimStyle`), so it keeps
+///    restarts, repeats and fillers instead of tidying them away.
 /// 4. Read whisper's JSON (one word per entry) and build the transcript (`TranscriptAssembly`).
 /// 5. Tag each sentence Czech or English from its text with Apple's language recogniser.
 ///
@@ -79,13 +81,14 @@ nonisolated struct Transcriber {
         }
         progress(0.05)
 
-        try await Self.runWhisper(whisper, files: files, prompt: vocabulary.prompt) { p in progress(0.05 + 0.9 * p) }
+        let prompt = Self.prompt(vocabulary: vocabulary.prompt)
+        try await Self.runWhisper(whisper, files: files, prompt: prompt) { p in progress(0.05 + 0.9 * p) }
 
         // Each chunk's words (nil if whisper wrote nothing for it).
         var results: [RecognizedChunk?] = files.map { file in
             (try? Data(contentsOf: URL(fileURLWithPath: file.path + ".json"))).flatMap { try? Self.parse($0) }
         }
-        try await Self.redoLoopingChunks(&results, files: files, whisper: whisper, prompt: vocabulary.prompt)
+        try await Self.redoLoopingChunks(&results, files: files, whisper: whisper, prompt: prompt)
         progress(0.98)
 
         var recognized: [RecognizedChunk] = []
@@ -103,6 +106,20 @@ nonisolated struct Transcriber {
         vocabulary.correct(&words)
         progress(1)
         return Result(words: words, pauses: pauses)
+    }
+
+    /// An example of the style wanted, given to whisper as if it were the text just before each
+    /// chunk. whisper learnt from tidied-up subtitles, so on its own it leaves out restarts
+    /// ("I think I'm going to go with more- I think I'm going to go along…"), repeats and
+    /// fillers, which are exactly the words to cut when editing. Shown speech written word for
+    /// word, in English and Czech, it keeps them (tested on The C1 Plan and an all-Czech video;
+    /// it also stopped the made-up Czech loops there).
+    static let verbatimStyle = "Um, so, I- I think, uh, I am going to, I am going to go with, like, the- the plan. Ahoj, tak, no, já jsem, já jsem Adam, ehm."
+
+    /// Any vocabulary (names and words to spell right), then the style example. The example
+    /// goes last: whisper reads only the end of a long prompt, and the end is what it continues.
+    static func prompt(vocabulary: String?) -> String {
+        [vocabulary, verbatimStyle].compactMap { $0 }.joined(separator: " ")
     }
 
     /// Step 3b: whisper, told Czech, sometimes gets stuck repeating made-up Czech over English
@@ -251,8 +268,9 @@ nonisolated struct Transcriber {
             "-t", "8",
         ] + extra
         if let prompt {
-            // The vocabulary as a hint, kept for the whole of every chunk (not just its first
-            // 30 s), so whisper prefers those spellings (TXT-010).
+            // The word-for-word example and the vocabulary (`prompt(vocabulary:)`), kept for the
+            // whole of every chunk (not just its first 30 s), so whisper keeps to that style and
+            // prefers those spellings (TXT-010).
             args += ["--prompt", prompt, "--carry-initial-prompt"]
         }
         for f in files { args += ["-f", f.path] }
