@@ -81,7 +81,10 @@ directly from a terminal may not open a window):
 - **Transcription** starts by itself for every recording without a transcript, one at a time
   (progress in the transcript and the jobs indicator). The audio is cut into ~25 s chunks at
   pauses; whisper writes what's spoken (Czech or English, never translated) and each
-  sentence is tagged CS or EN. A transcript isn't an edit: it isn't undoable and survives undo.
+  sentence is tagged CS or EN. If whisper gets stuck repeating a phrase in a chunk (made-up
+  Czech over English speech, e.g. a chunk starting with "And…"), that chunk is recognised
+  again in the language spoken around it. A transcript isn't an edit: it isn't undoable and
+  survives undo.
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
 - **Copy (transcript header):** *Copy Script* copies the edited script as plain text; *Copy

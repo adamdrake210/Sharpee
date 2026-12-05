@@ -188,3 +188,38 @@ extension Project {
         transcripts[i] = Transcript(source: transcript.source, words: new, pauses: transcript.pauses)
     }
 }
+
+/// Whisper sometimes gets stuck repeating a phrase ("a je mi hodně výsledky, a je mi hodně
+/// výsledky, …") instead of writing what was said. It happens most when it's told the wrong
+/// language, e.g. an English chunk starting with "And…", which is also a Czech word ("a"), so it
+/// carries on in made-up Czech. These checks spot such a chunk so it can be recognised again.
+public enum WhisperLoops {
+    /// How many words are extra copies of a phrase said three or more times in a row (a single
+    /// word: four or more). Ordinary repeats ("stop, stop, stop", or a sentence started twice)
+    /// don't count.
+    public static func loopedWordCount(_ words: [String]) -> Int {
+        // Compare words without case or punctuation.
+        let w = words.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) }
+            .filter { !$0.isEmpty }
+        var extra = Set<Int>()
+        for n in 1...8 where n * 3 <= w.count {
+            var i = 0
+            while i + n <= w.count {
+                // How many times w[i..<i+n] is said back to back from here.
+                var copies = 1
+                while i + (copies + 1) * n <= w.count,
+                      w[(i + copies * n)..<(i + (copies + 1) * n)] == w[i..<(i + n)] { copies += 1 }
+                if copies >= (n == 1 ? 4 : 3) {
+                    for k in (i + n)..<(i + copies * n) { extra.insert(k) }
+                    i += copies * n
+                } else {
+                    i += 1
+                }
+            }
+        }
+        return extra.count
+    }
+
+    /// Whether a chunk's words look like a loop rather than speech.
+    public static func isLooping(_ words: [String]) -> Bool { loopedWordCount(words) >= 6 }
+}

@@ -10,7 +10,8 @@ import EditorCore
 /// 2. Measure loudness every 10 ms and cut the audio into ~25 s chunks at pauses
 ///    (`AudioChunker`), skipping silent ones.
 /// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, set to Czech
-///    (see `runWhisper` for why that also works for English speech).
+///    (see `runWhisper` for why that also works for English speech). A chunk where whisper got
+///    stuck repeating itself is recognised again in the language around it (`redoLoopingChunks`).
 /// 4. Read whisper's JSON (one word per entry) and build the transcript (`TranscriptAssembly`).
 /// 5. Tag each sentence Czech or English from its text with Apple's language recogniser.
 ///
@@ -78,18 +79,22 @@ nonisolated struct Transcriber {
         }
         progress(0.05)
 
-        try await Self.runWhisper(whisper, files: files, prompt: vocabulary.prompt) { p in progress(0.05 + 0.93 * p) }
+        try await Self.runWhisper(whisper, files: files, prompt: vocabulary.prompt) { p in progress(0.05 + 0.9 * p) }
+
+        // Each chunk's words (nil if whisper wrote nothing for it).
+        var results: [RecognizedChunk?] = files.map { file in
+            (try? Data(contentsOf: URL(fileURLWithPath: file.path + ".json"))).flatMap { try? Self.parse($0) }
+        }
+        try await Self.redoLoopingChunks(&results, files: files, whisper: whisper, prompt: vocabulary.prompt)
+        progress(0.98)
 
         var recognized: [RecognizedChunk] = []
-        for (file, range) in zip(files, chunks) {
-            let jsonURL = URL(fileURLWithPath: file.path + ".json")
-            guard let data = try? Data(contentsOf: jsonURL) else { continue }
-            if var chunk = try? Self.parse(data) {
-                // Chunk times are relative to the chunk; also add where the soundtrack starts
-                // in the file (usually 0).
-                chunk.offset = audio.startTime + range.start
-                recognized.append(chunk)
-            }
+        for (result, range) in zip(results, chunks) {
+            guard var chunk = result else { continue }
+            // Chunk times are relative to the chunk; also add where the soundtrack starts in
+            // the file (usually 0).
+            chunk.offset = audio.startTime + range.start
+            recognized.append(chunk)
         }
         // Word edges are matched to the pauses in the audio (WordTiming).
         var words = TranscriptAssembly.words(from: recognized, levels: levels, levelsStart: audio.startTime)
@@ -98,6 +103,46 @@ nonisolated struct Transcriber {
         vocabulary.correct(&words)
         progress(1)
         return Result(words: words, pauses: pauses)
+    }
+
+    /// Step 3b: whisper, told Czech, sometimes gets stuck repeating made-up Czech over English
+    /// speech (`WhisperLoops`), e.g. when a chunk starts with "And…" ("a" is Czech too). Such a
+    /// chunk is recognised again in the language spoken around it (the chunks before and
+    /// after), and the new words are kept if they loop less.
+    static func redoLoopingChunks(_ results: inout [RecognizedChunk?], files: [URL], whisper: URL,
+                                  prompt: String?) async throws {
+        let first = results          // the first answers (a closure can't read an inout parameter)
+        let text = { (i: Int) -> [String] in first.indices.contains(i) ? (first[i]?.words.map(\.text) ?? []) : [] }
+        let looping = results.indices.filter { WhisperLoops.isLooping(text($0)) }
+        guard !looping.isEmpty else { return }
+
+        // The language around each looping chunk; English unless its neighbours are clearly Czech.
+        var byLanguage: [String: [Int]] = [:]
+        for i in looping {
+            let around = [i - 1, i + 1].filter { !looping.contains($0) }.flatMap(text).joined(separator: " ")
+            byLanguage[sentenceLanguage(around) == .cs ? "cs" : "en", default: []].append(i)
+        }
+        for (language, indices) in byLanguage {
+            // Copies with their own names, so the first answers aren't overwritten.
+            var retries: [URL] = []
+            for i in indices {
+                let copy = files[i].deletingLastPathComponent().appending(path: "retry-" + files[i].lastPathComponent)
+                try? FileManager.default.removeItem(at: copy)
+                try FileManager.default.copyItem(at: files[i], to: copy)
+                retries.append(copy)
+            }
+            // Czech again needs something different to get out of the loop: no carried-over
+            // context and a beam search.
+            let extra = language == "cs" ? ["-mc", "0", "-bs", "5"] : []
+            try await runWhisper(whisper, files: retries, prompt: prompt, language: language, extra: extra) { _ in }
+            for (i, copy) in zip(indices, retries) {
+                guard let data = try? Data(contentsOf: URL(fileURLWithPath: copy.path + ".json")),
+                      let again = try? parse(data) else { continue }
+                if WhisperLoops.loopedWordCount(again.words.map(\.text)) < WhisperLoops.loopedWordCount(text(i)) {
+                    results[i] = again
+                }
+            }
+        }
     }
 
     /// Czech or English for one sentence, or nil when the text doesn't say clearly (short
@@ -185,8 +230,8 @@ nonisolated struct Transcriber {
     // MARK: whisper.cpp
 
     /// Runs whisper-cli over all chunk files in one go (the model loads once).
-    static func runWhisper(_ exe: URL, files: [URL], prompt: String? = nil,
-                           progress: @escaping @Sendable (Double) -> Void) async throws {
+    static func runWhisper(_ exe: URL, files: [URL], prompt: String? = nil, language: String = "cs",
+                           extra: [String] = [], progress: @escaping @Sendable (Double) -> Void) async throws {
         let process = Process()
         process.executableURL = exe
         var args = [
@@ -196,14 +241,15 @@ nonisolated struct Transcriber {
             // chunks), and whatever language it's told, it *writes* in, i.e. it translated those
             // chunks. Told "Czech", it still writes English speech in English (tested on a
             // 5-minute English video), and Czech words inside English come out better.
-            "-l", "cs",
+            // (A chunk that went wrong is redone in English: `redoLoopingChunks`.)
+            "-l", language,
             "-ojf",                // write <file>.json next to each input, with token details
             "-ml", "1", "-sow",    // one entry per word, split at word boundaries
             // DTW timing: a much better start time for each token (`t_dtw`) than whisper's
             // default word times. Needs flash attention off (`-nfa`); costs ~20% more time.
             "-dtw", "large.v3.turbo", "-nfa",
             "-t", "8",
-        ]
+        ] + extra
         if let prompt {
             // The vocabulary as a hint, kept for the whole of every chunk (not just its first
             // 30 s), so whisper prefers those spellings (TXT-010).
