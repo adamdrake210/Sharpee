@@ -47,7 +47,7 @@ struct LibrarySidebar: View {
                     }
                     DisclosureGroup(isExpanded: $mediaExpanded) {
                         ForEach(session.project.sources.filter { $0.kind != .audio && !$0.isBlank && matches($0.name) }) { source in
-                            MediaItemRow(source: source)
+                            MediaItemRow(session: session, source: source)
                         }
                     } label: {
                         LibrarySectionRow(name: "Media", symbol: "folder", count: session.project.sources.filter { !$0.isBlank }.count)
@@ -178,6 +178,7 @@ struct LibrarySectionRow: View {
 
 /// A media file: thumbnail, name and a status line ("4K · preview 62%").
 struct MediaItemRow: View {
+    let session: EditorSession
     let source: SourceMedia
 
     var body: some View {
@@ -200,7 +201,19 @@ struct MediaItemRow: View {
             }
         }
         .frame(height: 44)
-        .help(source.name)
+        .help("\(source.name). Drag onto the timeline (onto the scenes for a new scene, above them for a layer), or right-click ▸ Add to Timeline.")
+        // Dragged as a file URL, like library files; the timeline finds it's already in the project.
+        .onDrag { NSItemProvider(object: (MediaFiles.url(for: source, package: session.packageURL) ?? URL(fileURLWithPath: "/")) as NSURL) }
+        .contextMenu {
+            Menu("Add to Timeline") {
+                Button("As a New Scene at the Playhead") { session.addToTimeline(source, asScene: true) }
+                    .disabled(source.kind == .audio)
+                Button("On a Layer at the Playhead") { session.addToTimeline(source, asScene: false) }
+            }
+            if let url = MediaFiles.url(for: source, package: session.packageURL) {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
+        }
     }
 
     private var status: String {

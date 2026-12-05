@@ -429,6 +429,13 @@ enum LaunchOptions {
         if defaults.string(forKey: "testBrollSearch") != nil {
             app.session.openBrollSearch(at: Double(defaults.string(forKey: "testBrollSearchAt") ?? ""))
         }
+        // -testAddToTimeline "Take 2" [-testAddToTimelineAt 12] [-testAddToTimelineAs layer]: what
+        // the sidebar's right-click ▸ Add to Timeline does (as a scene unless "layer").
+        if let name = defaults.string(forKey: "testAddToTimeline"),
+           let source = app.session.project.sources.first(where: { $0.name == name }) {
+            app.session.seek(to: Double(defaults.string(forKey: "testAddToTimelineAt") ?? "") ?? app.session.resolved.duration)
+            app.session.addToTimeline(source, asScene: defaults.string(forKey: "testAddToTimelineAs") != "layer")
+        }
         // -testImageSearch "devil" [-testImageSearchAt 12]: opens Insert Image… there and searches.
         if defaults.string(forKey: "testImageSearch") != nil {
             app.session.openImageSearch(at: defaults.object(forKey: "testImageSearchAt") as? Double ?? Double(defaults.string(forKey: "testImageSearchAt") ?? ""))

@@ -257,6 +257,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   are remembered. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It
   into the Scene**. In an empty video (no scenes yet) a take always becomes the video,
   whatever is chosen.
+- **Adding a take (or any project file) again:** in the sidebar's **Media** list, right-click it
+  ▸ **Add to Timeline ▸ As a New Scene at the Playhead** (at the nearest scene boundary or word
+  start, never mid-word) or **On a Layer at the Playhead**. Or drag it onto the timeline: onto
+  the scenes for a new scene, above them for a layer. It's the same file, with its transcript.
 - **Record** (⌘⇧R) counts down 3-2-1; **Pause** / **Resume** leave no gap in the take; **Stop**
   (⌘⇧R) saves it into the project's `recordings` folder ("Take 1.mov": HEVC at the camera's
   own size up to 4K 30 fps, AAC sound), places it (one undo step) and transcribes it.

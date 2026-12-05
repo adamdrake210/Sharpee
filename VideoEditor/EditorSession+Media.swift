@@ -37,7 +37,10 @@ extension EditorSession {
             guard let kind = MediaLibrary.kind(of: url) else { continue }
             // The same file used again in this project is the same source.
             let source: SourceMedia
-            if let existing = project.sources.first(where: { $0.location.path == url.path }) {
+            // (Matched by where its file is now, so a take in the project's recordings folder,
+            // dragged from the sidebar, is found too and keeps its transcript.)
+            if let existing = project.sources.first(where: { $0.location.path == url.path
+                || MediaFiles.url(for: $0, package: packageURL)?.standardizedFileURL.path == url.standardizedFileURL.path }) {
                 source = existing
             } else {
                 do { source = try await MediaFiles.probe(url) } catch { lastError = error.localizedDescription; continue }
@@ -65,6 +68,26 @@ extension EditorSession {
         guard !ops.isEmpty else { return }
         let label = urls.count == 1 ? "Add \"\(urls[0].deletingPathExtension().lastPathComponent)\"" : "Add \(urls.count) files"
         perform(ops, label: label)
+    }
+
+    /// Sidebar ▸ right-click a file ▸ Add to Timeline: as a new scene at the playhead (the
+    /// rest of the video moves later), or on a layer from the playhead. One undoable edit.
+    func addToTimeline(_ source: SourceMedia, asScene: Bool) {
+        guard let url = MediaFiles.url(for: source, package: packageURL) else {
+            lastError = "Can't find the file for \"\(source.name)\". Is its drive connected?"
+            return
+        }
+        dropMedia([url], asScene ? .insertScene(at: sceneInsertTime(near: playhead)) : .layer(nil, at: playhead))
+    }
+
+    /// Where a scene added "at the playhead" goes, so no word is cut in half: a scene
+    /// boundary if one is within half a second, otherwise the start of the word being spoken.
+    func sceneInsertTime(near t: Double) -> Double {
+        let r = resolved
+        let edges = r.segments.map(\.timeline.start) + [r.duration]
+        if let edge = edges.min(by: { abs($0 - t) < abs($1 - t) }), abs(edge - t) < 0.5 { return edge }
+        if let id = r.word(at: t), let word = r.wordTimes[id], word.contains(t) { return word.start }
+        return min(max(0, t), r.duration)
     }
 
     /// Saves a dragged item edge. A video or sound whose start moved starts that much further
