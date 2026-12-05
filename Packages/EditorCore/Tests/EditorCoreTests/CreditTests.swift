@@ -39,8 +39,8 @@ import Testing
         #expect(!Self.credit("a", license: "cc0").needsCredit)
         #expect(Self.credit("a", license: "by-nc").forbidsCommercialUse)
         #expect(!Self.credit("a", license: "by-nd").forbidsCommercialUse)
-        #expect(Self.credit("a", license: "pexels").licenseName == "Pexels License")
-        #expect(!Self.credit("a", license: "pexels").needsCredit)
+        #expect(Self.credit("a", license: "pixabay").licenseName == "Pixabay Content License")
+        #expect(!Self.credit("a", license: "pixabay").needsCredit)
     }
 
     /// Projects saved before credits existed still open.

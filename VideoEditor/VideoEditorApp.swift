@@ -185,7 +185,7 @@ struct EditorCommands: Commands {
             Button("Insert Image…") { session.openImageSearch() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
                 .disabled(session.packageURL == nil)
-            // Stock video from Pexels over the video, at the playhead.
+            // Stock video from Pixabay over the video, at the playhead.
             Button("Insert B-roll…") { session.openBrollSearch() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(session.packageURL == nil)

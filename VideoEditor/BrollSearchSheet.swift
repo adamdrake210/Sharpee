@@ -31,7 +31,7 @@ struct BrollSearchSheet: View {
     @State private var inserting: BrollSearch.Result.ID?
     @State private var hovered: BrollSearch.Result.ID?
     @State private var error: String?
-    /// Whether a Pexels key is saved (read once when the sheet opens).
+    /// Whether a Pixabay key is saved (read once when the sheet opens).
     @State private var hasKey = BrollSearch.key != nil
     @State private var keyDraft = ""
     @FocusState private var fieldFocused: Bool
@@ -43,8 +43,8 @@ struct BrollSearchSheet: View {
                 Text("Insert B-roll at \(Self.clock(time))").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 if searching { ProgressView().controlSize(.small) }
-                // Pexels asks for a visible link wherever its results are shown.
-                Link("Videos provided by Pexels", destination: URL(string: "https://www.pexels.com")!)
+                // Pixabay asks apps to show where the clips come from.
+                Link("Videos from Pixabay", destination: URL(string: "https://pixabay.com/videos/")!)
                     .font(.system(size: 11))
             }
             if hasKey { searchArea } else { keyArea }
@@ -76,15 +76,15 @@ struct BrollSearchSheet: View {
     /// The first time: where to get a free key, and a box to paste it in.
     private var keyArea: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("B-roll comes from Pexels, which needs a free API key.")
+            Text("B-roll comes from Pixabay, which needs a free API key.")
                 .font(.system(size: 13))
-            Text("1. Sign up or log in at pexels.com, then open the API page and request a key (it's free and instant).\n2. Copy the key and paste it here. It's kept in your Keychain, like the Anthropic key.")
+            Text("1. Sign up or log in at pixabay.com, then open the API page: your key is shown there (in the \"key\" parameter).\n2. Copy the key and paste it here. It's kept in your Keychain, like the Anthropic key.")
                 .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
-            Link("Open pexels.com/api", destination: URL(string: "https://www.pexels.com/api/")!)
+            Link("Open pixabay.com/api/docs", destination: URL(string: "https://pixabay.com/api/docs/")!)
                 .font(.system(size: 12))
             HStack {
-                SecureField("Pexels API key", text: $keyDraft)
+                SecureField("Pixabay API key", text: $keyDraft)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(saveKey)
                 Button("Save Key", action: saveKey)
@@ -157,7 +157,7 @@ struct BrollSearchSheet: View {
                         if inserting == result.id { ProgressView().controlSize(.small) }
                     }
                 Text(result.credit.title).font(.system(size: 11.5)).lineLimit(1)
-                Text(result.credit.creator ?? "Pexels")
+                Text(result.credit.creator ?? "Pixabay")
                     .font(.system(size: 10.5)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
             }
             .contentShape(Rectangle())
@@ -166,7 +166,7 @@ struct BrollSearchSheet: View {
         .onHover { inside in
             if inside { hovered = result.id } else if hovered == result.id { hovered = nil }
         }
-        .help("\(result.credit.title), filmed by \(result.credit.creator ?? "a Pexels member"). Click to insert.")
+        .help("\(result.credit.title), filmed by \(result.credit.creator ?? "a Pixabay member"). Click to insert.")
     }
 
     private func saveKey() {

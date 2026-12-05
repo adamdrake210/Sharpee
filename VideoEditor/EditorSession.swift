@@ -87,7 +87,7 @@ final class EditorSession {
     /// Image search (OVL-007): where the chosen image goes, in timeline seconds. Set to open
     /// the search sheet (right-click ▸ Insert Image… or ⇧⌘I); nil when it's closed.
     var imageSearchTime: Double?
-    /// B-roll search (Pexels): where the chosen clip goes. Set to open the sheet; nil when closed.
+    /// B-roll search (Pixabay): where the chosen clip goes. Set to open the sheet; nil when closed.
     var brollSearchTime: Double?
     /// The transcript's Find & replace bar is open (TXT-009).
     var findBarShown = false

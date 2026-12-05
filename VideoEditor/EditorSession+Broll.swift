@@ -1,14 +1,14 @@
 import Foundation
 import EditorCore
 
-/// B-roll search (Pexels stock video): a clip goes over the video as a cut-away.
+/// B-roll search (Pixabay stock video): a clip goes over the video as a cut-away.
 extension EditorSession {
     /// Opens B-roll search for a spot on the timeline (the right-clicked time, or the playhead).
     func openBrollSearch(at time: Double? = nil) {
         brollSearchTime = min(max(0, time ?? playhead), duration)
     }
 
-    /// A Short (upright frame) searches for upright clips.
+    /// A Short (upright frame) lists upright clips first.
     var wantsPortraitBroll: Bool { video.canvas.isVertical }
 
     /// How long a clip placed at `time` plays: until the end of the sentence (like a searched

@@ -466,17 +466,18 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 ## B-roll search (⇧⌘B)
 - **Right-click the scene row ▸ Insert B-roll…** (at the clicked spot), or **Edit Video ▸
   Insert B-roll…** / **⇧⌘B** (at the playhead). Search stock video from
-  [Pexels](https://www.pexels.com), e.g. "baby crying": a grid of clips with their length;
+  [Pixabay](https://pixabay.com/videos/), e.g. "baby crying": a grid of clips with their length;
   **hover a clip to play it** (muted).
 - Click one: it's downloaded into the project (`media/<title>.mp4`, the smallest version that's
   at least 1080p) and goes onto a **Video overlays** layer at that spot, **filling the frame**
   as a cut-away, with **its sound off** so your speech carries on. It lasts until the end of
-  the sentence (2–15 s), never longer than the clip. A Short gets upright clips.
-- Pexels clips are free to use in monetised videos and need no credit; the inspector still
+  the sentence (2–15 s), never longer than the clip. In a Short, upright clips are listed first.
+- Pixabay clips are free to use in monetised videos and need no credit; the inspector still
   shows who filmed it and links to its page.
-- **The first time**, the sheet asks for a free **Pexels API key** (sign up at
-  [pexels.com/api](https://www.pexels.com/api/)); it's kept in the Keychain. **Change Key…** in
-  the sheet replaces it. Pexels allows 200 searches an hour. Only the search words go to Pexels.
+- **The first time**, the sheet asks for a free **Pixabay API key** (log in at
+  [pixabay.com/api/docs](https://pixabay.com/api/docs/), where your key is shown); it's kept in
+  the Keychain. **Change Key…** in the sheet replaces it. Pixabay allows 100 searches a minute.
+  Only the search words go to Pixabay. (Pexels was the first choice, but it has paused new keys.)
 
 ## Markers with instructions
 

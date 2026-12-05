@@ -1,11 +1,12 @@
 import Foundation
 import EditorCore
 
-/// B-roll search through Pexels (pexels.com): free stock video clips, free to use in monetised
-/// videos with no credit needed. It needs a free Pexels API key (kept in the Keychain). Only
-/// the search words are sent, with the key.
+/// B-roll search through Pixabay (pixabay.com): free stock video clips, free to use in
+/// monetised videos with no credit needed. It needs a free Pixabay API key (kept in the
+/// Keychain; shown at pixabay.com/api/docs once logged in). Only the search words are sent,
+/// with the key.
 ///
-/// Pexels asks apps to show a link to Pexels wherever its results appear (the sheet does).
+/// Pixabay asks apps to show where clips come from wherever its results appear (the sheet does).
 enum BrollSearch {
     /// One clip from a search.
     struct Result: Identifiable, Hashable {
@@ -25,6 +26,12 @@ enum BrollSearch {
             let height: Int
         }
 
+        /// Whether the clip is upright (taller than wide), judged from its biggest version.
+        var isPortrait: Bool {
+            guard let f = files.max(by: { $0.width < $1.width }) else { return false }
+            return f.height > f.width
+        }
+
         /// The version to download for a frame of this shape: the smallest one at least
         /// 1080 pixels on its short side (enough for a 1080p export, and quick to download), or
         /// the biggest there is if none is that big.
@@ -39,76 +46,79 @@ enum BrollSearch {
         case noKey, badKey, http(Int)
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your Pexels API key first."
-            case .badKey: "Pexels didn't accept the API key. Check it on pexels.com/api and paste it again."
-            case .http(429): "That's the Pexels limit for now (200 searches an hour). Try again later."
-            case .http(let code): "B-roll search didn't work (Pexels answered \(code)). Try again in a moment."
+            case .noKey: "Add your Pixabay API key first."
+            case .badKey: "Pixabay didn't accept the API key. Check it on pixabay.com/api/docs and paste it again."
+            case .http(429): "That's the Pixabay limit for now (100 searches a minute). Wait a minute and try again."
+            case .http(let code): "B-roll search didn't work (Pixabay answered \(code)). Try again in a moment."
             }
         }
     }
 
     // MARK: The key
 
-    private static let keychainService = "VideoEditor.PexelsAPIKey"
+    private static let keychainService = "VideoEditor.PixabayAPIKey"
 
-    /// A stand-in server for testing (`-PexelsURL http://127.0.0.1:…`), instead of Pexels.
-    static var testURL: URL? { UserDefaults.app.string(forKey: "PexelsURL").flatMap(URL.init(string:)) }
+    /// A stand-in server for testing (`-PixabayURL http://127.0.0.1:…`), instead of Pixabay.
+    static var testURL: URL? { UserDefaults.app.string(forKey: "PixabayURL").flatMap(URL.init(string:)) }
 
-    /// The saved Pexels key. With a stand-in server it's "test" and the Keychain isn't read.
+    /// The saved Pixabay key. With a stand-in server it's "test" and the Keychain isn't read.
     static var key: String? { testURL != nil ? "test" : Keychain.read(keychainService) }
 
     static func saveKey(_ key: String) { Keychain.save(keychainService, key) }
 
     // MARK: Searching
 
-    /// Searches Pexels for clips matching `words`, in the frame's shape (wide for the long
-    /// video, upright for a Short).
+    /// Searches Pixabay for clips matching `words`. Pixabay can't filter by shape, so clips in
+    /// the frame's shape (upright for a Short, wide for the long video) are listed first.
     static func search(_ words: String, portrait: Bool) async throws -> [Result] {
         guard let key else { throw SearchError.noKey }
-        let base = testURL ?? URL(string: "https://api.pexels.com/v1/videos/search")!
+        let base = testURL ?? URL(string: "https://pixabay.com/api/videos/")!
         var parts = URLComponents(url: base, resolvingAgainstBaseURL: false)!
         parts.queryItems = [
-            URLQueryItem(name: "query", value: words),
-            URLQueryItem(name: "orientation", value: portrait ? "portrait" : "landscape"),
-            URLQueryItem(name: "size", value: "medium"),         // at least Full HD
+            URLQueryItem(name: "key", value: key),                 // Pixabay takes the key in the address
+            URLQueryItem(name: "q", value: String(words.prefix(100))),   // at most 100 characters
+            URLQueryItem(name: "video_type", value: "film"),       // real footage, not animations
+            URLQueryItem(name: "safesearch", value: "true"),
             URLQueryItem(name: "per_page", value: "24"),
         ]
+        // Pixabay asks apps to cache searches for 24 hours; the shared URL cache keeps answers as
+        // long as Pixabay's own headers allow, and the sheet keeps the last search too.
         var req = URLRequest(url: parts.url!, timeoutInterval: 30)
-        req.setValue(key, forHTTPHeaderField: "Authorization")      // the bare key, no "Bearer"
+        req.setValue("Sharpee/1.0", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw http.statusCode == 401 || http.statusCode == 403 ? SearchError.badKey : SearchError.http(http.statusCode)
+            // A wrong key is answered with 400 ("Invalid or missing API key").
+            throw [400, 401, 403].contains(http.statusCode) ? SearchError.badKey : SearchError.http(http.statusCode)
         }
-        return try results(from: data)
+        let all = try results(from: data)
+        return all.filter { $0.isPortrait == portrait } + all.filter { $0.isPortrait != portrait }
     }
 
-    /// Reads Pexels' answer (separate from `search` so tests can feed it JSON).
+    /// Reads Pixabay's answer (separate from `search` so tests can feed it JSON).
     static func results(from data: Data) throws -> [Result] {
-        try JSONDecoder().decode(Page.self, from: data).videos.compactMap { v in
-            let files = v.video_files
-                .filter { ($0.file_type ?? "video/mp4") == "video/mp4" }
-                .compactMap { f -> Result.File? in
-                    guard let url = URL(string: f.link), let w = f.width, let h = f.height else { return nil }
-                    return Result.File(url: url, width: w, height: h)
-                }
+        try JSONDecoder().decode(Page.self, from: data).hits.compactMap { v in
+            // Up to four sizes (large is often missing: an empty address and 0 × 0).
+            let sizes = [v.videos.large, v.videos.medium, v.videos.small, v.videos.tiny].compactMap { $0 }
+            let files = sizes.compactMap { f -> Result.File? in
+                guard let url = URL(string: f.url), let w = f.width, let h = f.height, w > 0, h > 0 else { return nil }
+                return Result.File(url: url, width: w, height: h)
+            }
             guard !files.isEmpty else { return nil }
             let smallest = files.min { $0.width * $0.height < $1.width * $1.height }
-            let credit = ImageCredit(title: title(fromPage: v.url), creator: v.user?.name, license: "pexels",
-                                     licenseVersion: nil, licenseURL: "https://www.pexels.com/license/",
-                                     pageURL: v.url, provider: "pexels")
-            return Result(id: v.id, duration: Double(v.duration ?? 0), thumbnailURL: v.image.flatMap(URL.init(string:)),
+            let still = [v.videos.medium, v.videos.small, v.videos.tiny, v.videos.large]
+                .compactMap { $0?.thumbnail }.first { !$0.isEmpty }
+            let credit = ImageCredit(title: title(fromTags: v.tags), creator: v.user, license: "pixabay",
+                                     licenseVersion: nil, licenseURL: "https://pixabay.com/service/license-summary/",
+                                     pageURL: v.pageURL, provider: "pixabay")
+            return Result(id: v.id, duration: Double(v.duration ?? 0), thumbnailURL: still.flatMap(URL.init(string:)),
                           previewURL: smallest?.url, files: files, credit: credit)
         }
     }
 
-    /// Pexels clips have no title, but their page address describes them:
-    /// ".../video/a-baby-crying-in-bed-855029/" → "A baby crying in bed".
-    static func title(fromPage page: String?) -> String {
-        guard let page, let slug = URL(string: page)?.lastPathComponent, !slug.isEmpty else { return "Pexels video" }
-        var words = slug.split(separator: "-").map(String.init)
-        if let last = words.last, Int(last) != nil { words.removeLast() }       // the clip's number
-        guard !words.isEmpty else { return "Pexels video" }
-        let text = words.joined(separator: " ")
+    /// Pixabay clips have no title, only tags: "baby, crying, child" → "Baby, crying, child".
+    static func title(fromTags tags: String?) -> String {
+        let text = (tags ?? "").trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return "Pixabay video" }
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
@@ -119,21 +129,21 @@ enum BrollSearch {
         return temp
     }
 
-    // Pexels' JSON (only the fields used; names as Pexels spells them).
-    private struct Page: Decodable { let videos: [Raw] }
+    // Pixabay's JSON (only the fields used; names as Pixabay spells them).
+    private struct Page: Decodable { let hits: [Raw] }
     private struct Raw: Decodable {
         let id: Int
-        let url: String?
-        let image: String?
+        let pageURL: String?
+        let tags: String?
         let duration: Int?
-        let user: User?
-        let video_files: [RawFile]
-        struct User: Decodable { let name: String? }
+        let user: String?
+        let videos: Sizes
     }
+    private struct Sizes: Decodable { let large, medium, small, tiny: RawFile? }
     private struct RawFile: Decodable {
-        let link: String
-        let file_type: String?
+        let url: String
         let width: Int?
         let height: Int?
+        let thumbnail: String?
     }
 }

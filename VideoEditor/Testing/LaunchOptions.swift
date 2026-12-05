@@ -425,7 +425,7 @@ enum LaunchOptions {
         if defaults.bool(forKey: "testRunMarkers") { app.session.runMarkers() }
         if defaults.bool(forKey: "testMarkerSheet") { app.session.seek(to: 8); app.session.addMarkerAtPlayhead() }
         // -testBrollSearch "baby crying" [-testBrollSearchAt 12] [-testBrollSearchPick 0]: the same
-        // for B-roll (with -PexelsURL pointing at a stand-in server).
+        // for B-roll (with -PixabayURL pointing at a stand-in server).
         if defaults.string(forKey: "testBrollSearch") != nil {
             app.session.openBrollSearch(at: Double(defaults.string(forKey: "testBrollSearchAt") ?? ""))
         }
