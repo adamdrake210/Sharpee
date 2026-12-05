@@ -60,7 +60,7 @@ public enum Recordings {
         let resolved = ResolvedVideo(project: project, video: video)
         let at = max(0, min(time, resolved.duration))
         var ops: [EditOperation] = project.source(source.id) == nil ? [.addSource(source)] : []
-        switch placement {
+        switch effective(placement, in: video) {
         case .scene:
             ops.append(.insertScene(videoID, Segment(source: source.id, range: TimeRange(0, source.duration)), at: at))
         case .layer:
@@ -112,6 +112,8 @@ public enum Recordings {
     public static func placeScreenAndCamera(screen: SourceMedia, camera: SourceMedia, placement: RecordingPlacement,
                                             sound: RecordingSound, at time: Double, video videoID: VideoID,
                                             project: Project) -> [EditOperation] {
+        guard let target = project.video(videoID) else { return [] }
+        let placement = effective(placement, in: target)
         var ops = placeOperations(screen, placement: placement, sound: placement == .scene ? .both : sound,
                                   at: time, video: videoID, project: project)
         // The camera goes over the screen's stretch, in the video as it is after the screen went in.
@@ -129,6 +131,34 @@ public enum Recordings {
                                         video: video, resolved: resolved, bubble: true)
         // The bubble stays with the screen's footage wherever it goes (TakeCompanions.swift).
         return ops + lockingCompanion(cameraOps, companion: camera, take: screen.id, project: after, video: videoID)
+    }
+
+    /// A video with no scenes yet has nothing for a layer to go over (it would be a muted bubble
+    /// over an empty, zero-length timeline), so a take always goes in as the scene there.
+    public static func effective(_ placement: RecordingPlacement, in video: Video) -> RecordingPlacement {
+        video.spine.isEmpty ? .scene : placement
+    }
+
+    /// Repairs takes stranded that way before the rule above: in a video with no scenes, the
+    /// first recorded camera or screen take sitting on a layer goes into the scene (with its own
+    /// sound), and its layer goes if that leaves it empty. Run when a project opens.
+    public static func strandedTakeOperations(project: Project) -> [EditOperation] {
+        var ops: [EditOperation] = []
+        for video in project.videos where video.spine.isEmpty {
+            for layer in video.layers {
+                for item in layer.items {
+                    guard case .media(let id, _) = item.content, let source = project.source(id),
+                          case .recorded = source.location, source.kind == .camera || source.kind == .screen else { continue }
+                    ops += switchOperations(source, sound: .both, video: video.id, project: project)
+                    if layer.items.allSatisfy({ if case .media(id, _) = $0.content { true } else { false } }) {
+                        ops.append(.deleteLayer(video.id, layer.id))
+                    }
+                    break
+                }
+                if !ops.isEmpty { break }
+            }
+        }
+        return ops
     }
 
     /// Where a recording is now: as scene pieces, or as a layer item.

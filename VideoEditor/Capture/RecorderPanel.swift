@@ -254,7 +254,12 @@ struct RecorderPanel: View {
 
     private var placementPicker: some View {
         @Bindable var recorder = recorder
-        return VStack(alignment: .leading, spacing: 6) {
+        // An empty video has nothing for a layer to go over: the take becomes the video.
+        if session.video.spine.isEmpty {
+            return AnyView(Text("The video is empty, so this take becomes the video.")
+                .font(.system(size: 11)).foregroundStyle(.secondary))
+        }
+        return AnyView(VStack(alignment: .leading, spacing: 6) {
             Picker("Put it", selection: $recorder.placement) {
                 Text("Into the scene").tag(RecordingPlacement.scene)
                 Text("As a layer").tag(RecordingPlacement.layer)
@@ -270,7 +275,7 @@ struct RecorderPanel: View {
             Text(placementHint)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
-        .disabled(recorder.isRecording)
+        .disabled(recorder.isRecording))
     }
 
     // MARK: Voiceover (Voice only)

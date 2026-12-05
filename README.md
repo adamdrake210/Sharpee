@@ -255,7 +255,8 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   later) or **As a layer** from the playhead (a camera bubble bottom-right you can move and
   resize), with the sound: keep the scene's (default), the recording's, or both. The choices
   are remembered. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It
-  into the Scene**.
+  into the Scene**. In an empty video (no scenes yet) a take always becomes the video,
+  whatever is chosen.
 - **Record** (⌘⇧R) counts down 3-2-1; **Pause** / **Resume** leave no gap in the take; **Stop**
   (⌘⇧R) saves it into the project's `recordings` folder ("Take 1.mov": HEVC at the camera's
   own size up to 4K 30 fps, AAC sound), places it (one undo step) and transcribes it.

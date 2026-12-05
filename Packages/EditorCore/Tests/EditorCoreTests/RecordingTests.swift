@@ -44,6 +44,47 @@ import Testing
         #expect(p.videos[0].layers.flatMap(\.items).isEmpty)
     }
 
+    /// A new, empty project (no scenes yet), as when a first take is recorded into it.
+    func emptyProject() -> (Project, VideoID) {
+        var p = Project(name: "Empty")
+        let v = Video(name: "Long-form")
+        p.videos = [v]
+        return (p, v.id)
+    }
+
+    @Test func aTakeIntoAnEmptyVideoBecomesTheSceneEvenWhenALayerWasChosen() throws {
+        var (p, vid) = emptyProject()
+        let rec = take(700)
+        for op in Recordings.placeOperations(rec, placement: .layer, sound: .keepScene, at: 0, video: vid, project: p) { try p.apply(op) }
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).duration == 700)
+        #expect(Recordings.placement(of: rec.id, in: p.videos[0]) == .scene)
+        #expect(p.videos[0].layers.flatMap(\.items).isEmpty)
+    }
+
+    @Test func aTakeStrandedOnALayerOfAnEmptyVideoIsRepaired() throws {
+        var (p, vid) = emptyProject()
+        let rec = take(700)
+        // How it was placed before the fix: a muted bubble over nothing.
+        try p.apply(.addSource(rec))
+        let video = p.videos[0]
+        for op in Recordings.layerOperations(rec, sound: .keepScene, span: TimeRange(0, 700), video: video,
+                                             resolved: ResolvedVideo(project: p, video: video)) { try p.apply(op) }
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).duration == 0)
+
+        for op in Recordings.strandedTakeOperations(project: p) { try p.apply(op) }
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).duration == 700)
+        #expect(Recordings.placement(of: rec.id, in: p.videos[0]) == .scene)
+        #expect(p.videos[0].layers.isEmpty)                     // the emptied "Recordings" layer went too
+        #expect(Recordings.strandedTakeOperations(project: p).isEmpty)     // nothing more to do
+        _ = vid
+    }
+
+    @Test func aTakeOnALayerOverScenesIsLeftAlone() throws {
+        var (p, vid, _) = makeSimpleProject()
+        for op in Recordings.placeOperations(take(3), placement: .layer, sound: .keepScene, at: 2, video: vid, project: p) { try p.apply(op) }
+        #expect(Recordings.strandedTakeOperations(project: p).isEmpty)
+    }
+
     @Test func aRecordedWindowFitsInsideTheFrame() {
         let canvas = Canvas(width: 1920, height: 1080)
         // A whole 16:10 display: the whole frame, as before.

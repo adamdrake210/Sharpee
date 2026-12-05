@@ -683,11 +683,23 @@ extension EditorSession {
     /// (recorded before they were locked together) goes back with it. One undo step.
     func reattachTakeCompanions() {
         giveScreenTakesTheirWords()
+        rescueStrandedTake()
         let ops = Recordings.reattachOperations(project: project)
         guard !ops.isEmpty else { return }
         perform(ops, label: "Put takes' camera and computer sound back with their takes")
         notice = ("Fixed \(ops.count) recording\(ops.count == 1 ? "" : "s") that had moved away from \(ops.count == 1 ? "its take" : "their takes")",
                   "A take's camera (with your microphone) or computer sound had been attached to the scene before it, so it moved when that scene moved. It's back with its take, and now stays with it. Edit ▸ Undo puts it back as it was.")
+    }
+
+    /// A take recorded "As a layer" into a video with no scenes ended up as a muted bubble over
+    /// an empty timeline (fixed since; see `Recordings.effective`). On opening, it goes into the
+    /// scene. One undo step.
+    func rescueStrandedTake() {
+        let ops = Recordings.strandedTakeOperations(project: project)
+        guard !ops.isEmpty else { return }
+        perform(ops, label: "Put the recording into the video")
+        notice = ("Your recording is now in the video",
+                  "It had been added as a small layer over an empty video, so the timeline looked empty. It's now the video itself, with its sound. Edit ▸ Undo puts it back as it was.")
     }
 
     /// "Unlock from Speech": the screen share becomes an ordinary layer where it is now.
