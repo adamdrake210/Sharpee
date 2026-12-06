@@ -57,6 +57,8 @@ struct EditorRootView: View {
     @Bindable var session: EditorSession
     @Environment(AppState.self) private var app
     @Environment(\.openSettings) private var openSettings
+    /// ← → ↑ ↓ move the selected picture a little.
+    @State private var arrows = ArrowNudgeMonitor()
 
     var body: some View {
         EditorSplitView(session: session)
@@ -69,6 +71,8 @@ struct EditorRootView: View {
             .modifier(ImageSearchPrompt(session: session))
             .modifier(BrollSearchPrompt(session: session))
             .modifier(AudioSearchPrompt(session: session))
+            .onAppear { arrows.start(session) }
+            .onDisappear { arrows.stop() }
             .onAppear {
                 // Wait a moment so this runs after macOS restores the saved window frame.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

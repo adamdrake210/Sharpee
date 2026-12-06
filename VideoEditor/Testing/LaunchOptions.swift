@@ -530,6 +530,23 @@ enum LaunchOptions {
             app.session.selection = .item(item.id)
             if let t = app.session.resolved.itemTimes[item.id]?.start { app.session.seek(to: t + 2) }
         }
+        // -testArrowKeys "123,123,125S": after -testSelectMedia, presses ← ← ⇧↓ (key codes; S = with
+        // ⇧) as real key events in this app, so the arrow-key nudge is tested the way a press goes.
+        if let keys = defaults.string(forKey: "testArrowKeys"), let window = NSApp.windows.first(where: { $0.isVisible }) {
+            window.makeKeyAndOrderFront(nil)
+            for key in keys.split(separator: ",") {
+                let shift = key.hasSuffix("S")
+                guard let code = UInt16(key.trimmingCharacters(in: CharacterSet(charactersIn: "S"))) else { continue }
+                for type in [NSEvent.EventType.keyDown, .keyUp] {
+                    if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: shift ? [.shift, .function] : [.function],
+                                                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                    context: nil, characters: "", charactersIgnoringModifiers: "",
+                                                    isARepeat: false, keyCode: code) {
+                        NSApp.postEvent(event, atStart: false)
+                    }
+                }
+            }
+        }
         // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
         // the transcript is there; -captionStyle "Bold pop" picks the style.
         // -testSubtitles 5,40: English subtitles on those words too.

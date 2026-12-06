@@ -239,6 +239,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   eight handles around a selected one to resize it. It keeps its shape; the opposite corner
   (or side) stays where it is. The picture follows the drag and is saved, as one undo step,
   when you let go.
+- **Nudge with the arrow keys:** select a screen recording, camera bubble, image, video,
+  title or captions (on the timeline or the preview) and press **← → ↑ ↓** to move it 4 pixels
+  at a time (of the 1080p output), or **⇧** + arrow for 40 pixels. The picture itself moves
+  with each press, so you can see exactly where it lands. A run of presses is one undo step
+  (⌘Z puts it back where you started). Arrows still move the cursor while you're typing in
+  a text box (e.g. a title's text), and ⌥← / ⌥→ still jump between cuts.
 - The preview and the export draw titles with the same renderer (`TitleRenderer`), so they
   look the same.
 - **In / Out animations** (inspector ▸ Timing), set per title: None, Fade, Pop, Slide up, Drop

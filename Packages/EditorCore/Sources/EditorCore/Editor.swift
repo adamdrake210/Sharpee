@@ -108,6 +108,28 @@ public final class Editor {
         return tx
     }
 
+    /// Applies operations, joining the last undo step if it has the same label and was made
+    /// less than `window` seconds ago (e.g. a run of arrow-key nudges: one ⌘Z puts the
+    /// picture back where the run started). Otherwise it's a new step, like `apply`.
+    @discardableResult
+    public func applyJoining(_ ops: [EditOperation], label: String, window: TimeInterval = 1.5) throws -> Transaction {
+        guard let last = undoStack.last, last.transaction.label == label, last.transaction.origin == .user,
+              redoStack.isEmpty, Date().timeIntervalSince(last.transaction.timestamp) < window else {
+            return try apply(ops, label: label)
+        }
+        var draft = project
+        for op in ops { try draft.apply(op) }
+        var tx = last.transaction
+        tx.ops += ops
+        tx.timestamp = Date()
+        undoStack[undoStack.count - 1] = (tx, last.before)
+        history[history.count - 1] = tx
+        project = draft
+        revision += 1
+        onApply?(Transaction(label: label, origin: .user, ops: ops, timestamp: tx.timestamp), draft)
+        return tx
+    }
+
     /// Convenience for a single operation.
     @discardableResult
     public func apply(_ op: EditOperation, label: String, origin: Origin = .user) throws -> Transaction {
