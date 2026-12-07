@@ -1,0 +1,286 @@
+# Sharpee features
+
+A scannable catalogue of what Sharpee can do and where each feature lives in the code, for AI coding agents.
+User-facing detail is in `README.md`; requirements (IDs like TXT-001) and the dated changelog are in `docs/video-editor-requirements.md`; the agent API guide is `docs/agent-api.md`.
+**Keep this file up to date:** when you add or change a feature, add or edit its bullet in the right section (and the shortcut table if it has a key).
+
+Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/EditorCore/Sources/EditorCore/…` (model, operations, undo, resolver; plain Swift, unit-tested). Every edit goes through `EditorCore/Operations.swift` and `EditorCore/Editor.swift` (one transaction = one undo step); the main session state is `VideoEditor/EditorSession.swift`.
+
+## Contents
+
+1. [Projects and media](#projects-and-media)
+2. [Window, undo and history](#window-undo-and-history)
+3. [Transcript editing](#transcript-editing)
+4. [Timeline and scenes](#timeline-and-scenes)
+5. [Layers, overlays and the media library](#layers-overlays-and-the-media-library)
+6. [Copy, paste and nudge](#copy-paste-and-nudge)
+7. [Titles](#titles)
+8. [Captions and subtitles](#captions-and-subtitles)
+9. [Effects (zoom, Ken Burns, blur, green screen, transitions)](#effects-zoom-ken-burns-blur-green-screen-transitions)
+10. [Audio](#audio)
+11. [Recording](#recording)
+12. [Shorts](#shorts)
+13. [Search (images, B-roll, music and sounds)](#search-images-b-roll-music-and-sounds)
+14. [Credits and chapters](#credits-and-chapters)
+15. [Export](#export)
+16. [AI assistant and agent API](#ai-assistant-and-agent-api)
+17. [Markers](#markers)
+18. [Combos](#combos)
+19. [Editing skills](#editing-skills)
+20. [Settings](#settings)
+21. [Testing and debug launch switches](#testing-and-debug-launch-switches)
+22. [Not built yet / removed](#not-built-yet--removed)
+23. [Keyboard shortcuts](#keyboard-shortcuts)
+
+## Projects and media
+
+- **Home screen** — all projects as a thumbnail grid or sortable list, with search; offline projects (unplugged drive) marked; ⋯ / right-click: Show in Finder, Copy Link, Rename…, Duplicate, Move to Trash…. File ▸ Projects (⇧⌘H) or the house button. `VideoEditor/Home/HomeView.swift`, `VideoEditor/Home/ProjectIndex.swift`
+- **New project** — File ▸ New Project… (⌘N) makes an empty named project; File ▸ New Project from Video… (⌥⌘N) or dropping videos on Home starts one from recordings. Saved as `~/Movies/VideoEditor/<name>.vedproj`, media referenced in place [PROJ-004, PROJ-005]. `VideoEditor/AppState.swift`
+- **Open project** — File ▸ Open Project… (⇧⌘O); Home ▸ Open Other…; the last project reopens at launch; File ▸ Open Sample Project shows the mockup sample. `VideoEditor/AppState.swift`, `EditorCore/SampleProject.swift`
+- **Add video** — File ▸ Add Video… (⌘I) or drop files on the window; adds recordings to the end of the scene as one undoable edit. `VideoEditor/AppState.swift`, `VideoEditor/EditorSession+Media.swift`
+- **Rename project** — toolbar project name ▸ Rename Project…, File ▸ Rename Project…, or from Home; renames the folder and keeps undo history. `VideoEditor/AppState.swift`, `VideoEditor/EditorToolbar.swift`
+- **Project links** — File ▸ Copy Project Link (or Home ▸ Copy Link) copies a `sharpee://open?…` link that opens the project and video, also after a rename or move; old `videoeditor://` links still work. `VideoEditor/Home/ProjectLink.swift`
+- **Saving and audit log** — every edit saves `project.json` and appends to `log/operations.jsonl` [FLOW-004, partial]. `EditorCore/ProjectStore.swift`, `EditorCore/Operations.swift`
+- **Several videos per project** — one long-form plus any number of Shorts sharing recordings and transcript; switch, duplicate, rename, delete from the project-name menu or sidebar ▸ Videos [PROJ-001–003]. `VideoEditor/EditorSession+Videos.swift`, `EditorCore/VideoCopy.swift`
+- **Sidebar Media list ▸ Add to Timeline** — re-add a take or project file as a new scene or on a layer at the playhead (right-click or drag); keeps its transcript. `VideoEditor/LibrarySidebar.swift`, `VideoEditor/EditorSession+Media.swift`
+
+## Window, undo and history
+
+- **Main layout** — library | preview | transcript | inspector over a full-width timeline; dividers resize and are remembered; ⌃⌘S toggles the library, ⌥⌘I the inspector [UI-001, UI-002]. `VideoEditor/EditorWindow.swift`, `VideoEditor/VideoEditorApp.swift`
+- **Focus switch** — ⌃\` toggles keyboard focus between transcript and timeline. `VideoEditor/VideoEditorApp.swift`
+- **Undo / redo** — ⌘Z / ⇧⌘Z for every edit, including AI runs as single steps [AI-009]. `EditorCore/Editor.swift`
+- **History popover** — toolbar button listing edits and AI/agent runs by author, with Revert to before any of them [AI-009]. `VideoEditor/EditorToolbar.swift` (`HistoryButton`)
+- **Jobs indicator** — toolbar list of background jobs (transcription, blur masks, Studio Sound, face finding, export). `VideoEditor/EditorToolbar.swift`, `VideoEditor/EditorSession.swift`
+- **Inspector** — shows the selected title, captions, media, several items, or the scene under the playhead. `VideoEditor/InspectorPanel.swift`, `VideoEditor/MultiItemInspector.swift`
+- **Preview** — the edited video through the custom Metal compositor (HDR tone-mapped, 4K plays directly); select, drag and resize overlays on it. `VideoEditor/PreviewColumn.swift`, `VideoEditor/PreviewOverlays.swift`, `VideoEditor/Media/VideoCompositor.swift`, `VideoEditor/Media/PlaybackEngine.swift`
+
+## Transcript editing
+
+- **Automatic transcription** — every recording without a transcript is transcribed in the background with whisper.cpp in ~25 s chunks, Czech or English per sentence, word for word (restarts and fillers kept) [TXT-001, TXT-005]. `VideoEditor/Media/Transcriber.swift`, `EditorCore/Transcription.swift`, `EditorCore/AudioChunker.swift`
+- **Looping-chunk recovery** — a chunk where whisper repeats a phrase is recognised again in the neighbouring language. `EditorCore/Transcription.swift`, `VideoEditor/Media/Transcriber.swift`
+- **Transcribe Again** — Edit Video ▸ Transcribe Again re-transcribes every recording; anchored titles, markers and corrected words carry over. `VideoEditor/EditorSession.swift`
+- **Edit video by text** — select words and Delete to cut them; cut markers in the text restore on click [TXT-002]. `VideoEditor/TranscriptTextView.swift`, `VideoEditor/TranscriptTextView+Interaction.swift`, `EditorCore/Script.swift`
+- **Correct a word** — Return or double-click a word to retype it; text only, never cuts or re-times [TXT-006, TXT-007]. `VideoEditor/TranscriptTextView+Interaction.swift`, `VideoEditor/EditorSession.swift`
+- **Click to seek, current-word highlight** — click a word to jump; the spoken word is highlighted during playback. `VideoEditor/TranscriptTextView.swift`, `VideoEditor/TranscriptLayout.swift`
+- **Find & replace** — ⇧⌘F or Find in the transcript header; shows match count first, Replace All is text-only and one undo step; match case and whole words [TXT-009]. `VideoEditor/FindBar.swift`, `EditorCore/FindReplace.swift`
+- **Custom vocabulary** — shared list of terms with optional "misheard as" spellings, sent to whisper as a hint and fixed after; right-click a word ▸ Add to Vocabulary; Edit Video ▸ Apply Vocabulary Fixes for old transcripts [TXT-010]. `EditorCore/Vocabulary.swift`, `VideoEditor/VocabularyStore.swift`, `VideoEditor/VocabularyEditor.swift`
+- **Pause pills and Pauses… tool** — every pause shows with its length; Pauses… (transcript header) shortens or removes all pauses over a threshold as one edit, cutting only quiet audio [EDIT-003–006]. `VideoEditor/PausesPopover.swift`, `EditorCore/Pauses.swift`, `EditorCore/WordTiming.swift`
+- **Copy Script** — transcript header ▸ Copy ▸ Copy Script copies the edited script as plain text [TXT-003]. `VideoEditor/TranscriptPane.swift`, `VideoEditor/EditorSession+Transcript.swift`
+- **Words from: Video / Voiceover** — transcript header menu switches the transcript to a voiceover layer's words (delete cuts the voiceover only) and can mute the video's own sound. `VideoEditor/EditorSession+TranscriptSource.swift`, `EditorCore/TranscriptLayer.swift`, `VideoEditor/TranscriptPane.swift`
+
+## Timeline and scenes
+
+- **Timeline view** — layer rows front-to-back, thumbnails, waveforms, words, pause lengths; ⌘-scroll or pinch zooms around the pointer; the view follows the playhead only when it runs off the edge. `VideoEditor/TimelineView.swift`, `VideoEditor/TimelineView+Drawing.swift`, `VideoEditor/TimelineData.swift`, `VideoEditor/TimelineViewport.swift`
+- **Timeline header** — Split, Snapping toggle, cut/gap counter, visible range and zoom slider. `VideoEditor/TimelineHeaderBar.swift`, `VideoEditor/TimelinePane.swift`
+- **Split (S)** — splits at the playhead into a new scene; with several items selected, splits all of them; with a layer sound/video selected, splits just that item [EDIT-001]. `VideoEditor/EditorSession.swift`, `EditorCore/ItemSplit.swift`
+- **Select and delete on the scene row** — click selects the whole scene (Delete, or right-click ▸ Delete Scene); drag selects a word-snapped range to cut; double-click selects a clip. `VideoEditor/TimelineView.swift`, `VideoEditor/TimelineView+Menu.swift`
+- **Trim by dragging clip edges** — shorter, or outwards to bring cut material back [EDIT-002]. `VideoEditor/TimelineView.swift`
+- **Jump between cuts and gaps** — ⌥← / ⌥→ in the timeline. `VideoEditor/EditorSession+Timeline.swift`
+- **Scene boundaries and Join Scenes** — scenes show with a gap; the hourglass button's popover can Join Scenes [EDIT-007]. `VideoEditor/TimelineView+Transitions.swift`
+- **Insert blank scene** — the + above a boundary (or at the very start) inserts a 3 s black, silent scene; drag its end to resize; later items and markers move with it [EDIT-008]. `VideoEditor/TimelineView.swift`, `VideoEditor/EditorSession.swift`, `EditorCore/Operations.swift`
+- **Layer management** — right-click a layer name: Rename Layer…, Delete Layer (with its items), New Layer ▸ Titles / Captions / Images / Video overlays / Screen / Sounds / Music [QUICK-011]. `VideoEditor/TimelineView+Menu.swift`
+- **Layer order** — ⇧] / ⇧[ forward/backward, ⇧⌘] / ⇧⌘[ to front/back (Edit Video menu) [QUICK-010]. `VideoEditor/EditorSession.swift` (`moveSelectedLayer`)
+- **Move layer items** — drag the middle of any layer item along the timeline; snaps to edges, words and playhead when snapping is on. `VideoEditor/TimelineView.swift`
+- **End of video line** — items running past the video's end show past a shaded "End of video" line and aren't played or exported. `VideoEditor/TimelineView+Drawing.swift`
+- **Scene inspector** — with nothing else selected, shows the scene under the playhead (zoom, audio, voice, blur, Ken Burns, framing, sync). `VideoEditor/SceneInspector.swift`, `VideoEditor/EditorSession+Scenes.swift`
+
+## Layers, overlays and the media library
+
+- **Media library** — a watched folder shared by all projects (default `~/Movies/VideoEditor/Library`, set in Settings), shown in the sidebar as Videos, Images, Sounds & music; add with +, by dropping, or in Finder [LIB-001, LIB-003, LIB-008]. `VideoEditor/Media/MediaLibrary.swift`, `VideoEditor/LibrarySidebar.swift`
+- **Drag media onto the timeline** — onto a blank scene (replace), the scene row (new scene) or above it (layer item); Finder files work the same; sounds always go on a Sounds/Music layer [LIB-001]. `VideoEditor/TimelineView+Drop.swift`, `VideoEditor/EditorSession+Media.swift`
+- **Empty-file guard** — 0-byte files are refused and flagged "Empty file" in the sidebar. `VideoEditor/LibrarySidebar.swift`, `VideoEditor/EditorSession+Media.swift`
+- **Images and videos on layers** — shown in preview and export, layer video sound plays; drag to move and drag eight handles to resize (shape kept) [OVL-001, OVL-005, OVL-006]. `VideoEditor/Media/LayerOverlays.swift`, `VideoEditor/PreviewOverlays.swift`, `VideoEditor/MediaInspector.swift`
+- **Named placements** — positions like bottom_right for media added by agents and the command bar. `EditorCore/Placement.swift`
+- **Add to Library** — right-click an image on the timeline ▸ Add to Library copies it into the shared library [LIB-007]. `VideoEditor/EditorSession+ImageSearch.swift`, `VideoEditor/TimelineView+Clipboard.swift`
+
+## Copy, paste and nudge
+
+- **Multi-select** — ⇧-click or ⌘-click items (timeline or preview) and scenes; the inspector lists them; Delete and drag act on all. `VideoEditor/MultiItemInspector.swift`, `VideoEditor/EditorSession.swift`
+- **Copy / cut / paste items** — ⌘C / ⌘X / ⌘V at the playhead keeping relative timing, repeatable, also into another open project; scenes paste as new scenes with their transitions [QUICK-001, QUICK-007]. `VideoEditor/EditorSession+Clipboard.swift`, `VideoEditor/TimelineView+Clipboard.swift`, `EditorCore/Fragment.swift`
+- **Copying a scene brings its take companions** — locked camera and computer sound under the copied stretch come along, unlocked. `EditorCore/Fragment.swift`, `EditorCore/TakeCompanions.swift`
+- **Repeat footage** — pasted copies of footage already in the video are marked as repeats so their words stay with the original. `EditorCore/Clips.swift`, `EditorCore/Model.swift`
+- **Paste an image** — ⌘V with an image on the system clipboard saves it as `media/Pasted image N.png` on an image layer for 5 s, small and centred; Finder files paste like a drop [OVL-004]. `VideoEditor/EditorSession+PasteImage.swift`
+- **Arrow-key nudge** — ← → ↑ ↓ move the selected picture 4 output px (⇧: 40), one undo step per run; in a Short, ← → on a selected scene slide its crop. `VideoEditor/EditorSession+Nudge.swift`
+
+## Titles
+
+- **Add Title** — T, toolbar Title button, or Edit Video ▸ Add Title: over the selected words or 4 s at the playhead, anchored to the words, in the default style [OVL-013]. `VideoEditor/EditorSession+Titles.swift`
+- **Title inspector** — text (Return for new line), style, timing, position, layer order, combo. `VideoEditor/TitleInspector.swift`
+- **Title styles** — font, weight, size, colour, capitals, alignment, box, letter tile, outline, shadow, underline; built-ins Bold lower · yellow, Clean lower · white, Wide bar; Update "<style>", Save as New…, Make Default, Use on All Titles, Restore Built-in Style; Library ▸ Title styles [QUICK-005]. `EditorCore/TitleStyle.swift`, `VideoEditor/TitleStyleEditor.swift`, `VideoEditor/EditorSession+Titles.swift`
+- **Box width** — drag the dashed box's side handles or inspector ▸ Position ▸ Box width (10–100%) and Fit Text. `VideoEditor/TitleInspector.swift`, `VideoEditor/PreviewOverlays.swift`
+- **Position** — drag on the preview (snaps to title-safe line); inspector ▸ Position ▸ Centre Across. `VideoEditor/PreviewOverlays.swift`, `VideoEditor/TitleInspector.swift`
+- **In / Out animations** — per title: None, Fade, Pop, Slide up, Drop down, Slide from left/right, Zoom, Blur, Typewriter (inspector ▸ Timing) [CAP-008, partial]. `VideoEditor/Media/TitleRenderer.swift`, `VideoEditor/TitleInspector.swift`
+- **Shared renderer** — preview and export draw titles with the same renderer. `VideoEditor/Media/TitleRenderer.swift`
+
+## Captions and subtitles
+
+- **Captions on a selection** — C, right-click ▸ Add Captions, or Edit Video ▸ Add Captions to Selection; Caption Whole Video for all; text always comes from the transcript [CAP-001, CAP-002, QUICK-004]. `VideoEditor/EditorSession+Captions.swift`, `EditorCore/Captions.swift`
+- **English subtitles** — ⌥⌘C (selection) or Edit Video ▸ English Subtitles for Whole Video; Claude translates in the background, only changed sentences re-sent [CAP-005, CAP-007]. `VideoEditor/Media/Translator.swift`, `VideoEditor/EditorSession+Captions.swift`
+- **Fix one subtitle by hand** — inspector ▸ Subtitle at the playhead (◀ ▶ through sentences), Save, or Translate Again for one sentence [CAP-005]. `VideoEditor/CaptionInspector.swift`
+- **Caption styles** — as spoken / English / Czech; on video or file only; Clean white, Boxed, Bold pop, Subtitle, Shorts subtitle plus saved; static or word by word; size, words per caption, font (any installed, variable weights), colours, outline, shadow, box; Save Style…, Make Default [CAP-003, CAP-004]. `VideoEditor/CaptionInspector.swift`, `VideoEditor/EditorSession+Captions.swift`, `VideoEditor/StyleControls.swift`
+- **Spoken-word highlight** — word-by-word captions can colour, box, underline and enlarge (15%) the spoken word. `VideoEditor/Media/CaptionRenderer.swift`, `VideoEditor/CaptionInspector.swift`
+- **Captions box width** — drag the dashed box's side handles or Look ▸ Box width (15–100%), saved with the style. `VideoEditor/CaptionInspector.swift`, `VideoEditor/PreviewOverlays.swift`
+- **Resize captions coverage** — drag a captions block's start or end; snaps to words. `VideoEditor/TimelineView.swift`
+- **Voiceover captions** — with Words from: Voiceover, captions follow the voiceover's words (also in the .srt). `EditorCore/Captions.swift`, `EditorCore/TranscriptLayer.swift`
+- **SRT files** — export can write `.srt` from the edited transcript, plus `<name>.en.srt` for English subtitles [CAP-006]. `EditorCore/Subtitles.swift`, `VideoEditor/ExportPanel.swift`
+
+## Effects (zoom, Ken Burns, blur, green screen, transitions)
+
+- **Scene zoom (punch-in)** — Z toggles zoom on the scene at the playhead (default 111%, eased 0.4 s; set in Settings); right-click a scene for 105/111/115/120%, Custom…, Punch In (No Ease), Remove Zoom; inspector for exact 101–200% and ease [QUICK-006]. `VideoEditor/EditorSession+Zoom.swift`, `VideoEditor/TimelineView+Menu.swift`, `VideoEditor/SceneInspector.swift`
+- **Ken Burns** — scene inspector ▸ Animation: slow zoom in/out or pan left/right/up/down across the scene (105–160%) [FX-004]. `VideoEditor/SceneInspector.swift`, `VideoEditor/Media/SegmentInstruction.swift`, `VideoEditor/Media/VideoCompositor.swift`
+- **Background blur** — scene inspector: Blur this scene's background with Strength, Blur All / Remove All for camera scenes; also on camera videos on layers (Same for all); live Vision `.balanced` until `.accurate` masks are prepared in `cache/masks/`; export waits for masks [FX-001]. `VideoEditor/Media/BackgroundBlur.swift`, `VideoEditor/Media/BlurMasks.swift`, `VideoEditor/EditorSession+BlurMasks.swift`
+- **Green screen** — media with all four corners green get it removed automatically; inspector switch and strength [FX-003]. `VideoEditor/Media/LayerOverlays.swift`, `VideoEditor/MediaInspector.swift`
+- **Transitions** — hourglass button between scenes: None, Crossfade or Cross zoom, 0.1–2 s (default 0.5 s), centred on the cut; sound still cuts straight [OVL-003, EDIT-007]. `VideoEditor/TimelineView+Transitions.swift`, `VideoEditor/Media/VideoCompositor.swift`
+
+## Audio
+
+- **Selection volume / mute** — select words or a timeline stretch, right-click ▸ Mute Selection (⇧⌘M) or Selection Volume 25–200%; no cut [AUD-001]. `VideoEditor/EditorSession+Volume.swift`
+- **Scene volume** — scene inspector Audio slider 0–200% and mute [AUD-001]. `VideoEditor/SceneInspector.swift`, `VideoEditor/EditorSession+Scenes.swift`
+- **Layer item volume** — Volume slider and mute for sounds, music and videos on layers [AUD-001]. `VideoEditor/MediaInspector.swift`, `VideoEditor/EditorSession+Volume.swift`
+- **Boost above 100%** — up to 200% via an audio tap with soft peak limiting; louder stretches tinted blue [AUD-001]. `VideoEditor/Media/GainTap.swift`
+- **Fades and ducking** — fade in/out (inspector or corner handles, up to 10 s); Lower under speech turns music down while speaking (new music 30%) [AUD-007]. `EditorCore/AudioEnvelope.swift`, `VideoEditor/MediaInspector.swift`
+- **Layer waveforms** — sound and music rows show each clip's waveform including fades and ducking. `VideoEditor/Media/Waveforms.swift`, `VideoEditor/TimelineView+Drawing.swift`
+- **Trim layer audio/video** — drag either end; dragging the start cuts the file's beginning. `VideoEditor/TimelineView.swift`
+- **Studio Sound** — scene (or voiceover) inspector ▸ Voice: removes noise and room echo with a strength; cleaned copy cached in `cache/voice`, export waits for it [AUD-002]. `VideoEditor/Media/VoiceProcessor.swift`, `VideoEditor/EditorSession+Voice.swift`
+- **Even out loud and quiet words** — gentle voice compressor in the same Voice section [AUD-003]. `VideoEditor/Media/VoiceProcessor.swift`, `VideoEditor/EditorSession+Voice.swift`
+- **Even Out All Scenes** — scene inspector or Edit Video ▸ Even Out Scene Loudness sets scene volumes to the median scene's loudness [AUD-005]. `EditorCore/SceneLevels.swift`, `VideoEditor/EditorSession+Loudness.swift`
+- **Loudness meter** — toolbar meter shows integrated LUFS of the final mix; click for details [AUD-006]. `VideoEditor/EditorToolbar.swift` (`LoudnessMeter`), `VideoEditor/Media/LoudnessCheck.swift`, `EditorCore/Loudness.swift`
+- **Make YouTube-ready** — on by default: export at −14 LUFS (target in Settings) with peaks under −1.5 dBFS by a look-ahead limiter [AUD-006]. `VideoEditor/EditorSession+Loudness.swift`, `VideoEditor/Media/Exporter.swift`
+
+## Recording
+
+- **Recorder panel** — Record ▾ ▸ Camera… / Screen & Camera… / Screen only… / Voice only…; pick camera (Continuity Camera, built-in, USB) and microphone, live preview, level meter [REC-001]. `VideoEditor/Capture/RecorderPanel.swift`, `VideoEditor/Capture/Recorder.swift`, `VideoEditor/Capture/CaptureDevices.swift`, `VideoEditor/Capture/CameraCapture.swift`
+- **Record controls** — ⌘⇧R record/stop with 3-2-1 countdown, Pause/Resume with no gap [REC-008]. `VideoEditor/Capture/RecorderPanel.swift`, `EditorCore/Recording.swift`
+- **Into the scene or as a layer** — chosen before recording (remembered), with sound keep/recording/both; switch later with Make It a Layer / Put It into the Scene [REC-003, REC-004, REC-005]. `EditorCore/Recording.swift`, `VideoEditor/SceneInspector.swift`
+- **Auto-add and transcribe** — Stop saves "Take N.mov" (HEVC up to 4K, AAC) in `recordings/`, places it in one undo step and transcribes it [REC-002, REC-007]. `VideoEditor/Capture/RecordingWriter.swift`, `VideoEditor/Capture/Recorder.swift`
+- **Crash-safe recording** — written in 2 s fragments, recovered on open; low-disk warning and auto-stop [REC-009]. `VideoEditor/Capture/RecordingWriter.swift`, `VideoEditor/EditorSession.swift`
+- **Framing outline** — dashed head-and-shoulders guide over the camera preview, toggle remembered, never recorded. `VideoEditor/Capture/FramingGuide.swift`
+- **Screen recording** — a display, an app or a single window at native Retina resolution with pointer, excluding Sharpee's windows; odd-shaped windows fitted whole [REC-001, REC-007]. `VideoEditor/Capture/ScreenCapture.swift`
+- **Screen & Camera as separate tracks** — two files with a shared start; screen in the scene, camera bubble bottom-right, both locked to the take ("Part of Take N", Unlock from Take) [REC-006]. `EditorCore/TakeCompanions.swift`, `VideoEditor/Capture/Recorder.swift`
+- **Record computer sound** — recorder switch: system audio to "Take N computer sound.m4a" on a "Computer sound" layer, locked to the take. `VideoEditor/Capture/ComputerSoundCapture.swift`
+- **Hide editor while recording** — on by default, with a floating time/Pause/Stop control; ⌘⇧R works system-wide while the recorder is open [REC-008]. `VideoEditor/Capture/FloatingRecordControl.swift`
+- **Record Screen over This** — transcript right-click or Record ▾ ▸ Screen over This…: plays from the selection while recording the screen, auto-stops at its end; result is a speech-locked screen layer (Unlock from Speech) [REC-010]. `VideoEditor/Capture/Recorder.swift`, `VideoEditor/TranscriptTextView+Interaction.swift`
+- **Voiceover (Voice only)** — mic records while the video plays from the playhead; goes on a "Voiceover" layer; video's sound kept, lowered to 30% or muted for that stretch. `VideoEditor/Capture/Recorder.swift`, `EditorCore/Recording.swift`
+- **Edit a voiceover on its own** — select it, S or right-click ▸ Split at Playhead, delete/move/trim parts without touching scenes. `EditorCore/ItemSplit.swift`
+- **Clap sync check per camera** — Check with a clap measures the camera's picture delay and applies it to new recordings; Picture delay slider sets it by hand. `EditorCore/SyncCheck.swift`, `VideoEditor/Capture/RecorderPanel.swift`
+- **Fix sync after recording** — inspector ▸ Sound and picture ▸ Picture late by (slider, ±10 ms, Use measured delay, Reset), per recording, non-destructive. `VideoEditor/SyncSection.swift`, `VideoEditor/EditorSession+Scenes.swift`
+- **Repair drifted take companions** — opening an older project re-locks camera/computer sound to their take (one undo step). `EditorCore/TakeCompanions.swift`
+
+## Shorts
+
+- **New Short from Selection** — select words or a stretch, project name ▸ New Short from Selection: a 1080×1920 video of that edited stretch with its overlays [SHORT-001, SHORT-005]. `EditorCore/Shorts.swift`, `VideoEditor/EditorSession+Videos.swift`, `VideoEditor/EditorToolbar.swift`
+- **New Short with AI** — project name ▸ New Short with AI…: describe it and pick a length; Claude picks sentences with a hook and builds it, one undo step [SHORT-002]. `VideoEditor/AgentAPI/Assistant.swift`, `VideoEditor/EditorSession+Videos.swift`
+- **Shorts REST endpoint** — `POST /api/shorts {"brief", "max_seconds"}` returns the Short's name, length and reasoning [SHORT-003]. `VideoEditor/AgentAPI/AgentServer.swift`
+- **Landscape / Short switch** — 16:9 / 9:16 button under the preview (one undo); upright first footage makes a new project a Short. `VideoEditor/PreviewColumn.swift`, `VideoEditor/EditorSession+Faces.swift`
+- **Face-following crop** — Vision face detection 4×/s per recording in the background, smoothed and cached; centre crop until ready [SHORT-004]. `VideoEditor/Media/FaceFinder.swift`, `EditorCore/FaceTrack.swift`, `VideoEditor/EditorSession+Faces.swift`
+- **Manual framing** — drag the picture sideways in the preview or scene inspector ▸ Framing slider; Follow Face resets; follow can be off for a whole Short [SHORT-004]. `VideoEditor/SceneInspector.swift`, `VideoEditor/EditorSession+Faces.swift`
+- **Fast-paced Shorts** — new Shorts auto-tighten pauses (silent to 0.1 s, other gaps over 0.3 s); not when speech is a voiceover; Settings ▸ General ▸ Shorts. `VideoEditor/EditorSession+Videos.swift`, `EditorCore/Pauses.swift`
+- **Vertical layout and styles** — titles near the top, captions two-thirds down; Shorts default caption styles Bold pop and Shorts subtitle. `VideoEditor/EditorSession+Captions.swift`, `VideoEditor/EditorSession+Titles.swift`
+- **Safe-zone Guides** — Guides button under a Short's preview shades YouTube's covered areas; preview only. `VideoEditor/PreviewColumn.swift`
+- **End Card combo** — library combo "End Card" (red scene + two titles, 5 s), appended to every AI-made Short; insert with ; or the library. `EditorCore/EndCard.swift`, `VideoEditor/Media/EndCardRenderer.swift`
+
+## Search (images, B-roll, music and sounds)
+
+- **Image search** — right-click scene row ▸ Insert Image… or ⇧⌘I: Openverse grid (20 results, no key), commercial-use licences only; picked image downloads to `media/` and sits small and centred until the sentence ends (2–15 s) [OVL-007–012]. `VideoEditor/Media/ImageSearch.swift`, `VideoEditor/ImageSearchSheet.swift`, `VideoEditor/EditorSession+ImageSearch.swift`
+- **B-roll search** — right-click ▸ Insert B-roll… or ⇧⌘B: Pixabay stock video (hover to preview), downloaded at ≥1080p onto a Video overlays layer, full frame, muted, until the sentence ends; needs a Pixabay key [LIB-002, LIB-005]. `VideoEditor/Media/BrollSearch.swift`, `VideoEditor/BrollSearchSheet.swift`, `VideoEditor/EditorSession+Broll.swift`
+- **Music and sound-effect search** — right-click ▸ Insert Music… / Insert Sound Effect… or Edit Video menu: Openverse (Jamendo, Freesound), CC0/PD/CC BY only, ▶ preview, Add; music on a Music layer with ducking, effects on Sounds. `VideoEditor/Media/AudioSearch.swift`, `VideoEditor/AudioSearchSheet.swift`, `VideoEditor/EditorSession+AudioSearch.swift`
+
+## Credits and chapters
+
+- **Credits list** — searched images, B-roll, music and sounds keep title, author, licence and page; Edit Video ▸ Copy Credits or Transcript ▸ Copy ▸ Copy Credits; selected image's inspector has a Credit section with Copy All Credits [TXT-008, OVL-009]. `EditorCore/Credits.swift`, `VideoEditor/EditorSession+ImageSearch.swift`
+- **YouTube chapters** — Copy ▸ Copy YouTube Chapters builds `0:00 Intro / …` from titles ("Use as chapter" in the title inspector), checking YouTube's rules; Copy Chapters and Credits copies both [TXT-004]. `EditorCore/Chapters.swift`, `VideoEditor/TranscriptPane.swift`
+
+## Export
+
+- **Export** — File ▸ Export… (⌘E) or the Export button: 1080p H.264 or HEVC at the first recording's frame rate, from the originals through the preview's compositor, in the background with Cancel; titles, captions, layer media included [EXP-001, EXP-003]. `VideoEditor/ExportPanel.swift`, `VideoEditor/Media/Exporter.swift`, `VideoEditor/Media/ExportJob.swift`
+- **Vertical export** — Shorts export at 1080×1920 as "<project> - <Short name>.mp4" [EXP-002]. `VideoEditor/Media/Exporter.swift`
+- **Export blockers** — export waits for blur masks and Studio Sound copies; opening another project mid-export is refused. `VideoEditor/Media/ExportJob.swift`, `VideoEditor/EditorSession.swift`
+
+## AI assistant and agent API
+
+- **Command bar (Ask Claude)** — ⌘K or "Ask AI or run a command": Claude (Opus 5.5, own API key) carries out an instruction with the agent tools; shows steps, answer, cost and Undo; one undo step [QUICK-008, FLOW-003, partial]. `VideoEditor/CommandBar.swift`, `VideoEditor/AgentAPI/Assistant.swift`
+- **Agent API (MCP + REST)** — local server at `127.0.0.1:47800` (`/mcp`, `/api`), bearer token; Settings ▸ AI ▸ Agent API: Copy Command, on/off, port, new token [AI-002, AI-003, AI-007, AI-008]. `VideoEditor/AgentAPI/AgentServer.swift`, `VideoEditor/AgentAPI/LocalServer.swift`
+- **Agent tools** — get_overview, get_transcript, create_short, insert_clips, copy_items, duplicate_video, switch_video, list_projects, open_project, export_video, get_export, list_skills, read_skill, list_library, add_media, add_title, update_item, delete_items, cut, insert_combo, shorten_pauses, set_scene, add_captions, seek, list_markers, add_marker, complete_marker, undo. `VideoEditor/AgentAPI/AgentTools.swift`; guide in `docs/agent-api.md`
+- **Agent runs as one undo step** — an agent's consecutive calls within 2 minutes are one undo step, labelled with its name (`X-Agent-Name`) in History; toolbar shows the last agent [AI-009]. `VideoEditor/AgentAPI/AgentServer.swift`, `EditorCore/Editor.swift`
+- **API keys** — Anthropic and Pixabay keys kept in the login Keychain; Settings ▸ API Keys. `VideoEditor/APIKeysSettings.swift`, `VideoEditor/Media/Keychain.swift`
+
+## Markers
+
+- **Add marker** — M (or Edit Video ▸ Add Marker) pauses and asks for a note (typed or dictated); flags on the ruler and a sidebar Markers list [FLOW-002]. `EditorCore/Marker.swift`, `VideoEditor/EditorSession+Markers.swift`, `VideoEditor/MarkerViews.swift`
+- **Run Markers** — sidebar or Edit Video menu: Claude carries out every to-do marker in one run, one undo step; markers turn done (green) or failed (orange); Clear Done [FLOW-002]. `VideoEditor/EditorSession+Markers.swift`
+- **Markers for agents** — list_markers, add_marker, complete_marker [AI-012, partial]. `VideoEditor/AgentAPI/AgentTools.swift`
+
+## Combos
+
+- **Save as Combo** — ⌘⇧S, Edit Video menu, right-click or inspector: saves selected items (and scenes) under a name for every project, in Library ▸ Combos [FLOW-001]. `EditorCore/Combo.swift`, `VideoEditor/ComboStore.swift`
+- **Insert combo** — ; palette (search, recent first), ⌃1…⌃9, Edit Video ▸ Insert Combo, or double-click in the library; fitted to selected words [FLOW-001]. `VideoEditor/ComboViews.swift`, `VideoEditor/ComboStore.swift`
+- **Manage and update combos** — library right-click: Rename, Duplicate, Replace with Selected Items, Move to Top, Delete; title inspector ▸ Edit combo ▸ Update Combo from These Parts. `VideoEditor/LibrarySidebar.swift`, `VideoEditor/ComboStore.swift`
+
+## Editing skills
+
+- **Editing skills** — Markdown instructions (name, use when, body) in `~/Library/Application Support/VideoEditor/Skills`; Settings ▸ AI: New Skill, Edit, delete, Show in Finder, Reload; starter "Shorts editing" skill [AI-001, partial]. `EditorCore/Skill.swift`, `VideoEditor/AgentAPI/SkillStore.swift`, `VideoEditor/SkillsSettings.swift`
+- **Skills for the AI** — the command bar and agents see the skill list and read one with read_skill; New Short with AI reads a Shorts skill first. `VideoEditor/AgentAPI/Assistant.swift`, `VideoEditor/AgentAPI/AgentTools.swift`
+
+## Settings
+
+- **General tab** — media library folder, vocabulary, default zoom, export loudness target, Shorts pacing. `VideoEditor/SettingsView.swift`, `VideoEditor/VocabularyEditor.swift`, `VideoEditor/EditorSession+Videos.swift` (`ShortsPacingSettings`)
+- **AI tab** — editing skills and the agent API. `VideoEditor/SkillsSettings.swift`, `VideoEditor/AgentAPI/AgentServer.swift` (`AgentAPISettings`)
+- **API Keys tab** — Anthropic and Pixabay keys: saved status (last four chars), paste, Remove, link to get one. `VideoEditor/APIKeysSettings.swift`
+- **App defaults** — settings stored via `UserDefaults.app` (a separate emptied domain under tests). `VideoEditor/AppDefaults.swift`
+
+## Testing and debug launch switches
+
+- **Launch options (DEBUG only)** — pass with `open -n <app> --args …`, e.g. `-windowSize`, `-appearance`, `-projectsFolder`, `-newProjectFrom`, `-openProject`, `-seekTo`, `-autoplay`, `-testCut`, `-exportTo`, `-exportCodec`, plus many `-test…` switches for each feature. `VideoEditor/Testing/LaunchOptions.swift`
+- **Fake services for tests** — `-AssistantURL`, `-PixabayURL` point the assistant and B-roll search at fakes; `-noKeychain YES` keeps tests off the real Keychain; `-testRecordFake` uses a test pattern instead of a camera. `VideoEditor/AgentAPI/Assistant.swift`, `VideoEditor/Media/BrollSearch.swift`, `VideoEditor/Media/Keychain.swift`, `VideoEditor/Capture/TestPatternSource.swift`
+- **Composition validation** — `-testValidateTo file.txt` writes AVFoundation's composition problems. `VideoEditor/Media/CompositionCheck.swift`
+- **Test suites** — `Packages/EditorCore` (`swift test`) and `VideoEditorTests` (xcodebuild); see README ▸ Build and run.
+
+## Not built yet / removed
+
+- **Proxies** — no 1080p proxies yet (README status); the toolbar "HQ" toggle (`VideoEditor/EditorToolbar.swift`, `HQToggle`) has no effect.
+- **Mixed transcript sources** — the transcript shows one source at a time: the scenes or one voiceover layer.
+- **End card settings removed** — Settings ▸ General ▸ End card and Add End Card are gone; use the End Card combo.
+- **Pexels B-roll replaced** — B-roll search uses Pixabay because Pexels paused new API keys.
+
+## Keyboard shortcuts
+
+Single-key shortcuts (Space, J, K, L, S, C, T, M, Z, ;) work only when the transcript or timeline has focus, never while typing (`VideoEditor/EditorSession+Shortcuts.swift`, `VideoEditor/TranscriptTextView+Interaction.swift`, `VideoEditor/TimelineView.swift`). Menu shortcuts are in `VideoEditor/VideoEditorApp.swift`.
+
+| Shortcut | Action |
+|---|---|
+| Space | Play / pause |
+| J / K / L | Back 5 s / pause / forward 5 s |
+| S | Split at playhead (scenes, or selected items) |
+| C | Captions on the selected words |
+| T | Add title (selection or playhead) |
+| M | Add marker at playhead |
+| Z | Toggle zoom on the scene at the playhead |
+| ; | Combo palette |
+| ⌃1 … ⌃9 | Insert combo 1–9 |
+| Delete / Backspace | Cut selected words, range, scene or items |
+| Return / double-click | Correct the selected word (transcript) |
+| Escape | Clear selection |
+| ⌥← / ⌥→ | Previous / next cut or gap (timeline) |
+| ← → ↑ ↓ (⇧ for 10×) | Nudge selected picture; in a Short, ← → slide a selected scene's crop |
+| ⇧] / ⇧[ | Bring layer forward / send backward |
+| ⇧⌘] / ⇧⌘[ | Bring layer to front / send to back |
+| ⌘C / ⌘X / ⌘V | Copy / cut / paste items (⌘V also pastes an image or Finder files) |
+| ⌘Z / ⇧⌘Z | Undo / redo |
+| ⌘K | Command bar (Ask Claude) |
+| ⌘N | New Project… |
+| ⌥⌘N | New Project from Video… |
+| ⌘I | Add Video… |
+| ⇧⌘O | Open Project… |
+| ⇧⌘H | Projects (Home) |
+| ⌘E | Export… |
+| ⇧⌘F | Find & replace in transcript |
+| ⇧⌘I | Insert Image… (image search) |
+| ⇧⌘B | Insert B-roll… |
+| ⌥⌘C | Add English subtitles to selection |
+| ⇧⌘M | Mute selection |
+| ⇧⌘S | Save selection as combo |
+| ⇧⌘R | Record / stop (recorder open; system-wide while recording the screen) |
+| ⌃⌘S | Toggle library sidebar |
+| ⌥⌘I | Toggle inspector |
+| ⌃\` | Toggle transcript / timeline focus |
+| ⌘, | Settings |

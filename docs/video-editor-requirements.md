@@ -1,6 +1,6 @@
 # Sharpee — Requirements
 
-Status: **Ready for design.** V1 scope agreed (now including **Recording**); stack chosen (**native Swift**). No open questions remain. Design lives in `claude/video-editor-design.md`.
+Status: **Being built** (see the changelog at the end, and `FEATURES.md` for what exists). V1 scope agreed (now including **Recording**); stack chosen (**native Swift**). No open questions remain. Design lives in `claude/video-editor-design.md`.
 Last updated: 2026-11-27
 
 ## How this doc works
@@ -41,7 +41,7 @@ _Added 2026-11-24, **V1** (a real need). Like Descript's built-in recorder: reco
   - **Screen & Camera:** screen (full display, a window, or an area) + camera + microphone.
   - **Screen only:** just the screen, for screen shares over an existing scene (REC-010).
   Choose the camera, microphone and screen/window before recording; show a live preview and a mic level meter.
-  **Audio input is the microphone only** for now; no system/computer audio.
+  **Audio input:** the microphone, plus optionally the computer's sound (added 2026-11-29, on its own layer).
 - **REC-002** — **Ready to edit immediately:** when recording stops, the new media is saved, added to the project, and **transcribed automatically** (TXT-001) like any import, with no separate import step. _(Recordings without a mic, such as screen-only, have nothing to transcribe and are simply added.)_
 - **REC-003** — **Insert into scene:** the recording is placed **into the main video at the playhead**. The scene is split there and the recording is inserted, so the rest of the video moves later. Use it for adding a new section or re-recording a part.
 - **REC-004** — **Add as layer:** the recording is placed **as a layer over the current video**, starting at the playhead, without changing the main video's timing. It can then be moved, resized and reordered like any layer (OVL-005, QUICK-010). Audio options per layer:
@@ -143,7 +143,7 @@ _Proposed by Claude, confirmed by Adam on 2026-11-24 (were PROP-001 to PROP-004)
 - **OVL-004** — **Paste images from the clipboard** (Cmd+V) straight onto the timeline at the playhead. A pasted image is **saved into the project automatically**, with no need to save a file first.
 - **OVL-005** — Image overlays can be **full screen** or **partial** (any size and position, e.g. a logo in a corner). Quick presets for full screen and common positions.
 - **OVL-006** — **Photos and video clips** can be inserted into the video, either as an overlay on top of the main footage (e.g. picture-in-picture) or as a full-screen cut-away.
-- **OVL-007** — **Quick image search at a point in time:** **right-click** on the timeline ("Insert image…") or press **Cmd+I** to open a search modal tied to that position (the clicked spot, or the playhead for Cmd+I).
+- **OVL-007** — **Quick image search at a point in time:** **right-click** on the timeline ("Insert image…") or press **⇧⌘I** to open a search modal tied to that position (the clicked spot, or the playhead for ⇧⌘I; built as ⇧⌘I because ⌘I is Add Video…).
 - **OVL-008** — The modal searches **Creative Commons / openly licensed images** by keyword (e.g. "devil") and shows results as a grid. Picking one downloads it into the project and inserts it as an image overlay **starting exactly at that position**.
 - **OVL-009** — Each inserted image keeps its **source, author and licence** with it, so credit can be given where the licence requires it (feeds TXT-008).
 - **OVL-010** — **Default duration:** an inserted image lasts **until the end of the current sentence** (sentence boundaries come from the transcript). It can be trimmed or extended by hand as normal.
@@ -283,14 +283,13 @@ _The design phase covers **everything**. These tiers only decide what gets built
 ## Out of scope
 - Advanced audio work beyond gain, Studio Sound, compression, levelling and loudness targeting (e.g. EQ chains, multitrack mixing, music production).
 - Commercial release, multiple users, accounts, licensing. _(From CTX-003.)_
-- Transition types other than crossfade (for now).
+- Transition types other than crossfade and cross zoom (for now).
 - Windows and Linux support; any browser/web version.
 - Export resolutions above 1080p (e.g. 4K). _(4K **input** is supported; see EXP-003.)_
 - Wispr Flow as the transcription engine (it can't import files).
 - Non-commercial-licence images (hidden from search; see OVL-011).
 - Per-use AI credits or paid AI subscriptions inside the app (CTX-007).
 - Remote recording of guests or multi-person recording sessions (Descript's "Rooms"). _(Assumed; this is a solo tool, CTX-003.)_
-- **Recording system/computer audio** (for now; mic only, REC-001).
 
 ## Open questions
 _None open. Resolved 2026-11-14: 1, 2, 4, 5, 6, 7, 9. Resolved 2026-11-19: 3, 8, 10–18. Resolved 2026-11-23: 19, 20, 21. Resolved 2026-11-24: 22–28. Answers were folded into the requirements above. Remaining design-level choices (e.g. proxy format) are tracked in the design doc._
@@ -318,6 +317,7 @@ _None open. Resolved 2026-11-14: 1, 2, 4, 5, 6, 7, 9. Resolved 2026-11-19: 3, 8,
 - 2026-11-24 — Adam's answers on recording: **Recording moved to V1**. New **Screen only** mode (REC-001). Layer audio default changed to **keep the scene's audio**, with replace and mix as options (REC-004). New **REC-010**: record a screen share over a scene while it plays back with audio, locked to the playback, mic off by default, optional auto-stop at the end of a selection. REC-006 layout confirmed. **Mic only**, no system audio. "Record screen over this" added to the selection popup (QUICK-009). Recording-over-playback technical note added. Questions 26–28 resolved.
 - 2026-11-27 — Added EDIT-007 (splits show a visible gap between scenes, with a transition button like Descript's; feeds OVL-003). V1.
 - 2026-11-27 — Added EDIT-008 (Insert scene: + at a scene boundary adds a blank scene) and the cross zoom transition (OVL-003). V1.
+- 2026-12-07 — Added `FEATURES.md` (every feature in one line, with its requirement IDs and code files, for agents). Brought this doc up to date: status, ⇧⌘I for image search (OVL-007), computer sound can be recorded (REC-001), cross zoom is a transition too.
 - 2026-12-07 — Arrow-key nudge for a Short's takes (SHORT-004; Adam: one take's framing sat further right than the others). With a scene selected on the timeline in a vertical video, ← → move its hand-set crop (`cropX`) by 4 output pixels of the recording's scaled width (⇧ 40); → moves the picture right. A face-followed scene starts from the face position at the playhead. Presses join into one undo step; ↑ ↓ do nothing (the picture is exactly as tall as the frame), nor do landscape videos or upright phone footage that already fits.
 - 2026-12-06 — Arrow-key nudge (Adam: dragging a screen recording made it hard to see where it lands). With a picture on a layer selected (screen recording, camera bubble, image, video, title, captions; several at once too), ← → ↑ ↓ move it 4 output pixels, ⇧ 40. A local key monitor in the editor window handles them (not while a text view has focus or a sheet is open). Each press is saved, so the real picture moves; `Editor.applyJoining` merges presses within 1.5 s with the same label into one undo step. Test switch `-testArrowKeys` posts real key events.
 - 2026-12-05 — Caption fonts and spoken-word effects (Adam: wanted Manrope Extra light, and more than a colour change on the word being spoken). `CaptionStyle` gained `font` (any installed family, system font if missing), lighter weights (Thin −0.8, Extra light −0.6, Light −0.4; also for titles), and word-by-word `wordBoxColor` (box behind the spoken word), `wordUnderline` and `wordGrow` (15% bigger, kerning makes room; line breaks are worked out without it so lines don't jump). Variable fonts get their `wght` axis set exactly (Core Text's face matching put Manrope Light on ExtraLight). `CaptionStyle` now decodes missing keys with defaults, so older projects and saved styles open.

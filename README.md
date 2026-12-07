@@ -7,9 +7,11 @@ an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+,
 **Status:** early. The core model (EditorCore) and the main window are built. Real recordings
 can be imported, played through the custom compositor (HDR footage is tone-mapped, 4K plays
 directly) and are transcribed automatically in the background with whisper.cpp, so they can be
-edited by text, and exported to 1080p with subtitles. No proxies yet; titles and captions
-aren't in the export yet. Without a project open, the app shows a
+edited by text, and exported to 1080p with titles, captions and subtitles. No proxies yet.
+Without a project open, the app shows a
 sample project that reproduces the design mockups.
+
+Every feature, with where it lives in the code, is listed in [FEATURES.md](FEATURES.md).
 
 ## Layout
 
@@ -71,7 +73,7 @@ directly from a terminal may not open a window):
   Its folder is renamed too. An open project stays open with its undo history (not while a
   transcription, export, Studio Sound or translation is writing into it). The project you were editing stays open underneath: **Back to …** (or
   clicking it) returns to it with its undo history.
-- **File ▸ New Project from Video… (⌘N)** makes a project around one or more recordings, saved
+- **File ▸ New Project from Video… (⌥⌘N)** makes a project around one or more recordings, saved
   as `~/Movies/VideoEditor/<name>.vedproj`. Files are referenced where they are, not copied.
 - **File ▸ Add Video… (⌘I)**, or drop files on the window, adds recordings to the end of the
   scene (one undoable edit).
@@ -94,7 +96,7 @@ directly from a terminal may not open a window):
   starts a chapter named by its text ("Use as chapter" in the title inspector turns that off);
   "0:00 Intro" is added when the first title comes later. If YouTube won't show them (fewer
   than 3, or one shorter than 10 s), it says why.
-- **Vocabulary (Settings ▸ Vocabulary, all projects):** names, Czech words and terms to spell
+- **Vocabulary (Settings ▸ General ▸ Vocabulary, all projects):** names, Czech words and terms to spell
   right, each optionally with what it's often misheard as ("Czech" ← "check"). New
   transcriptions get the words as a hint to whisper, and the misheard spellings are fixed
   automatically (text only; the word remembers what was heard). Quickest way to add one:
