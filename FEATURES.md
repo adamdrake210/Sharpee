@@ -237,7 +237,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 ## Not built yet / removed
 
-- **Proxies** — no 1080p proxies yet (README status); the toolbar "HQ" toggle (`VideoEditor/EditorToolbar.swift`, `HQToggle`) has no effect.
+- **Proxies** — no 1080p proxies: 4K plays directly in the preview. The design's "HQ" toolbar toggle (preview from originals instead of proxies) was removed on 2026-12-07 as it had nothing to switch.
 - **Mixed transcript sources** — the transcript shows one source at a time: the scenes or one voiceover layer.
 - **End card settings removed** — Settings ▸ General ▸ End card and Add End Card are gone; use the End Card combo.
 - **Pexels B-roll replaced** — B-roll search uses Pixabay because Pexels paused new API keys.

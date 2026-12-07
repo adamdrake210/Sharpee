@@ -4,7 +4,7 @@ import EditorCore
 
 /// The unified title-bar toolbar (handoff §2), left to right:
 /// library toggle · project/video switcher · Record ▾ · command field · jobs · agent ·
-/// history · HQ · loudness · Export · inspector toggle.
+/// history · loudness · Export · inspector toggle.
 ///
 /// Most items are visual placeholders until their features exist (recording, the command bar,
 /// background jobs, agents, export). History is live: it lists real transactions.
@@ -51,7 +51,6 @@ struct EditorToolbar: ToolbarContent {
         }
         .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .primaryAction) { HistoryButton(session: session) }
-        ToolbarItem(placement: .primaryAction) { HQToggle() }
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 14) {
                 LoudnessMeter(session: session)
@@ -329,17 +328,6 @@ struct HistoryPopover: View {
         case .agent(let name): name
         case .recorder: "Recorder"
         }
-    }
-}
-
-/// Small bordered toggle: preview from the 4K originals instead of the 1080p copies.
-struct HQToggle: View {
-    @State private var on = false
-    var body: some View {
-        Toggle(isOn: $on) { Text("HQ").font(.system(size: 11, weight: .semibold)) }
-            .toggleStyle(.button)
-            .keyboardShortcut("h", modifiers: [.command, .shift])
-            .help("Preview from the 4K originals (⌘⇧H)")
     }
 }
 
