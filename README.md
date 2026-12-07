@@ -245,6 +245,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   with each press, so you can see exactly where it lands. A run of presses is one undo step
   (⌘Z puts it back where you started). Arrows still move the cursor while you're typing in
   a text box (e.g. a title's text), and ⌥← / ⌥→ still jump between cuts.
+  In a Short, click a take (scene) on the timeline and press **← →** to slide the recording
+  across the frame the same way, e.g. to line one take up with the others (it sets that
+  scene's framing by hand, like the Framing slider).
 - The preview and the export draw titles with the same renderer (`TitleRenderer`), so they
   look the same.
 - **In / Out animations** (inspector ▸ Timing), set per title: None, Fade, Pop, Slide up, Drop

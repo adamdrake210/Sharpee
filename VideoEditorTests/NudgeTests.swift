@@ -41,4 +41,30 @@ import EditorCore
         session.selection = .item(sound.id)
         #expect(!session.nudgeSelection(dx: 1, dy: 0, big: false))
     }
+
+    @Test func arrowsSlideASelectedTakeAcrossAShort() throws {
+        let (session, _, _) = try session()
+        defer { removeProject(session) }
+        session.setVertical(true)
+        session.setFollowFace(false)                     // centred: the crop starts in the middle
+        let take = try #require(session.video.spine.first)
+        session.select(items: [], scenes: [take.id])
+        // The 3840 × 2160 recording is 1920 tall in the Short, so 1920 × 16/9 wide.
+        let pictureWidth = 1920.0 * 3840 / 2160
+        #expect(session.nudgeSelection(dx: 1, dy: 0, big: false))
+        #expect(session.nudgeSelection(dx: 1, dy: 0, big: true))
+        let x = try #require(session.video.spine.first?.cropX)
+        #expect(abs(x - (0.5 - 44 / pictureWidth)) < 1e-9)       // → then ⇧→: the picture moved 44 px right
+        #expect(!session.nudgeSelection(dx: 0, dy: 1, big: false))   // no room up or down
+        session.undo()
+        #expect(session.video.spine.first?.cropX == nil)          // one step back
+    }
+
+    @Test func aTakeInALandscapeVideoDoesntMove() throws {
+        let (session, _, _) = try session()
+        defer { removeProject(session) }
+        let take = try #require(session.video.spine.first)
+        session.select(items: [], scenes: [take.id])
+        #expect(!session.nudgeSelection(dx: 1, dy: 0, big: false))
+    }
 }
