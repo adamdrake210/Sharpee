@@ -402,7 +402,7 @@ Adds a title (text over the video, a lower third by default) for a stretch of ti
 
 ### `update_item`
 
-Changes an item on a layer (from get_overview): its time, place, size, text or volume. Only the given fields change.
+Changes an item on a layer (from get_overview): its time, place, size, text, volume or stacking. Only the given fields change. stack moves the item's whole layer: a layer further forward is drawn over the ones behind it (get_overview lists the front layer first), so to put an image behind the captions, send the image's layer back.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -410,6 +410,7 @@ Changes an item on a layer (from get_overview): its time, place, size, text or v
 | `id` | string | yes | Item id |
 | `position` | string (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`, `full_screen`) |  | Move an image or video to this spot |
 | `scale` | number |  | Width as a fraction of the frame's width |
+| `stack` | string (`forward`, `back`, `to_front`, `to_back`) |  | Move the item's layer one step forward or back, or to the front or back |
 | `start` | number |  | New start, seconds |
 | `text` | string |  | New text of a title |
 | `volume` | number |  | Sound level 0–2 |

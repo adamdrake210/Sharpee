@@ -79,7 +79,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Scene boundaries and Join Scenes** — scenes show with a gap; the hourglass button's popover can Join Scenes [EDIT-007]. `VideoEditor/TimelineView+Transitions.swift`
 - **Insert blank scene** — the + above a boundary (or at the very start) inserts a 3 s black, silent scene; drag its end to resize; later items and markers move with it [EDIT-008]. `VideoEditor/TimelineView.swift`, `VideoEditor/EditorSession.swift`, `EditorCore/Operations.swift`
 - **Layer management** — right-click a layer name: Rename Layer…, Delete Layer (with its items), New Layer ▸ Titles / Captions / Images / Video overlays / Screen / Sounds / Music [QUICK-011]. `VideoEditor/TimelineView+Menu.swift`
-- **Layer order** — ⇧] / ⇧[ forward/backward, ⇧⌘] / ⇧⌘[ to front/back (Edit Video menu) [QUICK-010]. `VideoEditor/EditorSession.swift` (`moveSelectedLayer`)
+- **Layer order** — ⌘] / ⌘[ move the selected item's layer forward/back, ⇧⌘] / ⇧⌘[ to front/back (Edit Video menu), or right-click an item (timeline or preview) or a layer name ▸ Move Forward / Move Back; steps skip sound layers. Pictures and text are drawn strictly in layer order: an image in front of the captions covers them (the preview draws such text into the picture); agents use update_item's `stack` [QUICK-010]. `VideoEditor/EditorSession+LayerOrder.swift`, `EditorCore/Stacking.swift`, `VideoEditor/Media/VideoCompositor.swift`
 - **Move layer items** — drag the middle of any layer item along the timeline; snaps to edges, words and playhead when snapping is on. `VideoEditor/TimelineView.swift`
 - **End of video line** — items running past the video's end show past a shaded "End of video" line and aren't played or exported. `VideoEditor/TimelineView+Drawing.swift`
 - **Scene inspector** — with nothing else selected, shows the scene under the playhead (zoom, audio, voice, blur, Ken Burns, framing, sync). `VideoEditor/SceneInspector.swift`, `VideoEditor/EditorSession+Scenes.swift`
@@ -262,7 +262,7 @@ Single-key shortcuts (Space, J, K, L, S, C, T, M, Z, ;) work only when the trans
 | Escape | Clear selection |
 | ⌥← / ⌥→ | Previous / next cut or gap (timeline) |
 | ← → ↑ ↓ (⇧ for 10×) | Nudge selected picture; in a Short, ← → slide a selected scene's crop |
-| ⇧] / ⇧[ | Bring layer forward / send backward |
+| ⌘] / ⌘[ | Move layer forward / back |
 | ⇧⌘] / ⇧⌘[ | Bring layer to front / send to back |
 | ⌘C / ⌘X / ⌘V | Copy / cut / paste items (⌘V also pastes an image or Finder files) |
 | ⌘Z / ⇧⌘Z | Undo / redo |

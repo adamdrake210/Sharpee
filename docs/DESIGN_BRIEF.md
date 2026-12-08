@@ -35,6 +35,7 @@ Everything runs locally on Adam's Mac. There are no accounts, cloud, collaborati
 | **Layouts** | The default for a screen recording is **screen full frame, camera bubble bottom-right**. Adam also wants to **create other layouts with AI help**. | Layouts are **named presets**, such as "screen + bubble", "side by side" and "camera only". Apply one in one click. Adam can **describe a new layout** to the AI ("screen on the left two-thirds, me on the right in a rounded box"), see it, adjust it by hand and save it to the library. |
 | **Language** | Videos **will mix Czech and English**, so the language is **detected automatically** rather than set per project. | Show the detected language unobtrusively, for example per paragraph or stretch, and allow a manual override where detection is wrong. There's no language picker at project creation. Captions and subtitles follow the detected language (CAP-005, V2). |
 | **Proxy format** (design doc decision 9) | Spike result: **Auto proxies in HEVC**, with ProRes as a setting. | It's mostly invisible to the user; see §7. |
+| **Layer order shortcuts** (2026-12-08) | **⌘] / ⌘[** as in Descript, not Shift+] / Shift+[, plus **Move Forward / Move Back** on right-click. | Applies wherever the older docs and the handoff say ⇧] / ⇧[. |
 | **Who designs** | **Claude Design**, working with Adam. | See §11 for deliverables. |
 
 ## 3. Design principles
@@ -105,7 +106,7 @@ These are listed roughly in the order Adam will use them. The requirement IDs po
 - The rows mirror the **stacking order**: the top row is the front-most layer, then the spine (the main recordings) at the bottom of the visual rows, then the audio rows.
 - **Split** with S. **Trim** by dragging clip edges. **Zoom** the timeline from the whole video down to a few seconds with a slider, pinch or ⌘-scroll.
 - Layers hold **titles, captions, images, video clips, screen recordings, camera bubbles, animated text and sounds**. Adding one never requires cutting the main video (QUICK-002).
-- **Layer order:** Shift+] and Shift+[ move the selected item's layer forward or backward, ⌘⇧] and ⌘⇧[ move it to the front or back, and rows can be dragged.
+- **Layer order:** ⌘] and ⌘[ (or right-click ▸ Move Forward / Move Back) move the selected item's layer forward or backward, ⌘⇧] and ⌘⇧[ move it to the front or back, and rows can be dragged.
 - **Speech-locked screen shares** show a link icon and visibly follow cuts in the spine (design doc §3.8).
 - Show **zoom markers**, **gap regions** (hatched), the **waveform**, the **thumbnail filmstrip** and **cut markers**.
 - Show **what an item is anchored to** when it's selected (principle 4).
@@ -270,7 +271,7 @@ Use the shortcut table in the design doc §8.3 as the starting point. The main s
 | Command bar | ⌘K |
 | Combo palette | ; |
 | Find & replace | ⇧⌘F |
-| Layer forward or backward | Shift+] / Shift+[ |
+| Layer forward or backward | ⌘] / ⌘[ |
 | Record, or record screen over the selection | ⌘⇧R |
 | Marker (V2) | M |
 

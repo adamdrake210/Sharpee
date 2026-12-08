@@ -128,7 +128,7 @@ From left to right:
   4. **Position:** a 3×3 preset grid (bottom-left active), plus X / Y / Scale fields in percent of the output frame.
   5. **Combo & layer:**
      - "From 'Title + quiet boom'" with an **Edit combo** link;
-     - **Forward ⇧]** and **Backward ⇧[** buttons.
+     - **Forward ⌘]** and **Backward ⌘[** buttons.
 - **Footer** (pinned to the bottom): **Save style…** and **Save as combo**.
 
 The inspector shows only what the selected item needs. The other inspector variants (caption, image, screen layer, segment with blur and colour, layout) follow the same section pattern but aren't designed yet.
@@ -269,7 +269,7 @@ Fonts are the system fonts: SF Pro for text, SF Mono via `.monospaced` for timec
 | Insert combo | ⌃1…⌃9 |
 | Find & replace | ⇧⌘F |
 | Save as combo | ⌘⇧S |
-| Layer forward or backward | ⇧] / ⇧[ |
+| Layer forward or backward | ⌘] / ⌘[ |
 | Layer to front or back | ⌘⇧] / ⌘⇧[ |
 | Previous or next cut, gap or marker | ⌥← / ⌥→ |
 | Toggle focus between transcript and timeline | ⌃\` |
