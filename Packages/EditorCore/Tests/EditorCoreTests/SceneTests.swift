@@ -509,3 +509,30 @@ import Testing
         #expect(r.zoomStart(of: 1) == 0)
     }
 }
+
+extension RangeZoomTests {
+    /// A pause of exactly the minimum length keeps its pill when the piece it's in is split
+    /// earlier on (it came out as 0.4999999 s and disappeared). The numbers are from a real
+    /// project where that happened.
+    @Test func aPauseOfExactlyTheMinimumSurvivesASplit() throws {
+        var p = Project(name: "Gap")
+        let intro = SourceMedia(name: "intro.mp4", location: .referenced(path: "/intro.mp4", bookmark: nil),
+                                kind: .clip, duration: 6, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        let take = SourceMedia(name: "take.mov", location: .referenced(path: "/take.mov", bookmark: nil),
+                               kind: .camera, duration: 300, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        p.sources = [intro, take]
+        let words = [Word(text: "tady,", range: TimeRange(251.35, 251.81000000000003), language: .cs),
+                     Word(text: "je", range: TimeRange(252.31, 253.32), language: .cs)]
+        p.transcripts = [Transcript(source: take.id, words: words)]
+        var whole = Video(name: "Long-form")
+        whole.spine = [Segment(source: intro.id, range: TimeRange(0, 6)), Segment(source: take.id, range: TimeRange(0, 300))]
+        var split = whole
+        // Zoomed from 23 s to 25.32 s of the take (as the selection popup's Zoom does).
+        split.spine = [whole.spine[0], Segment(source: take.id, range: TimeRange(0, 23)),
+                       Segment(source: take.id, range: TimeRange(23, 25.32), zoom: Zoom(amount: 1.11, easeSeconds: 0.4)),
+                       Segment(source: take.id, range: TimeRange(25.32, 300))]
+        let gaps = { (v: Video) in Script.tokens(project: p, video: v).filter { if case .gap = $0 { true } else { false } }.count }
+        #expect(gaps(whole) == 1)
+        #expect(gaps(split) == 1)
+    }
+}

@@ -102,7 +102,9 @@ public enum Script {
                 // previous one, so every pause is visible (EDIT-006).
                 if let prev = previousWord, let prevTime = resolved.wordTimes[prev.word.id] {
                     let pause = time.start - prevTime.end
-                    if pause >= minimumGap { tokens.append(.gap(afterWord: prev.word.id, duration: pause)) }
+                    // (A small tolerance: a pause of exactly 0.5 s can come out as 0.4999999 after
+                    // the timeline times are added up differently, e.g. once a piece is split.)
+                    if pause >= minimumGap - 1e-6 { tokens.append(.gap(afterWord: prev.word.id, duration: pause)) }
                 }
                 if w.paragraphStart || paragraphLanguage == nil {
                     tokens.append(.paragraph(time: time.start, language: w.language))
