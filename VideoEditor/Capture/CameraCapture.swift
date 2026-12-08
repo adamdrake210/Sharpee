@@ -78,17 +78,20 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
 
     /// The highest-resolution format up to 3840 wide that can do 30 fps, at 30 fps.
     static func chooseBestFormat(_ camera: AVCaptureDevice) {
-        let candidates = camera.formats.filter { format in
-            let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            return size.width <= 3840 && format.videoSupportedFrameRateRanges.contains { $0.minFrameRate <= 30 && $0.maxFrameRate >= 30 }
+        let choices = camera.formats.map { format in
+            FormatChoice(size: CMVideoFormatDescriptionGetDimensions(format.formatDescription),
+                         rates: format.videoSupportedFrameRateRanges.map { ($0.minFrameRate, $0.maxFrameRate) })
         }
-        guard let best = candidates.max(by: { a, b in
-            let x = CMVideoFormatDescriptionGetDimensions(a.formatDescription), y = CMVideoFormatDescriptionGetDimensions(b.formatDescription)
-            return Int(x.width) * Int(x.height) < Int(y.width) * Int(y.height)
-        }), (try? camera.lockForConfiguration()) != nil else { return }
-        camera.activeFormat = best
-        camera.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-        camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
+        guard let index = FormatChoice.best(choices), (try? camera.lockForConfiguration()) != nil else { return }
+        let format = camera.formats[index]
+        camera.activeFormat = format
+        // Use the camera's own frame time for "30 fps": some report 30.00003 fps, and asking
+        // for exactly 1/30 s on those throws (AVFoundation only accepts a supported duration).
+        if let range = format.videoSupportedFrameRateRanges.first(where: { FormatChoice.does30($0.minFrameRate, $0.maxFrameRate) }) {
+            let duration = range.maxFrameRate <= 30.01 ? range.minFrameDuration : CMTime(value: 1, timescale: 30)
+            camera.activeVideoMinFrameDuration = duration
+            camera.activeVideoMaxFrameDuration = duration
+        }
         camera.unlockForConfiguration()
     }
 
@@ -235,5 +238,32 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: sample, sampleTimingEntryCount: 1,
                                               sampleTimingArray: &timing, sampleBufferOut: &out)
         return out
+    }
+}
+
+/// Picks a camera format (REC-007), kept apart from AVCaptureDevice so it can be tested.
+nonisolated struct FormatChoice {
+    let size: CMVideoDimensions
+    /// The frame-rate ranges it supports (min, max fps).
+    let rates: [(Double, Double)]
+
+    /// Whether a frame-rate range includes 30 fps. With a little slack: cameras such as the
+    /// DJI Osmo Pocket report "30.00003…30.00003", which isn't exactly 30.
+    static func does30(_ min: Double, _ max: Double) -> Bool {
+        min <= 30.01 && max >= 29.99
+    }
+
+    /// The index of the largest format up to 3840 wide that can do 30 fps (on a tie in size,
+    /// the landscape one), or nil if none can.
+    static func best(_ choices: [FormatChoice]) -> Int? {
+        func area(_ c: FormatChoice) -> Int { Int(c.size.width) * Int(c.size.height) }
+        let usable = choices.indices.filter { i in
+            choices[i].size.width <= 3840 && choices[i].rates.contains { does30($0.0, $0.1) }
+        }
+        return usable.max { a, b in
+            let x = choices[a], y = choices[b]
+            if area(x) != area(y) { return area(x) < area(y) }
+            return x.size.width < y.size.width
+        }
     }
 }
