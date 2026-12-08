@@ -82,6 +82,11 @@ extension TimelineView {
             rename.representedObject = id
             rename.target = self
             menu.addItem(rename)
+            if !layer.kind.isAudio {
+                menu.addItem(.separator())
+                addStackItems(for: id, to: menu)
+                menu.addItem(.separator())
+            }
             let count = layer.items.count
             let title = count == 0 ? "Delete Layer \"\(layer.name)\""
                 : "Delete Layer \"\(layer.name)\" and Its \(count) Item\(count == 1 ? "" : "s")"
@@ -102,6 +107,27 @@ extension TimelineView {
         add.submenu = sub
         menu.addItem(add)
         return menu
+    }
+
+    /// Move Forward / Move Back / Bring to Front / Send to Back for a layer, each greyed out
+    /// when the layer can't go that way. The shortcuts are shown as a reminder (⌘] / ⌘[).
+    func addStackItems(for id: LayerID, to menu: NSMenu) {
+        let moves: [(String, EditOperation.StackMove, String, NSEvent.ModifierFlags)] = [
+            ("Move Forward", .forward, "]", .command), ("Move Back", .backward, "[", .command),
+            ("Bring to Front", .toFront, "]", [.command, .shift]), ("Send to Back", .toBack, "[", [.command, .shift]),
+        ]
+        for (title, move, key, modifiers) in moves {
+            let item = NSMenuItem(title: title, action: #selector(moveLayerFromMenu(_:)), keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers
+            item.representedObject = (id, move)
+            item.target = self
+            menu.addItem(item)       // greyed out by validateMenuItem when it can't go that way
+        }
+    }
+
+    @objc func moveLayerFromMenu(_ sender: NSMenuItem) {
+        guard let (id, move) = sender.representedObject as? (LayerID, EditOperation.StackMove) else { return }
+        session.moveLayer(id, move)
     }
 
     @objc func deleteLayerFromMenu(_ sender: NSMenuItem) {

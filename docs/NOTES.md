@@ -257,3 +257,22 @@ Running log of surprises and decisions made while building. Newest at the bottom
   matched nothing and the camera stayed on its first format, 1080×1920 portrait (a thin picture
   in the middle of the preview). `FormatChoice` now allows ±0.01 fps and sets the camera's own
   frame time (asking for exactly 1/30 s on such a camera throws).
+
+## Layer order (QUICK-010, 2026-12-08)
+
+- **Text was always on top.** The compositor drew every image and video layer, then all the
+  titles and captions; the preview drew text as SwiftUI views over the player. So moving a
+  layer only mattered between pictures. Now each overlay and each text item carries its
+  layer's index (`depth`), and the compositor draws layer by layer from the back.
+- **Preview:** text stays a view (live drags and restyling) unless a picture on a layer in
+  front of it shows at the same time (`ResolvedVideo.textUnderPictures`, cached per edit).
+  That text is drawn by the compositor in the preview too, and its view is kept at 0.001
+  opacity: SwiftUI doesn't hit-test fully transparent views, and it still has to take clicks
+  and drags. While it's dragged or restyled the view shows the change on top until it's saved,
+  like a moved image's ghost.
+- **Steps skip sound layers:** ⌘] past a music layer changed nothing on screen.
+- **Shortcuts:** ⌘] / ⌘[ as in Descript (Adam), replacing ⇧] / ⇧[; ⇧⌘] / ⇧⌘[ stay front/back.
+- Checked live with `-testTitles`, `-testPasteImage`, `-testFullScreen YES` and `-testStack back`:
+  preview and export both show the image over the title, and the title over the image after
+  Move Back.
+

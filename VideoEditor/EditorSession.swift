@@ -447,6 +447,7 @@ final class EditorSession {
     @ObservationIgnored private var tokensKey: (revision: Int, video: VideoID, transcribing: [SourceID: Double])?
     @ObservationIgnored private var cachedTokens: [ScriptToken] = []
     @ObservationIgnored private var cachedCutsAndGaps: (cuts: [Double], gaps: [TimeRange])?
+    @ObservationIgnored private var cachedTextUnderPictures: Set<ItemID>?
 
     /// Timeline times for everything. Rebuilt only when the project changes or another video
     /// is shown (not on every transcription progress update).
@@ -480,6 +481,17 @@ final class EditorSession {
         return result
     }
 
+    /// Titles and captions with an image or video in front of them (QUICK-010): the player draws
+    /// these into the picture, so the preview's text views only stand in for them. Worked out
+    /// once per edit (the preview overlays read it on every frame).
+    var textUnderPictures: Set<ItemID> {
+        refreshCache()
+        if let cached = cachedTextUnderPictures { return cached }
+        let result = resolved.textUnderPictures
+        cachedTextUnderPictures = result
+        return result
+    }
+
     /// How long a video of the project is (the library's video rows), worked out once per edit.
     func duration(of other: Video) -> Double {
         if other.id == videoID { return resolved.duration }
@@ -499,6 +511,7 @@ final class EditorSession {
         cachedResolved = ResolvedVideo(project: project, video: video)
         cachedCues = [:]
         cachedCutsAndGaps = nil
+        cachedTextUnderPictures = nil
         cachedRevision = revision
     }
 
@@ -776,12 +789,6 @@ final class EditorSession {
     /// Enter / double-click on a word: text-only correction (never cuts).
     func correct(_ word: WordID, to text: String) {
         perform(.correctWord(word, text: text), label: "Correct word")
-    }
-
-    /// ⇧] / ⇧[ (and ⌘⇧] / ⌘⇧[): move the selected item's layer.
-    func moveSelectedLayer(_ move: EditOperation.StackMove) {
-        guard let layer = selectedItem?.layer else { return }
-        perform(.moveLayer(videoID, layer.id, move), label: "Move layer")
     }
 
     func updateItem(_ item: Item, label: String) { perform(.updateItem(videoID, item), label: label) }

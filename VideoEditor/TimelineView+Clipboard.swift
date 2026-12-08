@@ -15,6 +15,10 @@ extension TimelineView: NSMenuItemValidation {
         switch item.action {
         case #selector(copy(_:)), #selector(cut(_:)): session.canCopyItems
         case #selector(paste(_:)): session.canPasteItems
+        case #selector(moveLayerFromMenu(_:)):
+            if let (id, move) = item.representedObject as? (LayerID, EditOperation.StackMove) {
+                session.canMoveLayer(id, move)
+            } else { false }
         default: true
         }
     }
@@ -38,6 +42,11 @@ extension TimelineView: NSMenuItemValidation {
         // An image (pasted, searched or dropped) can go into the library for every project (LIB-007).
         if count == 1, session.libraryFile(for: id) != nil {
             menu.addItem(withTitle: "Add to Library", action: #selector(addToLibraryFromMenu(_:)), keyEquivalent: "")
+        }
+        // Move Forward / Move Back: the item's whole layer, as in Descript (QUICK-010).
+        if count == 1, let layer = session.video.item(id)?.layer, !layer.kind.isAudio {
+            menu.addItem(.separator())
+            addStackItems(for: layer.id, to: menu)
         }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Delete" + what, action: #selector(deleteFromMenu(_:)), keyEquivalent: "")

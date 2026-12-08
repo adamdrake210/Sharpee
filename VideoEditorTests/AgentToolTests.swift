@@ -174,6 +174,30 @@ import EditorCore
         #expect(session.video.item(id) == nil && session.video.item(copy) == nil)
     }
 
+    /// update_item's stack: sending an image back puts it behind the captions and titles.
+    @Test func stackMovesTheItemsLayer() async throws {
+        let session = sampleSession()
+        let title = Item(start: .absolute(1), end: .absolute(4), content: .title(text: "Hi", style: "default"))
+        let image = Item(start: .absolute(2), end: .absolute(6), content: .image(name: "logo"))
+        let sound = Item(start: .absolute(0), end: .absolute(3), content: .sound(name: "boom"))
+        session.perform(.addLayer(session.videoID, Layer(name: "Titles", kind: .title, items: [title])), label: "Add")
+        session.perform(.addLayer(session.videoID, Layer(name: "Images", kind: .image, items: [image])), label: "Add")
+        session.perform(.addLayer(session.videoID, Layer(name: "Sounds", kind: .sound, items: [sound])), label: "Add")
+        #expect(session.textUnderPictures == [title.id])
+
+        let r = try await callToolForObject(session, "update_item", ["id": image.id.uuid.uuidString, "stack": "back"])
+        #expect(session.textUnderPictures.isEmpty)
+        let names = session.video.layers.map(\.name)
+        #expect(names.firstIndex(of: "Images")! < names.firstIndex(of: "Titles")!)
+        #expect(r["layer_from_front"] != nil)
+
+        _ = try await callTool(session, "update_item", ["id": image.id.uuid.uuidString, "stack": "to_front"])
+        #expect(session.video.layers.last?.name == "Images")
+
+        #expect(await refusal(session, "update_item", ["id": image.id.uuid.uuidString, "stack": "up"]) == "Unknown stack up.")
+        #expect(await refusal(session, "update_item", ["id": sound.id.uuid.uuidString, "stack": "back"])?.contains("no stacking") == true)
+    }
+
     @Test func unknownItemsAndStylesAreRefused() async {
         let session = sampleSession()
         let nobody = UUID().uuidString

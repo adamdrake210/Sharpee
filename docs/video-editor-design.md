@@ -202,7 +202,7 @@ struct Item: Codable, Identifiable {
 ```
 **Coordinates:** every `Transform`, `ZoomEffect`, `SourceFit` and `ReframeTrack` uses normalised units (the frame is 0…1 in both axes), so nothing in the model depends on whether a source is 1080p or 4K, or whether the preview is showing a proxy (principle 5).
 
-**Stacking order (QUICK-010):** `layers` is ordered back to front. The spine is always at the very back and audio layers don't take part in visual stacking. "Bring forward / send backward" (Shift+] / Shift+[) moves the selected item's layer one step in this array. This is the Descript behaviour Adam uses to get captions in front of an image. See §4.1 `moveLayer` and §8.3.
+**Stacking order (QUICK-010):** `layers` is ordered back to front. The spine is always at the very back and audio layers don't take part in visual stacking. "Move forward / move back" (Cmd+] / Cmd+[, or right-click; Shift+] / Shift+[ until 2026-12-08) moves the selected item's layer one step in this array. This is the Descript behaviour Adam uses to get captions in front of an image. Text and pictures stack strictly by layer (titles and captions are not always on top), and a step skips sound layers, so the picture always changes. See §4.1 `moveLayer` and §8.3.
 
 ### 3.3 Anchors: how things stay attached to speech
 ```swift
@@ -587,7 +587,7 @@ Triggered on import **and on finishing a recording**, run in a background queue 
 | Zoom selected segment/words | `Z` = default (111%, eased); right-click → Zoom ▸ 105 / 111 / 115 / 120 / custom, Punch-in / Eased |
 | Caption selection | `C`, or the selection popup |
 | Animate text | `A`, or the selection popup |
-| Bring layer forward / send backward | **Shift+]** / **Shift+[** (as in Descript; moves the selected item's layer one step) |
+| Move layer forward / back | **Cmd+]** / **Cmd+[** (as in Descript; moves the selected item's layer one step) |
 | Bring to front / send to back | Cmd+Shift+] / Cmd+Shift+[ |
 | Insert image search | Cmd+I (V2) |
 | Paste (multi-item, at playhead) | Cmd+V; press again elsewhere to repeat |

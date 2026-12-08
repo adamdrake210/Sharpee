@@ -391,14 +391,8 @@ extension Project {
 
         case .moveLayer(let videoID, let layerID, let move):
             try editVideo(videoID) { video, _ in
-                guard let i = video.layers.firstIndex(where: { $0.id == layerID }) else { throw EditError.unknownLayer }
+                guard let (i, target) = video.stackMove(layerID, move) else { throw EditError.unknownLayer }
                 let layer = video.layers.remove(at: i)
-                let target: Int = switch move {
-                case .forward: min(i + 1, video.layers.count)
-                case .backward: max(i - 1, 0)
-                case .toFront: video.layers.count
-                case .toBack: 0
-                }
                 video.layers.insert(layer, at: target)
             }
         }

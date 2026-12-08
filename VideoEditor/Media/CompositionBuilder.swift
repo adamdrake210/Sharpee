@@ -70,7 +70,9 @@ nonisolated enum CompositionBuilder {
     /// that sends every frame through `VideoCompositor`.
     ///
     /// Segments whose file is missing play as black silence, so the timing still matches.
-    /// `captions` are drawn into the picture (for export). The audio mix sets each scene's
+    /// `captions` are titles and captions drawn into the picture, in their place among the
+    /// layers: all of them for export; in the preview only those with a picture in front of
+    /// them (the rest are views on top, see ItemOverlays). The audio mix sets each scene's
     /// volume (nil when every scene is at 100%).
     /// `voices`: cleaned-up sound (Studio Sound, compressor) to play instead of a recording's own.
     static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
@@ -309,7 +311,7 @@ nonisolated enum CompositionBuilder {
         // When someone speaks (only worked out if an item ducks under speech).
         let ducking = resolved.video.layers.contains { $0.items.contains { $0.duck != nil } }
         let speech = ducking ? AudioEnvelope.speech(resolved) : []
-        for layer in resolved.video.layers where layer.kind != .caption {
+        for (depth, layer) in resolved.video.layers.enumerated() where layer.kind != .caption {
             for item in layer.items {
                 guard case .media(let id, _) = item.content, let file = sources[id],
                       var span = resolved.itemTimes[item.id] else { continue }
@@ -327,7 +329,8 @@ nonisolated enum CompositionBuilder {
                 if let still = file.still {
                     guard !layer.kind.isAudio else { continue }
                     overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: kCMPersistentTrackID_Invalid,
-                                          still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey))
+                                          still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey,
+                                          depth: depth))
                     continue
                 }
                 // What plays when: normally one stretch from the item's in-point (the start of the
@@ -377,7 +380,8 @@ nonisolated enum CompositionBuilder {
                         overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: trackID, still: nil,
                                               orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey,
                                               blur: item.blur?.radius, masks: item.blur == nil ? nil : masks[id],
-                                              sourceOffset: offset.seconds + file.pictureDelay - start.seconds))
+                                              sourceOffset: offset.seconds + file.pictureDelay - start.seconds,
+                                              depth: depth))
                     }
                 }
             }

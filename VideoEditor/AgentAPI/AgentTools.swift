@@ -140,7 +140,7 @@ enum AgentTools {
                  required: ["text"],
                  status: { _ in "Adding a title…" }),
             Tool(name: "update_item",
-                 description: "Changes an item on a layer (from get_overview): its time, place, size, text or volume. Only the given fields change.",
+                 description: "Changes an item on a layer (from get_overview): its time, place, size, text, volume or stacking. Only the given fields change. stack moves the item's whole layer: a layer further forward is drawn over the ones behind it (get_overview lists the front layer first), so to put an image behind the captions, send the image's layer back.",
                  properties: ["id": string("Item id"),
                               "start": number("New start, seconds"), "end": number("New end, seconds"),
                               "position": ["type": "string", "enum": placements, "description": "Move an image or video to this spot"],
@@ -148,7 +148,9 @@ enum AgentTools {
                               "x": number("Left edge, fraction of the frame's width (0–1)"),
                               "y": number("Top edge, fraction of the frame's height (0–1)"),
                               "text": string("New text of a title"),
-                              "volume": number("Sound level 0–2")],
+                              "volume": number("Sound level 0–2"),
+                              "stack": ["type": "string", "enum": StackChoice.allCases.map(\.rawValue),
+                                        "description": "Move the item's layer one step forward or back, or to the front or back"]],
                  required: ["id"],
                  status: { _ in "Changing an item…" }),
             Tool(name: "delete_items",
@@ -550,11 +552,11 @@ enum AgentTools {
     }
 
     private static func updateItem(_ args: [String: Any], session s: EditorSession) throws -> Any {
-        guard let raw = args["id"] as? String, let id = itemID(raw), var (item, _) = s.video.item(id) else {
+        guard let raw = args["id"] as? String, let id = itemID(raw), var (item, layer) = s.video.item(id) else {
             throw Failure("Unknown item id. Use the ids from get_overview.")
         }
-        let original = s.resolved.itemTimes[id] ?? TimeRange(0, 0)
-        let length = original.duration
+        let original = item
+        let length = (s.resolved.itemTimes[id] ?? TimeRange(0, 0)).duration
         if let start = double(args["start"]) {
             item.start = s.resolved.anchor(at: max(0, start), keepingKindOf: item.start)
             item.end = endAnchor(double(args["end"]) ?? start + length, after: item.start, session: s)
@@ -577,8 +579,31 @@ enum AgentTools {
         if let y = double(args["y"]) { item.transform.y = y }
         if let text = args["text"] as? String, case .title(_, let style) = item.content { item.content = .title(text: text, style: style) }
         if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
-        s.updateItem(item, label: "Change \(item.label)")
-        return ["id": raw, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
+        var stack: EditOperation.StackMove?
+        if let raw = args["stack"] as? String {
+            guard let choice = StackChoice(rawValue: raw) else { throw Failure("Unknown stack \(raw).") }
+            guard layer.kind.isAudio == false else { throw Failure("Sounds aren't drawn, so they have no stacking.") }
+            stack = choice.move
+        }
+        if item != original { s.updateItem(item, label: "Change \(item.label)") }
+        if let stack { s.moveLayer(layer.id, stack) }
+        var result: [String: Any] = ["id": raw, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
+        // Its layer's place, front first, as get_overview lists them.
+        if let i = s.video.layers.firstIndex(where: { $0.id == layer.id }) { result["layer_from_front"] = s.video.layers.count - 1 - i }
+        return result
+    }
+
+    /// update_item's stack values.
+    private enum StackChoice: String, CaseIterable {
+        case forward, back, front = "to_front", toBack = "to_back"
+        var move: EditOperation.StackMove {
+            switch self {
+            case .forward: .forward
+            case .back: .backward
+            case .front: .toFront
+            case .toBack: .toBack
+            }
+        }
     }
 
     // MARK: Export

@@ -241,10 +241,11 @@ struct EditorCommands: Commands {
                 }
             }
             Divider()
-            Button("Bring Layer Forward") { session.moveSelectedLayer(.forward) }
-                .keyboardShortcut("]", modifiers: .shift)
-            Button("Send Layer Backward") { session.moveSelectedLayer(.backward) }
-                .keyboardShortcut("[", modifiers: .shift)
+            // As in Descript: ⌘] / ⌘[ one step, with ⇧ all the way (QUICK-010).
+            Button("Move Forward") { session.moveSelectedLayer(.forward) }
+                .keyboardShortcut("]", modifiers: .command)
+            Button("Move Back") { session.moveSelectedLayer(.backward) }
+                .keyboardShortcut("[", modifiers: .command)
             Button("Bring Layer to Front") { session.moveSelectedLayer(.toFront) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Send Layer to Back") { session.moveSelectedLayer(.toBack) }

@@ -29,12 +29,17 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         /// and recording time = composition time + `sourceOffset`.
         var masks: MaskStore? = nil
         var sourceOffset: Double = 0
+        /// Its layer's place in the stack (index in `Video.layers`, back to front), so text on
+        /// other layers can be drawn between them (QUICK-010).
+        var depth: Int = 0
     }
 
     /// Back to front.
     let overlays: [Overlay]
+    /// Every layer with an overlay on it.
+    let depths: Set<Int>
 
-    init(overlays: [Overlay]) { self.overlays = overlays }
+    init(overlays: [Overlay]) { self.overlays = overlays; depths = Set(overlays.map(\.depth)) }
 
     var isEmpty: Bool { overlays.isEmpty }
 
@@ -44,12 +49,12 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             .map(\.trackID)))
     }
 
-    /// Draws every overlay showing at `time` over `image`.
+    /// Draws the overlays on layer `depth` showing at `time` over `image`.
     /// `segmenter`: finds the person live for a blur whose outlines aren't made yet.
-    func draw(over image: CIImage, at time: CMTime, canvas: CGSize, segmenter: PersonSegmenter,
+    func draw(over image: CIImage, at time: CMTime, depth: Int, canvas: CGSize, segmenter: PersonSegmenter,
               frame: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage {
         var result = image
-        for o in overlays where o.time.containsTime(time) {
+        for o in overlays where o.depth == depth && o.time.containsTime(time) {
             var picture: CIImage
             if let still = o.still {
                 picture = still

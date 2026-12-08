@@ -91,11 +91,11 @@ final class PlaybackEngine {
             guard !Task.isCancelled else { return }
             self.voices = voices
             missingFiles = missing
-            install(resolved, at: playhead)
+            install(resolved, project: project, at: playhead)
         }
     }
 
-    private func install(_ resolved: ResolvedVideo, at playhead: Double) {
+    private func install(_ resolved: ResolvedVideo, project: Project, at playhead: Double) {
         let wasPlaying = isPlaying
         duration = resolved.duration
         guard !resolved.segments.isEmpty else {
@@ -104,7 +104,12 @@ final class PlaybackEngine {
             return
         }
         do {
-            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(resolved, sources: loaded, voices: voices, faces: faces, masks: masks)
+            // Text with a picture in front of it is drawn into the picture, in its place in the
+            // stack; the rest of the text is drawn on top as views (ItemOverlays).
+            let under = resolved.textUnderPictures
+            let text = under.isEmpty ? nil : CaptionOverlays(project: project, resolved: resolved, only: under)
+            let (composition, videoComposition, audioMix) = try CompositionBuilder.build(
+                resolved, sources: loaded, voices: voices, captions: text, faces: faces, masks: masks)
             let item = AVPlayerItem(asset: composition)
             item.videoComposition = videoComposition
             item.audioMix = audioMix

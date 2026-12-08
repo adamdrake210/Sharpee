@@ -708,4 +708,4 @@ Both show in the preview and the export.
 - Preview: overlays at the playhead, select and drag (snaps to the title-safe line).
 - Inspector: the title inspector (text, style, timing, position, layer order).
 - Undo/redo (⌘Z / ⇧⌘Z) for every edit, and the History popover with "Revert".
-- Keys: Space, J/K/L, S (split), ⇧] / ⇧[ (layer order), ⌥← / ⌥→ (next cut or gap), ⌃` (focus).
+- Keys: Space, J/K/L, S (split), ⌘] / ⌘[ (layer order), ⌥← / ⌥→ (next cut or gap), ⌃` (focus).
