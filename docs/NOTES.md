@@ -251,3 +251,9 @@ Running log of surprises and decisions made while building. Newest at the bottom
   from the block energies and iterating.
 - An `MTAudioProcessingTap` can't serve two readers: the meter measures a separately built
   copy of the composition, not the player's.
+
+- **Camera frame rates aren't exactly 30 (REC-007).** The DJI Osmo Pocket 4P (as a USB webcam)
+  reports every format as "30.00003…30.00003 fps", so asking for a range containing exactly 30
+  matched nothing and the camera stayed on its first format, 1080×1920 portrait (a thin picture
+  in the middle of the preview). `FormatChoice` now allows ±0.01 fps and sets the camera's own
+  frame time (asking for exactly 1/30 s on such a camera throws).
