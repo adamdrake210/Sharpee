@@ -59,17 +59,21 @@ import Testing
         #expect(none.red == 1 && none.green == 1 && none.blue == 1)
     }
 
-    /// Neutralise turns the average colour grey: applying its gains to the average gives
-    /// equal channels.
+    /// Neutralise moves the average colour most of the way to grey.
     @Test func neutraliseMakesTheAverageGrey() {
         let (r, g, b) = (0.18, 0.16, 0.13)            // a warm cast (indoor light)
         let fix = ColorAdjust.neutralising(averageRed: r, green: g, blue: b)
         #expect(fix.temperature < 0)                  // cooler
         let gains = fix.channelGains
         let (r2, g2, b2) = (r * gains.red, g * gains.green, b * gains.blue)
-        #expect(abs(r2 - g2) / g2 < 0.03 && abs(b2 - g2) / g2 < 0.03)
-        // A dark picture is brightened towards 18% grey.
-        #expect(ColorAdjust.neutralising(averageRed: 0.05, green: 0.05, blue: 0.05).exposure > 1)
+        // The red-to-blue difference shrinks to about 30% of what it was (70% corrected).
+        let before = log(r / b), after = log(r2 / b2)
+        #expect(after > 0 && abs(after / before - 0.3) < 0.03)
+        #expect(abs(log(g2) - (log(r2) + log(b2)) / 2) < abs(log(g) - (log(r) + log(b)) / 2))
+        // A dark picture is brightened, a very bright one darkened, a normal one left alone.
+        #expect(ColorAdjust.neutralising(averageRed: 0.03, green: 0.03, blue: 0.03).exposure > 1)
+        #expect(ColorAdjust.neutralising(averageRed: 0.6, green: 0.6, blue: 0.6).exposure < -0.5)
+        #expect(ColorAdjust.neutralising(averageRed: 0.25, green: 0.25, blue: 0.25).exposure == 0)
         // A picture that's nearly right is left alone.
         #expect(ColorAdjust.neutralising(averageRed: 0.18, green: 0.18, blue: 0.181).isNeutral)
         // A strong cast is only partly corrected.

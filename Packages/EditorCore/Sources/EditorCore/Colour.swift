@@ -56,28 +56,40 @@ public struct ColorAdjust: Codable, Sendable, Hashable {
 
     // MARK: Neutralise
 
-    /// One-click "Neutralise": a white balance that makes the picture's average colour grey,
-    /// and an exposure that brings its average brightness to a normal level, from the average
-    /// colour of a few of its frames (linear light, 0…1). Contrast and saturation are left
-    /// alone. Small corrections are skipped (a picture that's nearly right stays as it is), and
-    /// big ones are limited, since a scene that really is mostly one colour (a green wall)
-    /// would otherwise be pushed too far the other way.
+    /// One-click "Neutralise", from the average colour of a few of the picture's frames
+    /// (linear light, 0…1):
+    /// - a white balance that moves the average colour most of the way to grey ("grey world").
+    ///   Not all the way, and limited: a scene that really is mostly one colour (trees through
+    ///   a window, a green wall) would otherwise be pushed too far the other way;
+    /// - an exposure only for a picture that's clearly too dark or too bright. A bright room
+    ///   or a dim evening shot within the normal range is left as it is (bringing every
+    ///   picture to the same average made a bright, window-lit scene look underexposed).
+    /// Small corrections are skipped; contrast and saturation are left alone.
     public static func neutralising(averageRed r: Double, green g: Double, blue b: Double) -> ColorAdjust {
         let tiny = 1e-4
         let (lr, lg, lb) = (log(max(r, tiny)), log(max(g, tiny)), log(max(b, tiny)))
         // Gains that make the average grey are 1/r, 1/g, 1/b (up to brightness). In the
         // channelGains model: ln(red gain) − ln(blue gain) = 2·t·strength, and
         // (ln red + ln blue)/2 − ln green = 1.5·m·strength.
-        var temperature = (lb - lr) / (2 * temperatureStrength)
-        var tint = ((lg - (lr + lb) / 2)) / (1.5 * tintStrength)
+        var temperature = whiteBalanceShare * (lb - lr) / (2 * temperatureStrength)
+        var tint = whiteBalanceShare * (lg - (lr + lb) / 2) / (1.5 * tintStrength)
         temperature = abs(temperature) < 0.03 ? 0 : min(0.8, max(-0.8, temperature))
         tint = abs(tint) < 0.03 ? 0 : min(0.8, max(-0.8, tint))
-        // Exposure: the average brightness to 18% grey (linear), the usual middle.
-        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        var exposure = luminance > tiny ? log2(0.18 / luminance) : 0
-        exposure = abs(exposure) < 0.15 ? 0 : min(1.5, max(-1.5, exposure))
+        // Exposure: an average brightness (linear) below `normalBrightness` is brought up to
+        // its lower end, above it down to its upper end.
+        let luminance = max(0.2126 * r + 0.7152 * g + 0.0722 * b, tiny)
+        var exposure = 0.0
+        if luminance < normalBrightness.lowerBound { exposure = log2(normalBrightness.lowerBound / luminance) }
+        if luminance > normalBrightness.upperBound { exposure = log2(normalBrightness.upperBound / luminance) }
+        exposure = abs(exposure) < 0.15 ? 0 : min(1.5, max(-1, exposure))
         return ColorAdjust(temperature: round2(temperature), tint: round2(tint), exposure: round2(exposure))
     }
+
+    /// How much of the way to grey Neutralise moves the average colour.
+    static let whiteBalanceShare = 0.7
+    /// Average brightness (linear light) that counts as normally exposed: about 35–60% grey
+    /// as displayed.
+    static let normalBrightness = 0.10...0.32
 
     private static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
 }
