@@ -298,6 +298,8 @@ final class EditorSession {
     /// Background blur's prepared outlines (FX-001), and the ones being made (0…1).
     var blurMasks: [SourceID: MaskStore] = [:]
     var makingMasks: [SourceID: Double] = [:]
+    /// Scenes whose colour Neutralise is measuring (FX-002), by their first piece.
+    var neutralising: Set<SegmentID> = []
     @ObservationIgnored var failedMasks: Set<SourceID> = []
 
     /// Studio Sound copies being made, per recording (0…1).
