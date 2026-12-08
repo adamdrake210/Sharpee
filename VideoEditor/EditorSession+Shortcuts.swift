@@ -17,7 +17,8 @@ extension EditorSession {
         case "t":                                   // a title over the selection, or at the playhead
             if canAddTitle { addTitle() } else { NSSound.beep() }
         case "m": addMarkerAtPlayhead()             // a marker with an instruction (FLOW-002)
-        case "z": toggleZoomAtPlayhead()            // zoom the scene under the playhead (QUICK-006)
+        case "z":                                   // zoom the selected words, or the scene under the playhead (QUICK-006)
+            if selectedWordsTime != nil, case .words = selection { toggleZoomOnSelection() } else { toggleZoomAtPlayhead() }
         case ";": comboPaletteShown = true          // the combo palette (FLOW-001)
         default: return false
         }

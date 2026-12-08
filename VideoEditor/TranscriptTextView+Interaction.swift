@@ -73,6 +73,7 @@ extension TranscriptTextView {
         window?.makeFirstResponder(self)      // also ends any inline edit (commits it)
         session.focusedPane = .transcript
         closeCutPopover()
+        hideSelectionPopup()
         didDrag = false
         isTrackingWordClick = false
 
@@ -95,6 +96,7 @@ extension TranscriptTextView {
                 if case .words(let a, _) = session.selection { anchorID = dragAnchorWord ?? a }
                 let anchorOrder = layout.orderOfWord[anchorID] ?? order
                 selectWords(anchorOrder, order, seek: true)
+                showSelectionPopup()
                 return
             }
             dragAnchorWord = id
@@ -128,6 +130,7 @@ extension TranscriptTextView {
             if let range = selectedOrderRange, let t = wordTime(layout.words[range.lowerBound]) {
                 session.seek(to: t.start)
             }
+            showSelectionPopup()
         } else if let id = dragAnchorWord, let t = wordTime(id) {
             // A plain click: move the playhead to the word, select nothing.
             session.selection = .none
@@ -206,6 +209,7 @@ extension TranscriptTextView {
     // MARK: Keyboard
 
     override func keyDown(with event: NSEvent) {
+        hideSelectionPopup()                  // any key: it's done its job (or isn't wanted)
         // Single-key shortcuts only; anything with ⌘/⌃/⌥ goes up the responder chain (menus).
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
             super.keyDown(with: event); return
@@ -262,6 +266,7 @@ extension TranscriptTextView {
         guard let i = layout.boxOfWord[id], case .word(_, let text, _, _) = layout.boxes[i].kind else { return }
         cancelInlineEdit()
         closeCutPopover()
+        hideSelectionPopup()
         let box = layout.boxes[i]
 
         let field = NSTextField(string: text)
@@ -337,8 +342,8 @@ extension TranscriptTextView: NSTextFieldDelegate {
     }
 }
 
-/// Right-click on selected words: captions and subtitles (the selection popup, QUICK-009,
-/// will offer the same actions later).
+/// Right-click on selected words: captions, subtitles, recording, volume (the selection
+/// popup, QUICK-009, has the most common of these one click away).
 extension TranscriptTextView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard session.canAddCaptions else { return nil }

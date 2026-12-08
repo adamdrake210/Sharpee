@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 import EditorCore
 
 /// The transcript body (handoff §3.3): a custom AppKit view inside a scroll view.
@@ -37,6 +38,9 @@ final class TranscriptTextView: NSView {
     var hoveredCutBox: Int?
     var hoverWork: DispatchWorkItem?
     var trackingArea: NSTrackingArea?
+    /// The selection popup (QUICK-009) and the selection it was shown for.
+    var selectionPopup: NSHostingView<SelectionPopup>?
+    var popupSelection: Selection?
 
     /// Identifies the anchor display so we know when to re-layout (chip position).
     private struct AnchorKey: Equatable {
@@ -97,6 +101,7 @@ final class TranscriptTextView: NSView {
         if session.selection != lastSelection {
             lastSelection = session.selection
             needsDisplay = true      // selections can span many lines; a full redraw is cheap
+            hideSelectionPopupIfStale()
         }
 
         // ⌃` moved focus to the transcript: take keyboard focus. Only on the transition, so
@@ -148,6 +153,7 @@ final class TranscriptTextView: NSView {
         let height = max(layout.height, minHeight)
         if frame.height != height { super.setFrameSize(NSSize(width: width, height: height)) }
         needsDisplay = true
+        placeSelectionPopup()           // the words may have moved
     }
 
     // MARK: Geometry helpers
