@@ -287,6 +287,8 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     /// the start or a pasted scene. Its words belong to the original: the transcript, captions
     /// and word anchors keep pointing there. (If the original is cut, the copy takes the words.)
     public var isRepeat: Bool?
+    /// Colour adjustment (FX-002); nil = none. Every piece of the scene carries it.
+    public var color: ColorAdjust?
 
     /// What's left of this piece after a cut in it: a separate piece now (a new ID) that
     /// continues the same scene, so it doesn't start a scene or have a transition into it.
@@ -306,11 +308,11 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     /// Same settings, so the two pieces of a split look identical.
     func sameLook(as other: Segment) -> Bool {
         zoom == other.zoom && blur == other.blur && volume == other.volume && kenBurns == other.kenBurns
-            && isRepeat == other.isRepeat && cropX == other.cropX
+            && isRepeat == other.isRepeat && cropX == other.cropX && color == other.color
     }
 
     // Older projects don't have the newer keys, so those are all optional when reading.
-    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns, cropX, isRepeat }
+    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns, cropX, isRepeat, color }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(SegmentID.self, forKey: .id)
@@ -324,6 +326,7 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
         kenBurns = try c.decodeIfPresent(KenBurns.self, forKey: .kenBurns)
         cropX = try c.decodeIfPresent(Double.self, forKey: .cropX)
         isRepeat = try c.decodeIfPresent(Bool.self, forKey: .isRepeat)
+        color = try c.decodeIfPresent(ColorAdjust.self, forKey: .color)
     }
 }
 

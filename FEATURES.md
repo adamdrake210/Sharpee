@@ -16,7 +16,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 6. [Copy, paste and nudge](#copy-paste-and-nudge)
 7. [Titles](#titles)
 8. [Captions and subtitles](#captions-and-subtitles)
-9. [Effects (zoom, Ken Burns, blur, green screen, transitions)](#effects-zoom-ken-burns-blur-green-screen-transitions)
+9. [Effects (zoom, Ken Burns, blur, colour, green screen, transitions)](#effects-zoom-ken-burns-blur-colour-green-screen-transitions)
 10. [Audio](#audio)
 11. [Recording](#recording)
 12. [Shorts](#shorts)
@@ -124,11 +124,12 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Voiceover captions** — with Words from: Voiceover, captions follow the voiceover's words (also in the .srt). `EditorCore/Captions.swift`, `EditorCore/TranscriptLayer.swift`
 - **SRT files** — export can write `.srt` from the edited transcript, plus `<name>.en.srt` for English subtitles [CAP-006]. `EditorCore/Subtitles.swift`, `VideoEditor/ExportPanel.swift`
 
-## Effects (zoom, Ken Burns, blur, green screen, transitions)
+## Effects (zoom, Ken Burns, blur, colour, green screen, transitions)
 
 - **Scene zoom (punch-in)** — Z toggles zoom on the scene at the playhead (default 111%, eased 0.4 s; set in Settings); right-click a scene for 105/111/115/120%, Custom…, Punch In (No Ease), Remove Zoom; inspector for exact 101–200% and ease [QUICK-006]. `VideoEditor/EditorSession+Zoom.swift`, `VideoEditor/TimelineView+Menu.swift`, `VideoEditor/SceneInspector.swift`
 - **Ken Burns** — scene inspector ▸ Animation: slow zoom in/out or pan left/right/up/down across the scene (105–160%) [FX-004]. `VideoEditor/SceneInspector.swift`, `VideoEditor/Media/SegmentInstruction.swift`, `VideoEditor/Media/VideoCompositor.swift`
 - **Background blur** — scene inspector: Blur this scene's background with Strength, Blur All / Remove All for camera scenes; also on camera videos on layers (Same for all); live Vision `.balanced` until `.accurate` masks are prepared in `cache/masks/`; export waits for masks [FX-001]. `VideoEditor/Media/BackgroundBlur.swift`, `VideoEditor/Media/BlurMasks.swift`, `VideoEditor/EditorSession+BlurMasks.swift`
+- **Colour** — scene inspector ▸ Colour: Neutralise (measures five frames: white balance 70% of the way to grey, exposure only when clearly too dark or bright), Temperature, Tint, Exposure, Contrast, Saturation sliders, Reset, Use for All Its Scenes (same recording); drawn by the compositor in preview and export; agents: set_scene colour fields [FX-002]. `EditorCore/Colour.swift`, `VideoEditor/ColourSection.swift`, `VideoEditor/EditorSession+Colour.swift`, `VideoEditor/Media/VideoCompositor.swift`
 - **Green screen** — media with all four corners green get it removed automatically; inspector switch and strength [FX-003]. `VideoEditor/Media/LayerOverlays.swift`, `VideoEditor/MediaInspector.swift`
 - **Transitions** — hourglass button between scenes: None, Crossfade or Cross zoom, 0.1–2 s (default 0.5 s), centred on the cut; sound still cuts straight [OVL-003, EDIT-007]. `VideoEditor/TimelineView+Transitions.swift`, `VideoEditor/Media/VideoCompositor.swift`
 

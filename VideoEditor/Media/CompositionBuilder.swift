@@ -121,7 +121,8 @@ nonisolated enum CompositionBuilder {
                                               crop: crop, fitsOddShape: file?.isScreen ?? false,
                                               blur: placed.segment.blur?.radius,
                                               masks: placed.segment.blur == nil ? nil : masks[placed.segment.source],
-                                              sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds)
+                                              sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds,
+                                              color: placed.segment.color)
         }
 
         var layerVolumes: [VolumeTrack] = []

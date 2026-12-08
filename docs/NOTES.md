@@ -276,3 +276,19 @@ Running log of surprises and decisions made while building. Newest at the bottom
   preview and export both show the image over the title, and the title over the image after
   Move Back.
 
+## Colour (FX-002, 2026-12-08)
+
+- **Per scene**, like blur and zoom (`Segment.color`, every piece of the scene carries it), with
+  "Use for All Its Scenes" for the rest of the same recording: one take is usually lit the same.
+- **Order in the compositor:** after framing (per-pixel work at the frame's size, not 4K).
+  White balance (channel gains, keeping Rec.709 luminance) and exposure work on Core Image's
+  linear working space; contrast and saturation on gamma-encoded values
+  (`CILinearToSRGBToneCurve` → `CIColorControls` → back), because `CIColorControls`' contrast
+  pivots at 0.5 and in linear light that's a bright grey, so more contrast darkened everything.
+- **Neutralise** averages five small frames across the scene (`AVAssetImageGenerator` at 256 px,
+  `CIAreaAverage`, read back as floats in linear sRGB). Bringing every scene's average to 18% grey
+  made a bright window-lit shot look underexposed (−0.74 stops), so exposure now only changes
+  footage outside a normal range (0.10–0.32 linear), and the grey-world white balance goes 70% of
+  the way (trees through a window pulled it too far towards magenta/blue).
+- Only scenes for now, not videos on layers (B-roll, screen shares).
+

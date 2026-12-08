@@ -1,4 +1,5 @@
 import AVFoundation
+import EditorCore
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Metal
@@ -123,10 +124,12 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 return black
             }
             let (zoom, focus) = p.framing(at: time)
-            return Self.fill(source, canvas: canvas, zoom: zoom,
-                             center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus,
-                             cropX: p.cropX(at: time), fit: p.fitsOddShape && Self.oddShape(source.extent.size, canvas: canvas))
-                .composited(over: black)
+            var framed = Self.fill(source, canvas: canvas, zoom: zoom,
+                                   center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus,
+                                   cropX: p.cropX(at: time), fit: p.fitsOddShape && Self.oddShape(source.extent.size, canvas: canvas))
+            // Colour after framing: per pixel, so cheaper at the frame's size than the source's.
+            if let color = p.color { framed = Self.adjust(framed, color) }
+            return framed.composited(over: black)
         }
 
         var image = picture(instruction?.main)
@@ -170,6 +173,33 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         CVBufferSetAttachment(output, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, .shouldPropagate)
         CVBufferSetAttachment(output, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, .shouldPropagate)
         request.finish(withComposedVideoFrame: output)
+    }
+
+    /// Colour adjustment (FX-002). White balance and exposure work on linear light (Core
+    /// Image's working space), as a camera would; contrast and saturation on gamma-encoded
+    /// values, so contrast pivots around mid grey instead of darkening the picture (in linear
+    /// light, 0.5 is a bright grey).
+    static func adjust(_ image: CIImage, _ c: ColorAdjust) -> CIImage {
+        var out = image
+        if c.temperature != 0 || c.tint != 0 {
+            let g = c.channelGains
+            out = out.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: g.red, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: g.green, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: g.blue, w: 0)])
+        }
+        if c.exposure != 0 {
+            out = out.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: c.exposure])
+        }
+        if c.contrast != 0 || c.saturation != 0 {
+            out = out.applyingFilter("CILinearToSRGBToneCurve")
+                .applyingFilter("CIColorControls", parameters: [
+                    kCIInputContrastKey: 1 + c.contrast * 0.5,
+                    kCIInputSaturationKey: 1 + c.saturation,
+                    kCIInputBrightnessKey: 0])
+                .applyingFilter("CISRGBToneCurveToLinear")
+        }
+        return out
     }
 
     /// `from` dissolving into `to`; `p` 0…1.

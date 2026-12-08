@@ -179,9 +179,15 @@ enum AgentTools {
                  required: ["longer_than", "to"],
                  status: { _ in "Tightening pauses…" }),
             Tool(name: "set_scene",
-                 description: "Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none) and the recording's volume (0–2).",
+                 description: "Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none), the recording's volume (0–2) and its colour. neutralise_colour measures the scene's frames and sets a neutral white balance and exposure (the usual first step for colour); the colour fields then fine-tune it (each 0 = as recorded). colour_for_recording gives every scene of the same recording this scene's colour.",
                  properties: ["at": number("A time inside the scene, seconds"), "zoom": number("Zoom amount, 1–2 (1 = none)"),
-                              "volume": number("Sound level 0–2 (1 = 100%)")],
+                              "volume": number("Sound level 0–2 (1 = 100%)"),
+                              "neutralise_colour": ["type": "boolean", "description": "Balance the colour and brightness automatically"],
+                              "temperature": number("Cooler (−1) to warmer (1)"), "tint": number("Greener (−1) to more magenta (1)"),
+                              "exposure": number("Darker or brighter in stops, −2…2"),
+                              "contrast": number("Less (−1) or more (1) contrast"), "saturation": number("Less (−1, black and white) or more (1) colour"),
+                              "reset_colour": ["type": "boolean", "description": "Back to the colours as recorded"],
+                              "colour_for_recording": ["type": "boolean", "description": "Copy this scene's colour to every scene of its recording"]],
                  required: ["at"],
                  status: { _ in "Changing a scene…" }),
             Tool(name: "add_captions",
@@ -287,7 +293,7 @@ enum AgentTools {
             return ["deleted": ids.count]
         case "cut": return try cut(args, session: s)
         case "insert_combo": return try insertCombo(args, session: s)
-        case "set_scene": return try setScene(args, session: s)
+        case "set_scene": return try await setScene(args, session: s)
         case "shorten_pauses":
             guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
                 throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")
@@ -367,6 +373,7 @@ enum AgentTools {
             if let z = first.zoom { scene["zoom"] = z.amount }
             if let v = first.volume { scene["volume"] = v }
             if let t = first.transition { scene["transition_in"] = t.kind.rawValue }
+            if let c = first.color { scene["colour"] = colourDescription(c) }
             return scene
         }
         // Front layer first, as on the timeline.
@@ -837,13 +844,50 @@ enum AgentTools {
         return ["inserted": combo.name, "selected": s.selectedItemIDs.map(\.uuid.uuidString)]
     }
 
-    private static func setScene(_ args: [String: Any], session s: EditorSession) throws -> Any {
+    private static func setScene(_ args: [String: Any], session s: EditorSession) async throws -> Any {
         guard let at = double(args["at"]), let placed = s.scenePiece(at: at) else { throw Failure("No scene at that time.") }
+        let id = placed.segment.id
         if let z = double(args["zoom"]) {
-            s.setSceneZoom(placed.segment.id, z <= 1.001 ? nil : Zoom(amount: min(2, z), easeSeconds: EditorSession.defaultZoom.easeSeconds))
+            s.setSceneZoom(id, z <= 1.001 ? nil : Zoom(amount: min(2, z), easeSeconds: EditorSession.defaultZoom.easeSeconds))
         }
-        if let v = double(args["volume"]) { s.setSceneVolume(placed.segment.id, v) }
-        return ["scene_start": round(s.resolved.sceneTime(of: placed.index).start)]
+        if let v = double(args["volume"]) { s.setSceneVolume(id, v) }
+
+        // Colour (FX-002): reset, then neutralise, then the given values on top.
+        let fields: [(String, WritableKeyPath<ColorAdjust, Double>)] = [
+            ("temperature", \.temperature), ("tint", \.tint), ("exposure", \.exposure), ("contrast", \.contrast), ("saturation", \.saturation)]
+        let wantsColour = (args["neutralise_colour"] as? Bool) == true || (args["reset_colour"] as? Bool) == true
+            || fields.contains { args[$0.0] != nil }
+        if wantsColour {
+            guard let source = s.project.source(placed.segment.source), !source.isBlank, source.kind != .audio else {
+                throw Failure("This scene has no picture to colour.")
+            }
+            if (args["reset_colour"] as? Bool) == true { s.setSceneColor(id, nil, label: "Reset colour") }
+            if (args["neutralise_colour"] as? Bool) == true {
+                guard await s.neutralise(id) != nil else { throw Failure("Couldn't measure this scene's colour (is its file missing?).") }
+            }
+            if fields.contains(where: { args[$0.0] != nil }) {
+                var color = s.video.spine.first { $0.id == id }?.color ?? ColorAdjust()
+                for (name, key) in fields { if let v = double(args[name]) { color[keyPath: key] = v } }
+                s.setSceneColor(id, color)
+            }
+        }
+        let now = s.video.spine.first { $0.id == id }
+        if (args["colour_for_recording"] as? Bool) == true, let now { s.setRecordingColor(now.source, now.color) }
+
+        var result: [String: Any] = ["scene_start": round(s.resolved.sceneTime(of: placed.index).start)]
+        if let c = now?.color { result["colour"] = colourDescription(c) }
+        return result
+    }
+
+    /// A scene's colour for get_overview and set_scene (only the changed values).
+    static func colourDescription(_ c: ColorAdjust) -> [String: Double] {
+        var d: [String: Double] = [:]
+        if c.temperature != 0 { d["temperature"] = c.temperature }
+        if c.tint != 0 { d["tint"] = c.tint }
+        if c.exposure != 0 { d["exposure"] = c.exposure }
+        if c.contrast != 0 { d["contrast"] = c.contrast }
+        if c.saturation != 0 { d["saturation"] = c.saturation }
+        return d
     }
 
     private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {

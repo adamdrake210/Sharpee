@@ -280,6 +280,19 @@ enum LaunchOptions {
             }
             if let move { app.session.moveSelectedLayer(move) }
         }
+        // -testColour neutralise: Neutralise on the scene at the playhead (FX-002); or
+        // -testColour "0.5,0,0.3,0.2,-1" (temperature, tint, exposure, contrast, saturation).
+        if let spec = defaults.string(forKey: "testColour"), let scene = app.session.sceneAtPlayhead {
+            if spec == "neutralise" {
+                await app.session.neutralise(scene.segment.id)
+            } else {
+                let v = spec.split(separator: ",").compactMap { Double($0) }
+                if v.count == 5 {
+                    app.session.setSceneColor(scene.segment.id, ColorAdjust(temperature: v[0], tint: v[1], exposure: v[2],
+                                                                            contrast: v[3], saturation: v[4]))
+                }
+            }
+        }
         if defaults.object(forKey: "testMoveSelected") != nil {
             let moves = app.session.selectedItemIDs.compactMap { id in
                 app.session.video.item(id).flatMap { found in app.session.resolved.itemTimes[id].map { (found.item, $0) } }

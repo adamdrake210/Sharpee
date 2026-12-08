@@ -37,6 +37,8 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         /// turn composition time into time in the recording (add this).
         var masks: MaskStore? = nil
         var sourceOffset: Double = 0
+        /// Colour adjustment (FX-002), or nil for none.
+        var color: ColorAdjust? = nil
 
         struct Crop {
             /// Set by hand: the point of the picture kept in the middle (0…1 across).

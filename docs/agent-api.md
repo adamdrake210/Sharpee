@@ -460,11 +460,19 @@ Shortens every pause between words in the open video that's longer than longer_t
 
 ### `set_scene`
 
-Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none) and the recording's volume (0–2).
+Changes the scene (a stretch between splits, see get_overview) playing at a time: zoom (e.g. 1.11 for 111%, 1 for none), the recording's volume (0–2) and its colour. neutralise_colour measures the scene's frames and sets a neutral white balance and exposure (the usual first step for colour); the colour fields then fine-tune it (each 0 = as recorded). colour_for_recording gives every scene of the same recording this scene's colour.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `at` | number | yes | A time inside the scene, seconds |
+| `colour_for_recording` | boolean |  | Copy this scene's colour to every scene of its recording |
+| `contrast` | number |  | Less (−1) or more (1) contrast |
+| `exposure` | number |  | Darker or brighter in stops, −2…2 |
+| `neutralise_colour` | boolean |  | Balance the colour and brightness automatically |
+| `reset_colour` | boolean |  | Back to the colours as recorded |
+| `saturation` | number |  | Less (−1, black and white) or more (1) colour |
+| `temperature` | number |  | Cooler (−1) to warmer (1) |
+| `tint` | number |  | Greener (−1) to more magenta (1) |
 | `volume` | number |  | Sound level 0–2 (1 = 100%) |
 | `zoom` | number |  | Zoom amount, 1–2 (1 = none) |
 

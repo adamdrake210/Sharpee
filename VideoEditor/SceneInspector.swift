@@ -28,6 +28,7 @@ struct SceneInspector: View {
                     }
                     zoomSection
                     if let source, source.kind.canBlurBackground { blurSection }
+                    if let source, !source.isBlank, source.kind != .audio { ColourSection(session: session, segment: segment) }
                     audioSection
                     if let source, !source.isBlank, source.kind != .image { VoiceSection(session: session, source: source) }
                     if let source, !source.isBlank, source.kind != .image, source.kind != .audio {
