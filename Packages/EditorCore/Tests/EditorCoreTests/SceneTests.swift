@@ -479,3 +479,33 @@ import Testing
         #expect(try JSONDecoder().decode(TitleStyle.self, from: JSONEncoder().encode(full)) == full)
     }
 }
+
+/// Zoom on a few words only (QUICK-003, the selection popup's Zoom).
+@Suite struct RangeZoomTests {
+    @Test func zoomsOnlyTheStretchAndJoinsBack() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let zoom = Zoom(amount: 1.2, easeSeconds: 0.4)
+        try p.apply(.setRangeZoom(vid, TimeRange(3, 6), zoom))
+        let spine = p.videos[0].spine
+        #expect(spine.count == 3)
+        #expect(spine.map(\.zoom) == [nil, zoom, nil])
+        #expect(spine.allSatisfy { !$0.startsScene || $0.id == spine[0].id })     // no new scenes
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.segments[1].timeline.start - 3) < 1e-9 && abs(r.segments[1].timeline.end - 6) < 1e-9)
+        // It eases in where the words begin, not at the scene's start.
+        #expect(abs(r.zoomStart(of: 1) - 3) < 1e-9)
+        #expect(r.zoomStart(of: 2) == 6)
+        // Taking it off joins the pieces again.
+        try p.apply(.setRangeZoom(vid, TimeRange(3, 6), nil))
+        #expect(p.videos[0].spine.count == 1)
+    }
+
+    @Test func aWholeSceneZoomStillEasesFromTheSceneStart() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.setSceneZoom(vid, p.videos[0].spine[0].id, Zoom(amount: 1.11, easeSeconds: 0.4)))
+        try p.apply(.deleteWords(vid, from: words[4].id, through: words[4].id))      // a cut inside it
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.segments.count == 2)
+        #expect(r.zoomStart(of: 1) == 0)
+    }
+}

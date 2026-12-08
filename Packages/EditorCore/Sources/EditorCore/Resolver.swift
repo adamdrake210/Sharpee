@@ -33,6 +33,17 @@ public struct ResolvedVideo: Sendable {
     /// Spine indices where a scene begins (EDIT-007), in order.
     public private(set) var sceneStarts: [Int] = []
 
+    /// Where the zoom of spine piece `index` starts easing in: the start of the run of pieces
+    /// before it in the same scene with the same zoom. Usually the scene's start (a cut inside
+    /// a zoomed scene doesn't make it zoom in again), but a zoom on a few words only
+    /// (setRangeZoom) eases in where those words begin.
+    public func zoomStart(of index: Int) -> Double {
+        let scene = video.scene(containing: index)
+        var first = index
+        while first > scene.lowerBound, video.spine[first - 1].zoom == video.spine[index].zoom { first -= 1 }
+        return segments.indices.contains(first) ? segments[first].timeline.start : sceneTime(of: index).start
+    }
+
     /// Where the scene containing spine piece `index` sits on the timeline.
     public func sceneTime(of index: Int) -> TimeRange {
         let r = video.scene(containing: index)

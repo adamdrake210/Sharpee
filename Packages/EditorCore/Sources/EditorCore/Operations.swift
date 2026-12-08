@@ -25,6 +25,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case tightenGaps(VideoID, longerThan: Double, to: Double)
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
+    case setRangeZoom(VideoID, TimeRange, Zoom?)                    // QUICK-003/009: zoom only while these words play (timeline times)
     case setSceneVolume(VideoID, SegmentID, Double?)
     case setSceneBlur(VideoID, SegmentID, Blur?)                    // FX-001: background blur on one scene; nil = off
     case setAllScenesBlur(VideoID, Blur?)                           // FX-001: …on every scene with a person-type recording
@@ -217,6 +218,13 @@ extension Project {
                 let resolved = ResolvedVideo(project: project, video: video)
                 guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
                 Spine.setVolume(volume.map { min(Segment.maxVolume, max(0, $0)) }, over: range, in: &video, resolved: resolved)
+            }
+
+        case .setRangeZoom(let videoID, let range, let zoom):
+            try editVideo(videoID) { video, project in
+                let resolved = ResolvedVideo(project: project, video: video)
+                guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
+                Spine.set(\.zoom, to: zoom, over: range, in: &video, resolved: resolved)
             }
 
         case .setSceneCrop(let videoID, let segmentID, let x):
@@ -680,11 +688,17 @@ enum Spine {
     }
 
     /// Sets the sound level of a stretch of the timeline (AUD-001), e.g. muting a few seconds
-    /// of a clip. Pieces are split at the stretch's edges (not new scenes: nothing changes on
-    /// screen), and afterwards pieces that carry straight on with the same settings are joined
-    /// again, so putting the level back to 100% leaves the spine as it was.
+    /// of a clip.
     static func setVolume(_ volume: Double?, over range: TimeRange, in video: inout Video, resolved: ResolvedVideo) {
-        let level = volume == 1 ? nil : volume
+        set(\.volume, to: volume == 1 ? nil : volume, over: range, in: &video, resolved: resolved)
+    }
+
+    /// Sets one setting (volume, zoom) on a stretch of the timeline only. Pieces are split at
+    /// the stretch's edges (not new scenes: no gap on the timeline), and afterwards pieces that
+    /// carry straight on with the same settings are joined again, so putting the setting back
+    /// leaves the spine as it was.
+    static func set<Value>(_ setting: WritableKeyPath<Segment, Value>, to value: Value, over range: TimeRange,
+                           in video: inout Video, resolved: ResolvedVideo) {
         var spine: [Segment] = []
         for placed in resolved.segments {
             var seg = placed.segment
@@ -702,7 +716,7 @@ enum Spine {
             }
             var inside = seg
             inside.range.end = seg.range.start + (b - max(a, t.start))
-            inside.volume = level
+            inside[keyPath: setting] = value
             spine.append(inside)
             if b < t.end {                                   // after the stretch: unchanged
                 var after = seg.continuation()
