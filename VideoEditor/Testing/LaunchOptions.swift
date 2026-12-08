@@ -261,6 +261,25 @@ enum LaunchOptions {
             try? await Task.sleep(for: .seconds(1))            // the paste saves the file first
             pb.releaseGlobally()
         }
+        // -testFullScreen YES: makes the selected image or video fill the frame (inspector ▸
+        // Full screen), e.g. to see it cover a title or captions.
+        if defaults.bool(forKey: "testFullScreen"), case .item(let id) = app.session.selection,
+           var item = app.session.video.item(id)?.item {
+            item.transform = Transform(x: 0, y: 0, scale: 1)
+            app.session.updateItem(item, label: "Full screen")
+        }
+        // -testStack back (or forward, front, toBack): moves the selected item's layer, as
+        // ⌘[ / ⌘] / ⇧⌘] / ⇧⌘[ do, e.g. a pasted image behind the titles (QUICK-010).
+        if let raw = defaults.string(forKey: "testStack") {
+            let move: EditOperation.StackMove? = switch raw {
+            case "forward": .forward
+            case "back": .backward
+            case "front": .toFront
+            case "toBack": .toBack
+            default: nil
+            }
+            if let move { app.session.moveSelectedLayer(move) }
+        }
         if defaults.object(forKey: "testMoveSelected") != nil {
             let moves = app.session.selectedItemIDs.compactMap { id in
                 app.session.video.item(id).flatMap { found in app.session.resolved.itemTimes[id].map { (found.item, $0) } }
