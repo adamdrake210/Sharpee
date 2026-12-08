@@ -28,6 +28,10 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setSceneVolume(VideoID, SegmentID, Double?)
     case setSceneBlur(VideoID, SegmentID, Blur?)                    // FX-001: background blur on one scene; nil = off
     case setAllScenesBlur(VideoID, Blur?)                           // FX-001: …on every scene with a person-type recording
+    case setSceneColor(VideoID, SegmentID, ColorAdjust?)            // FX-002: colour of one scene; nil = unchanged
+    /// FX-002: the same colour on every scene of one recording (they were lit the same), or of
+    /// every recording when `source` is nil. nil colour = take it off.
+    case setRecordingColor(VideoID, SourceID?, ColorAdjust?)
     case setRangeVolume(VideoID, TimeRange, Double?)                // AUD-001: part of a clip (timeline times); nil = 100%
     case setSceneCrop(VideoID, SegmentID, Double?)                  // SHORT-004: hand-set vertical crop for the scene; nil = follow
     case setFollowFace(VideoID, Bool)                               // SHORT-004: the crop follows the speaker's face
@@ -203,6 +207,19 @@ extension Project {
                 for j in video.spine.indices {
                     let kind = project.source(video.spine[j].source)?.kind
                     if b == nil || kind?.canBlurBackground == true { video.spine[j].blur = b }
+                }
+            }
+
+        case .setSceneColor(let videoID, let segmentID, let color):
+            try editVideo(videoID) { video, _ in
+                try video.setOnScene(of: segmentID, \.color, color?.storable)
+            }
+
+        case .setRecordingColor(let videoID, let source, let color):
+            try editVideo(videoID) { video, _ in
+                let c = color?.storable
+                for j in video.spine.indices where source == nil || video.spine[j].source == source {
+                    video.spine[j].color = c
                 }
             }
 
@@ -753,6 +770,11 @@ extension Video {
     mutating func setOnScene<Value>(of segment: SegmentID, _ setting: WritableKeyPath<Segment, Value>, _ value: Value) throws {
         for j in scene(containing: try spineIndex(of: segment)) { spine[j][keyPath: setting] = value }
     }
+}
+
+extension ColorAdjust {
+    /// Kept within range; no adjustment at all is stored as nil.
+    var storable: ColorAdjust? { clamped.isNeutral ? nil : clamped }
 }
 
 extension Blur {
