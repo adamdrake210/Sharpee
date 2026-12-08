@@ -292,3 +292,20 @@ Running log of surprises and decisions made while building. Newest at the bottom
   the way (trees through a window pulled it too far towards magenta/blue).
 - Only scenes for now, not videos on layers (B-roll, screen shares).
 
+## Selection popup (QUICK-009, 2026-12-08)
+
+- **Not designed in the handoff** (§10), so built from the brief (§5.2, §8.3): a small bar above
+  the selection with Title, Captions, Zoom, Record, Combos ▾ and Ask AI. It's an `NSHostingView`
+  inside the transcript view, not an `NSPopover` or a panel: it scrolls with the words and never
+  takes keyboard focus, so T, C, Z, ; and ⌘K still work while it shows (each button's tooltip
+  names its key). Shown only after a mouse selection (drag or shift-click); hidden on the next
+  click, any key, an action, or a selection change from elsewhere.
+- **Zoom on words** (QUICK-003): `setRangeZoom` splits pieces at the words' edges like
+  `setRangeVolume` (one generic `Spine.set(_:to:over:)` now), so no scene gap appears. The zoom
+  eases in from `ResolvedVideo.zoomStart`: the start of the run of same-zoom pieces in the scene
+  (so a cut inside a zoomed scene still doesn't re-zoom, but a zoom on words eases in at them).
+- **Float edge found on the way:** a pause of exactly 0.5 s (the pill minimum) came out as
+  0.4999999 s after a piece split re-added the times, and its pill vanished. `Script.tokens`
+  now compares with a 1e-6 tolerance.
+- Checked live by posting mouse events (CGEvent) to drag across words and click Zoom.
+

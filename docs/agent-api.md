@@ -257,7 +257,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, seek, undo |
 
 ### `get_overview`
 
@@ -475,6 +475,18 @@ Changes the scene (a stretch between splits, see get_overview) playing at a time
 | `tint` | number |  | Greener (−1) to more magenta (1) |
 | `volume` | number |  | Sound level 0–2 (1 = 100%) |
 | `zoom` | number |  | Zoom amount, 1–2 (1 = none) |
+
+### `zoom`
+
+Zooms in only while a stretch plays, e.g. one sentence for emphasis: a run of words (numbers from get_transcript, inclusive) or a stretch of time. It eases in where the stretch starts and cuts back at its end; no scenes are split. amount 1 takes the zoom off that stretch. To zoom a whole scene, use set_scene.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `amount` | number |  | Zoom amount, 1–2 (default the user's usual zoom, e.g. 1.11; 1 = none) |
+| `from` | number |  | Start, seconds |
+| `from_word` | integer |  | First word |
+| `to` | number |  | End, seconds |
+| `to_word` | integer |  | Last word |
 
 ### `add_captions`
 

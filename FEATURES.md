@@ -65,6 +65,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Find & replace** — ⇧⌘F or Find in the transcript header; shows match count first, Replace All is text-only and one undo step; match case and whole words [TXT-009]. `VideoEditor/FindBar.swift`, `EditorCore/FindReplace.swift`
 - **Custom vocabulary** — shared list of terms with optional "misheard as" spellings, sent to whisper as a hint and fixed after; right-click a word ▸ Add to Vocabulary; Edit Video ▸ Apply Vocabulary Fixes for old transcripts [TXT-010]. `EditorCore/Vocabulary.swift`, `VideoEditor/VocabularyStore.swift`, `VideoEditor/VocabularyEditor.swift`
 - **Pause pills and Pauses… tool** — every pause shows with its length; Pauses… (transcript header) shortens or removes all pauses over a threshold as one edit, cutting only quiet audio [EDIT-003–006]. `VideoEditor/PausesPopover.swift`, `EditorCore/Pauses.swift`, `EditorCore/WordTiming.swift`
+- **Selection popup** — selecting words with the mouse (drag or shift-click) shows a small bar above them: Title (T), Captions (C), Zoom (Z, these words only), Record (screen over this), Combos ▾ (most used, All Combos… ;) and Ask AI (⌘K); gone on the next click, key, or change of selection [QUICK-009]. `VideoEditor/SelectionPopup.swift`, `VideoEditor/TranscriptTextView+SelectionPopup.swift`, `VideoEditor/EditorSession+SelectionActions.swift`
 - **Copy Script** — transcript header ▸ Copy ▸ Copy Script copies the edited script as plain text [TXT-003]. `VideoEditor/TranscriptPane.swift`, `VideoEditor/EditorSession+Transcript.swift`
 - **Words from: Video / Voiceover** — transcript header menu switches the transcript to a voiceover layer's words (delete cuts the voiceover only) and can mute the video's own sound. `VideoEditor/EditorSession+TranscriptSource.swift`, `EditorCore/TranscriptLayer.swift`, `VideoEditor/TranscriptPane.swift`
 
@@ -126,7 +127,8 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 ## Effects (zoom, Ken Burns, blur, colour, green screen, transitions)
 
-- **Scene zoom (punch-in)** — Z toggles zoom on the scene at the playhead (default 111%, eased 0.4 s; set in Settings); right-click a scene for 105/111/115/120%, Custom…, Punch In (No Ease), Remove Zoom; inspector for exact 101–200% and ease [QUICK-006]. `VideoEditor/EditorSession+Zoom.swift`, `VideoEditor/TimelineView+Menu.swift`, `VideoEditor/SceneInspector.swift`
+- **Zoom on words** — with words selected, Z (or the popup's Zoom) zooms in only while they play, easing in where they start; no scenes split; Z again takes it off; agents: zoom tool [QUICK-003]. `EditorCore/Operations.swift` (`setRangeZoom`), `VideoEditor/EditorSession+SelectionActions.swift`
+- **Scene zoom (punch-in)** — Z (nothing selected) toggles zoom on the scene at the playhead (default 111%, eased 0.4 s; set in Settings); right-click a scene for 105/111/115/120%, Custom…, Punch In (No Ease), Remove Zoom; inspector for exact 101–200% and ease [QUICK-006]. `VideoEditor/EditorSession+Zoom.swift`, `VideoEditor/TimelineView+Menu.swift`, `VideoEditor/SceneInspector.swift`
 - **Ken Burns** — scene inspector ▸ Animation: slow zoom in/out or pan left/right/up/down across the scene (105–160%) [FX-004]. `VideoEditor/SceneInspector.swift`, `VideoEditor/Media/SegmentInstruction.swift`, `VideoEditor/Media/VideoCompositor.swift`
 - **Background blur** — scene inspector: Blur this scene's background with Strength, Blur All / Remove All for camera scenes; also on camera videos on layers (Same for all); live Vision `.balanced` until `.accurate` masks are prepared in `cache/masks/`; export waits for masks [FX-001]. `VideoEditor/Media/BackgroundBlur.swift`, `VideoEditor/Media/BlurMasks.swift`, `VideoEditor/EditorSession+BlurMasks.swift`
 - **Colour** — scene inspector ▸ Colour: Neutralise (measures five frames: white balance 70% of the way to grey, exposure only when clearly too dark or bright), Temperature, Tint, Exposure, Contrast, Saturation sliders, Reset, Use for All Its Scenes (same recording); drawn by the compositor in preview and export; agents: set_scene colour fields [FX-002]. `EditorCore/Colour.swift`, `VideoEditor/ColourSection.swift`, `VideoEditor/EditorSession+Colour.swift`, `VideoEditor/Media/VideoCompositor.swift`
@@ -255,7 +257,7 @@ Single-key shortcuts (Space, J, K, L, S, C, T, M, Z, ;) work only when the trans
 | C | Captions on the selected words |
 | T | Add title (selection or playhead) |
 | M | Add marker at playhead |
-| Z | Toggle zoom on the scene at the playhead |
+| Z | Zoom the selected words, or toggle zoom on the scene at the playhead |
 | ; | Combo palette |
 | ⌃1 … ⌃9 | Insert combo 1–9 |
 | Delete / Backspace | Cut selected words, range, scene or items |

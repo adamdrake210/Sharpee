@@ -190,6 +190,13 @@ enum AgentTools {
                               "colour_for_recording": ["type": "boolean", "description": "Copy this scene's colour to every scene of its recording"]],
                  required: ["at"],
                  status: { _ in "Changing a scene…" }),
+            Tool(name: "zoom",
+                 description: "Zooms in only while a stretch plays, e.g. one sentence for emphasis: a run of words (numbers from get_transcript, inclusive) or a stretch of time. It eases in where the stretch starts and cuts back at its end; no scenes are split. amount 1 takes the zoom off that stretch. To zoom a whole scene, use set_scene.",
+                 properties: ["from_word": ["type": "integer", "description": "First word"],
+                              "to_word": ["type": "integer", "description": "Last word"],
+                              "from": number("Start, seconds"), "to": number("End, seconds"),
+                              "amount": number("Zoom amount, 1–2 (default the user's usual zoom, e.g. 1.11; 1 = none)")],
+                 status: { _ in "Zooming…" }),
             Tool(name: "add_captions",
                  description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).",
                  properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
@@ -294,6 +301,7 @@ enum AgentTools {
         case "cut": return try cut(args, session: s)
         case "insert_combo": return try insertCombo(args, session: s)
         case "set_scene": return try await setScene(args, session: s)
+        case "zoom": return try zoomStretch(args, session: s)
         case "shorten_pauses":
             guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
                 throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")
@@ -888,6 +896,30 @@ enum AgentTools {
         if c.contrast != 0 { d["contrast"] = c.contrast }
         if c.saturation != 0 { d["saturation"] = c.saturation }
         return d
+    }
+
+    /// zoom: a zoom on a stretch of words or time only (QUICK-003).
+    private static func zoomStretch(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let range: TimeRange
+        if let a = args["from_word"] as? Int, let b = args["to_word"] as? Int {
+            guard !s.video.hasVoiceover(in: s.project) else {
+                throw Failure("This video's speech is a voiceover: give from/to in seconds (the voiceover's word times from get_transcript).")
+            }
+            let words = s.resolved.keptWords
+            guard words.indices.contains(a), words.indices.contains(b), a <= b,
+                  let start = s.resolved.wordTimes[words[a]]?.start, let end = s.resolved.wordTimes[words[b]]?.end else {
+                throw Failure("Word numbers must be between 0 and \(words.count - 1), from ≤ to.")
+            }
+            range = TimeRange(start, end)
+        } else if let from = double(args["from"]), let to = double(args["to"]), to > from, from < s.resolved.duration {
+            range = TimeRange(max(0, from), min(to, s.resolved.duration))
+        } else {
+            throw Failure("Give from_word/to_word or from/to (seconds).")
+        }
+        let amount = double(args["amount"]) ?? EditorSession.defaultZoom.amount
+        let zoom = amount <= 1.001 ? nil : Zoom(amount: min(2, amount), easeSeconds: EditorSession.defaultZoom.easeSeconds)
+        s.perform(.setRangeZoom(s.videoID, range, zoom), label: zoom == nil ? "Remove zoom" : "Zoom \(EditorSession.zoomName(zoom!.amount))")
+        return ["from": round(range.start), "to": round(range.end), "zoom": zoom?.amount ?? 1]
     }
 
     private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {

@@ -115,7 +115,7 @@ nonisolated enum CompositionBuilder {
                              sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds)
             }
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
-                                              orientation: file?.orientation ?? .up, segmentStart: time(scene.start),
+                                              orientation: file?.orientation ?? .up, segmentStart: time(resolved.zoomStart(of: placed.index)),
                                               still: file?.still, kenBurns: placed.segment.kenBurns,
                                               scene: CMTimeRange(start: time(scene.start), end: time(scene.end)),
                                               crop: crop, fitsOddShape: file?.isScreen ?? false,

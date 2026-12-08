@@ -479,3 +479,60 @@ import Testing
         #expect(try JSONDecoder().decode(TitleStyle.self, from: JSONEncoder().encode(full)) == full)
     }
 }
+
+/// Zoom on a few words only (QUICK-003, the selection popup's Zoom).
+@Suite struct RangeZoomTests {
+    @Test func zoomsOnlyTheStretchAndJoinsBack() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let zoom = Zoom(amount: 1.2, easeSeconds: 0.4)
+        try p.apply(.setRangeZoom(vid, TimeRange(3, 6), zoom))
+        let spine = p.videos[0].spine
+        #expect(spine.count == 3)
+        #expect(spine.map(\.zoom) == [nil, zoom, nil])
+        #expect(spine.allSatisfy { !$0.startsScene || $0.id == spine[0].id })     // no new scenes
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(abs(r.segments[1].timeline.start - 3) < 1e-9 && abs(r.segments[1].timeline.end - 6) < 1e-9)
+        // It eases in where the words begin, not at the scene's start.
+        #expect(abs(r.zoomStart(of: 1) - 3) < 1e-9)
+        #expect(r.zoomStart(of: 2) == 6)
+        // Taking it off joins the pieces again.
+        try p.apply(.setRangeZoom(vid, TimeRange(3, 6), nil))
+        #expect(p.videos[0].spine.count == 1)
+    }
+
+    @Test func aWholeSceneZoomStillEasesFromTheSceneStart() throws {
+        var (p, vid, words) = makeSimpleProject()
+        try p.apply(.setSceneZoom(vid, p.videos[0].spine[0].id, Zoom(amount: 1.11, easeSeconds: 0.4)))
+        try p.apply(.deleteWords(vid, from: words[4].id, through: words[4].id))      // a cut inside it
+        let r = ResolvedVideo(project: p, video: p.videos[0])
+        #expect(r.segments.count == 2)
+        #expect(r.zoomStart(of: 1) == 0)
+    }
+}
+
+extension RangeZoomTests {
+    /// A pause of exactly the minimum length keeps its pill when the piece it's in is split
+    /// earlier on (it came out as 0.4999999 s and disappeared). The numbers are from a real
+    /// project where that happened.
+    @Test func aPauseOfExactlyTheMinimumSurvivesASplit() throws {
+        var p = Project(name: "Gap")
+        let intro = SourceMedia(name: "intro.mp4", location: .referenced(path: "/intro.mp4", bookmark: nil),
+                                kind: .clip, duration: 6, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        let take = SourceMedia(name: "take.mov", location: .referenced(path: "/take.mov", bookmark: nil),
+                               kind: .camera, duration: 300, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        p.sources = [intro, take]
+        let words = [Word(text: "tady,", range: TimeRange(251.35, 251.81000000000003), language: .cs),
+                     Word(text: "je", range: TimeRange(252.31, 253.32), language: .cs)]
+        p.transcripts = [Transcript(source: take.id, words: words)]
+        var whole = Video(name: "Long-form")
+        whole.spine = [Segment(source: intro.id, range: TimeRange(0, 6)), Segment(source: take.id, range: TimeRange(0, 300))]
+        var split = whole
+        // Zoomed from 23 s to 25.32 s of the take (as the selection popup's Zoom does).
+        split.spine = [whole.spine[0], Segment(source: take.id, range: TimeRange(0, 23)),
+                       Segment(source: take.id, range: TimeRange(23, 25.32), zoom: Zoom(amount: 1.11, easeSeconds: 0.4)),
+                       Segment(source: take.id, range: TimeRange(25.32, 300))]
+        let gaps = { (v: Video) in Script.tokens(project: p, video: v).filter { if case .gap = $0 { true } else { false } }.count }
+        #expect(gaps(whole) == 1)
+        #expect(gaps(split) == 1)
+    }
+}
