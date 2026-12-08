@@ -144,6 +144,41 @@ func makeSimpleProject() -> (Project, VideoID, [Word]) {
         #expect(p.videos[0].layers.map(\.name) == ["C", "B", "A"])
     }
 
+    /// Sound and music layers aren't drawn, so one step forward or back skips them: the
+    /// picture always changes.
+    @Test func moveLayerStepsPastSoundLayers() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let image = Layer(name: "Image", kind: .image), music = Layer(name: "Music", kind: .music)
+        let captions = Layer(name: "Captions", kind: .caption)
+        for l in [image, music, captions] { try p.apply(.addLayer(vid, l)) }
+        try p.apply(.moveLayer(vid, image.id, .forward))
+        #expect(p.videos[0].layers.map(\.name) == ["Music", "Captions", "Image"])
+        try p.apply(.moveLayer(vid, image.id, .backward))
+        #expect(p.videos[0].layers.map(\.name) == ["Music", "Image", "Captions"])
+        try p.apply(.moveLayer(vid, captions.id, .backward))
+        #expect(p.videos[0].layers.map(\.name) == ["Music", "Captions", "Image"])
+        try p.apply(.moveLayer(vid, captions.id, .backward))   // nothing visual behind it: no change
+        #expect(p.videos[0].layers.map(\.name) == ["Music", "Captions", "Image"])
+        try p.apply(.moveLayer(vid, music.id, .forward))       // a sound layer still moves one step
+        #expect(p.videos[0].layers.map(\.name) == ["Captions", "Music", "Image"])
+    }
+
+    /// Text is "under a picture" only when an image or video further forward shows at the
+    /// same time.
+    @Test func textUnderPictures() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let title = Item(start: .absolute(0), end: .absolute(4), content: .title(text: "Hi", style: "default"))
+        let later = Item(start: .absolute(8), end: .absolute(9), content: .title(text: "Later", style: "default"))
+        let picture = Item(start: .absolute(2), end: .absolute(6), content: .image(name: "logo"))
+        let titles = Layer(name: "Titles", kind: .title, items: [title, later])
+        let images = Layer(name: "Images", kind: .image, items: [picture])
+        try p.apply(.addLayer(vid, titles))
+        try p.apply(.addLayer(vid, images))
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).textUnderPictures == [title.id])
+        try p.apply(.moveLayer(vid, titles.id, .forward))
+        #expect(ResolvedVideo(project: p, video: p.videos[0]).textUnderPictures.isEmpty)
+    }
+
     /// Deleting a layer takes its items with it, and nothing keeps pointing at it.
     @Test func deleteLayerClearsWhatPointedAtIt() throws {
         var (p, vid, words) = makeSimpleProject()
