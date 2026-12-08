@@ -87,8 +87,9 @@ struct ItemOverlays: View {
                                                          scale: item.transform.scale, canvas: pixels) {
             let f = r.frame(transform: transform, canvas: pixels)
             let inset = r.margin / scale
+            let changing = selected && (dragPosition != nil || captionBox != nil || session.captionStyleDraft?.item == item.id)
             Image(decorative: r.image, scale: scale)
-                .opacity(captions.onVideo ? 1 : 0.55)
+                .opacity((captions.onVideo ? 1 : 0.55) * textOpacity(item, changing: changing))
                 .overlay(alignment: .topLeading) {
                     if selected, let tag = anchorText(item) {
                         AnchorTag(text: captions.onVideo ? tag : tag + " · file only", color: Color(Theme.layer(.caption).stroke))
@@ -99,6 +100,7 @@ struct ItemOverlays: View {
                 .fixedSize()
                 .offset(x: f.minX / scale, y: f.minY / scale)
                 .onTapGesture { session.tapItem(item.id) }
+            .contextMenu { stackMenu(item) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: true))
             if selected {
                 // The box the lines wrap in: as wide as the style's width, centred where the
@@ -165,11 +167,12 @@ struct ItemOverlays: View {
             let width = (f.width - 2 * r.margin) / scale
             let shownWidth = Double(width / canvas.width)
             let unit = min(canvas.width, canvas.height) / 1080          // animations move in 1080p pixels
+            let changing = selected && (dragPosition != nil || titleBox != nil || session.titleStyleDraft?.item == item.id)
             Image(decorative: r.image, scale: scale)
                 .blur(radius: a.blur * unit / 2)
                 .scaleEffect(a.scale)
                 .offset(x: a.shift * unit, y: -a.rise * unit)
-                .opacity(a.opacity)
+                .opacity(a.opacity * textOpacity(item, changing: changing))
                 .overlay(alignment: .topLeading) {
                     if selected {
                         // The title's box; its side handles make it narrower (the words wrap)
@@ -191,8 +194,39 @@ struct ItemOverlays: View {
                 .fixedSize()
                 .offset(x: f.minX / scale, y: f.minY / scale)
                 .onTapGesture { session.tapItem(item.id) }
+            .contextMenu { stackMenu(item) }
                 .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
         }
+    }
+
+    /// Right-click on a title, captions, image or video: move its layer forward or back
+    /// (QUICK-010), as in Descript. Selects it too, like a click.
+    @ViewBuilder
+    private func stackMenu(_ item: Item) -> some View {
+        if let layer = session.video.item(item.id)?.layer {
+            let moves: [(String, EditOperation.StackMove, KeyEquivalent, EventModifiers)] = [
+                ("Move Forward", .forward, "]", .command), ("Move Back", .backward, "[", .command),
+                ("Bring to Front", .toFront, "]", [.command, .shift]), ("Send to Back", .toBack, "[", [.command, .shift]),
+            ]
+            ForEach(moves, id: \.0) { title, move, key, modifiers in
+                Button(title) {
+                    session.selection = .item(item.id)
+                    session.moveLayer(layer.id, move)
+                }
+                .keyboardShortcut(key, modifiers: modifiers)
+                .disabled(!session.canMoveLayer(layer.id, move))
+            }
+        }
+    }
+
+    /// How strongly to draw a title's or captions' view. Text with an image or video in front
+    /// of it is drawn by the player, in its place among the layers (QUICK-010), so its view
+    /// stays invisible: it still takes clicks and drags (SwiftUI skips fully transparent views,
+    /// hence not quite 0). While it's being moved or restyled the view shows the change, over
+    /// the picture, until it's saved (as a moved image's ghost does).
+    private func textOpacity(_ item: Item, changing: Bool) -> Double {
+        guard session.textUnderPictures.contains(item.id) else { return 1 }
+        return changing ? 1 : 0.001
     }
 
     /// Where a title is and how wide right now: with a move or a box resize in progress applied.
@@ -288,6 +322,7 @@ struct ItemOverlays: View {
             .fixedSize()
             .offset(x: origin.x * canvas.width, y: origin.y * canvas.height)
             .onTapGesture { session.tapItem(item.id) }
+            .contextMenu { stackMenu(item) }
             .gesture(dragGesture(item, canvas: canvas, centreSnap: false))
     }
 

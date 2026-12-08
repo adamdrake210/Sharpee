@@ -13,7 +13,8 @@ import os
 /// track to fade with).
 ///
 /// Captions and titles are drawn here for export (`SegmentInstruction.captions`). In the
-/// preview they're views on top of the picture, so they can be selected and dragged; both use
+/// preview they're views on top of the picture, so they can be selected and dragged, except
+/// those with an image or video in front of them, which are drawn here too; both use
 /// `CaptionRenderer` / `TitleRenderer`, so they look the same. Videos and images on layers
 /// are drawn here in both.
 final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
@@ -143,13 +144,16 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
             }
         }
 
-        // Videos and images on layers, back to front.
-        if let layers = instruction?.layers {
-            image = layers.draw(over: image, at: time, canvas: canvas, segmenter: segmenter) { request.sourceFrame(byTrackID: $0) }
-        }
-
-        if let captions = instruction?.captions, let text = captions.image(at: time.seconds, canvas: canvas) {
-            image = text.composited(over: image)
+        // Videos, images, titles and captions on layers, layer by layer from the back, so a
+        // picture on a layer in front of the captions covers them (QUICK-010).
+        let layers = instruction?.layers, captions = instruction?.captions
+        for depth in (layers?.depths ?? []).union(captions?.depths ?? []).sorted() {
+            if let layers {
+                image = layers.draw(over: image, at: time, depth: depth, canvas: canvas, segmenter: segmenter) { request.sourceFrame(byTrackID: $0) }
+            }
+            if let captions, let text = captions.image(at: time.seconds, depth: depth, canvas: canvas) {
+                image = text.composited(over: image)
+            }
         }
 
         // Draw straight into AVFoundation's output buffer on the GPU.

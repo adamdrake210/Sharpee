@@ -391,17 +391,7 @@ extension Project {
 
         case .moveLayer(let videoID, let layerID, let move):
             try editVideo(videoID) { video, _ in
-                guard let i = video.layers.firstIndex(where: { $0.id == layerID }) else { throw EditError.unknownLayer }
-                // One step forward or back goes past the next *visual* layer: sound and music
-                // layers aren't drawn, so stepping past one would change nothing on screen.
-                let visual = !video.layers[i].kind.isAudio
-                func takesPart(_ j: Int) -> Bool { !visual || !video.layers[j].kind.isAudio }
-                let target: Int = switch move {
-                case .forward: (i + 1 ..< video.layers.count).first(where: takesPart) ?? i
-                case .backward: (0 ..< i).last(where: takesPart) ?? i
-                case .toFront: video.layers.count - 1
-                case .toBack: 0
-                }
+                guard let (i, target) = video.stackMove(layerID, move) else { throw EditError.unknownLayer }
                 let layer = video.layers.remove(at: i)
                 video.layers.insert(layer, at: target)
             }

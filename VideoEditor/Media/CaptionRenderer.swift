@@ -289,6 +289,8 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
         let cues: [CaptionCue]
         let style: CaptionStyle
         let transform: Transform
+        /// Its layer's place in the stack (see LayerOverlays.Overlay.depth).
+        var depth = 0
     }
     struct Title {
         let time: TimeRange
@@ -297,29 +299,36 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
         let transform: Transform
         let animateIn: TextAnimation?
         let animateOut: TextAnimation?
+        var depth = 0
     }
     /// Back to front.
     let tracks: [Track]
-    /// Back to front. Drawn under the captions.
+    /// Back to front. On the same layer, drawn under the captions.
     let titles: [Title]
+    /// Every layer with text on it.
+    let depths: Set<Int>
 
-    init(tracks: [Track], titles: [Title] = []) { self.tracks = tracks; self.titles = titles }
+    init(tracks: [Track], titles: [Title] = []) {
+        self.tracks = tracks; self.titles = titles
+        depths = Set(tracks.map(\.depth) + titles.map(\.depth))
+    }
 
-    /// Collects the captions items of a video that are drawn on it, and its titles.
+    /// Collects the captions items of a video that are drawn on it, and its titles; only the
+    /// items in `only`, if given (the preview's text under pictures).
     @MainActor
-    convenience init(project: Project, resolved: ResolvedVideo) {
+    convenience init(project: Project, resolved: ResolvedVideo, only: Set<ItemID>? = nil) {
         var tracks: [Track] = []
         var titles: [Title] = []
-        for layer in resolved.video.layers {
-            for item in layer.items {
+        for (depth, layer) in resolved.video.layers.enumerated() {
+            for item in layer.items where only?.contains(item.id) ?? true {
                 switch item.content {
                 case .captions(let c) where c.onVideo:
                     tracks.append(Track(cues: CaptionCues.cues(item: item, captions: c, resolved: resolved, project: project),
-                                        style: c.style, transform: item.transform))
+                                        style: c.style, transform: item.transform, depth: depth))
                 case .title(let text, _):
                     if let time = resolved.itemTimes[item.id], time.end > time.start, let style = item.titleLook {
                         titles.append(Title(time: time, text: text, style: style, transform: item.transform,
-                                            animateIn: item.animateIn, animateOut: item.animateOut))
+                                            animateIn: item.animateIn, animateOut: item.animateOut, depth: depth))
                     }
                 default:
                     break
@@ -331,11 +340,11 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
 
     var isEmpty: Bool { titles.isEmpty && tracks.allSatisfy { $0.cues.isEmpty } }
 
-    /// The titles and captions showing at timeline time `t`, as one image over a transparent
-    /// canvas (Core Image coordinates: origin at the bottom-left).
-    func image(at t: Double, canvas: CGSize) -> CIImage? {
+    /// The titles and captions on layer `depth` showing at timeline time `t`, as one image over
+    /// a transparent canvas (Core Image coordinates: origin at the bottom-left).
+    func image(at t: Double, depth: Int, canvas: CGSize) -> CIImage? {
         var result: CIImage?
-        for title in titles where title.time.start <= t && t < title.time.end {
+        for title in titles where title.depth == depth && title.time.start <= t && t < title.time.end {
             // In/out animation: fade, grow from its centre, move into place, focus, type out.
             let a = TextAnimation.state(at: t - title.time.start, length: title.time.duration,
                                         in: title.animateIn, out: title.animateOut)
@@ -362,7 +371,7 @@ nonisolated final class CaptionOverlays: @unchecked Sendable {
             }
             result = result.map { placed.composited(over: $0) } ?? placed
         }
-        for track in tracks {
+        for track in tracks where track.depth == depth {
             guard let cue = CaptionCues.cue(at: t, in: track.cues) else { continue }
             let highlight = track.style.mode == .wordByWord ? cue.word(at: t) : nil
             guard let r = CaptionRenderer.shared.render(cue.text, highlight: highlight, style: track.style,

@@ -28,6 +28,25 @@ extension ResolvedVideo {
     }
 }
 
+extension Video {
+    /// Where moving a layer forward or back puts it: its index now and afterwards in `layers`
+    /// (the same when it can't go further). Nil for an unknown layer.
+    /// One step forward or back goes past the next *visual* layer: sound and music layers
+    /// aren't drawn, so stepping past one would change nothing on screen.
+    public func stackMove(_ layerID: LayerID, _ move: EditOperation.StackMove) -> (from: Int, to: Int)? {
+        guard let i = layers.firstIndex(where: { $0.id == layerID }) else { return nil }
+        let visual = !layers[i].kind.isAudio
+        func takesPart(_ j: Int) -> Bool { !visual || !layers[j].kind.isAudio }
+        let target: Int = switch move {
+        case .forward: (i + 1 ..< layers.count).first(where: takesPart) ?? i
+        case .backward: (0 ..< i).last(where: takesPart) ?? i
+        case .toFront: layers.count - 1
+        case .toBack: 0
+        }
+        return (i, target)
+    }
+}
+
 extension Item {
     /// An image or a video drawn on the frame.
     public var isPicture: Bool {
