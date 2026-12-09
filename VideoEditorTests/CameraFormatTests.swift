@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreMedia
 import Testing
 @testable import VideoEditor
@@ -25,5 +26,31 @@ struct CameraFormatTests {
 
     @Test func prefersLandscapeOnATie() {
         #expect(FormatChoice.best([choice(1080, 1920, [(30, 30)]), choice(1920, 1080, [(30, 30)])]) == 1)
+    }
+
+    /// Regression: the format was chosen, then the capture session put the camera back on its
+    /// own default when it started (the Osmo Pocket's 1080×1920 portrait, small in the middle
+    /// of the preview). Needs a real external camera, so it only runs with one plugged in (it
+    /// turns it on for a moment).
+    @Test(.enabled(if: Self.externalCamera != nil && AVCaptureDevice.authorizationStatus(for: .video) == .authorized))
+    func theChosenFormatSurvivesStarting() async throws {
+        let camera = try #require(Self.externalCamera)
+        let choices = camera.formats.map {
+            FormatChoice(size: CMVideoFormatDescriptionGetDimensions($0.formatDescription),
+                         rates: $0.videoSupportedFrameRateRanges.map { ($0.minFrameRate, $0.maxFrameRate) })
+        }
+        let best = try #require(FormatChoice.best(choices))
+        let capture = CameraCapture()
+        try capture.start(camera: camera.uniqueID, microphone: nil)
+        defer { capture.stop() }
+        try await Task.sleep(for: .seconds(2))
+        let active = CMVideoFormatDescriptionGetDimensions(camera.activeFormat.formatDescription)
+        #expect(active.width == choices[best].size.width && active.height == choices[best].size.height,
+                "\(camera.localizedName): \(active.width)×\(active.height)")
+    }
+
+    nonisolated static var externalCamera: AVCaptureDevice? {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .video, position: .unspecified)
+            .devices.first { !$0.localizedName.contains("Virtual") }
     }
 }

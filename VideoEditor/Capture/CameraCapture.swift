@@ -51,31 +51,49 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
 
     /// Sets up the session with these devices (camera and/or microphone) and starts the preview.
     func start(camera cameraID: String?, microphone micID: String?) throws {
+        let locked = try configure(camera: cameraID, microphone: micID)
+        let session = self.session
+        queue.async {
+            if !session.isRunning { session.startRunning() }
+            // Only now let go of the camera: until the session is running, it would put the
+            // camera back on its own default format (the Osmo Pocket's 1080×1920 portrait).
+            locked?.unlockForConfiguration()
+        }
+    }
+
+    /// Sets up the inputs and outputs; returns the camera, still locked on its best format.
+    private func configure(camera cameraID: String?, microphone micID: String?) throws -> AVCaptureDevice? {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         for input in session.inputs { session.removeInput(input) }
         for output in session.outputs { session.removeOutput(output) }
 
+        var locked: AVCaptureDevice?
         if let cameraID {
             guard let camera = AVCaptureDevice(uniqueID: cameraID) else { throw Failure.noCamera }
-            Self.chooseBestFormat(camera)
             let input = try AVCaptureDeviceInput(device: camera)
             guard session.canAddInput(input) else { throw Failure.cantUse(camera.localizedName) }
             session.addInput(input)
+            // The format is set with the camera in the session and kept locked until the session
+            // runs: set any earlier, or let go sooner, and the session's preset replaces it.
+            if (try? camera.lockForConfiguration()) != nil {
+                Self.chooseBestFormat(camera)
+                locked = camera
+            }
             // Pictures as the camera gives them (10-bit/HDR stays as it is; the writer encodes HEVC).
             videoOut.alwaysDiscardsLateVideoFrames = false
             videoOut.setSampleBufferDelegate(self, queue: queue)
             if session.canAddOutput(videoOut) { session.addOutput(videoOut) }
         }
         if let micID, let mic = AVCaptureDevice(uniqueID: micID) {
-            let input = try AVCaptureDeviceInput(device: mic)
-            guard session.canAddInput(input) else { throw Failure.cantUse(mic.localizedName) }
+            let input: AVCaptureDeviceInput
+            do { input = try AVCaptureDeviceInput(device: mic) } catch { locked?.unlockForConfiguration(); throw error }
+            guard session.canAddInput(input) else { locked?.unlockForConfiguration(); throw Failure.cantUse(mic.localizedName) }
             session.addInput(input)
             audioOut.setSampleBufferDelegate(self, queue: queue)
             if session.canAddOutput(audioOut) { session.addOutput(audioOut) }
         }
-        let session = self.session
-        queue.async { if !session.isRunning { session.startRunning() } }
+        return locked
     }
 
     func stop() {
@@ -83,13 +101,14 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         queue.async { session.stopRunning() }
     }
 
-    /// The highest-resolution format up to 3840 wide that can do 30 fps, at 30 fps.
+    /// The highest-resolution format up to 3840 wide that can do 30 fps, at 30 fps. The caller
+    /// holds the camera's configuration lock.
     static func chooseBestFormat(_ camera: AVCaptureDevice) {
         let choices = camera.formats.map { format in
             FormatChoice(size: CMVideoFormatDescriptionGetDimensions(format.formatDescription),
                          rates: format.videoSupportedFrameRateRanges.map { ($0.minFrameRate, $0.maxFrameRate) })
         }
-        guard let index = FormatChoice.best(choices), (try? camera.lockForConfiguration()) != nil else { return }
+        guard let index = FormatChoice.best(choices) else { return }
         let format = camera.formats[index]
         camera.activeFormat = format
         // Use the camera's own frame time for "30 fps": some report 30.00003 fps, and asking
@@ -99,7 +118,6 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
             camera.activeVideoMinFrameDuration = duration
             camera.activeVideoMaxFrameDuration = duration
         }
-        camera.unlockForConfiguration()
     }
 
     /// The current time on the clock the samples carry (to pause and resume at).

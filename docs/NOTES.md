@@ -387,3 +387,13 @@ Running log of surprises and decisions made while building. Newest at the bottom
   too). It also blocks `screencapture -l`, hence the DEBUG `-testTeleprompterVisible YES`.
 - The window is an `NSPanel` (non-activating, floating), so hiding the editor while recording
   the screen leaves it up (`hideEditor` skips panels).
+
+## Camera format reset by the session (2026-12-09)
+- Setting `activeFormat` wasn't enough: `AVCaptureSession` (preset High) put the Osmo Pocket 4P
+  back on its default 1080×1920 portrait when it started, whether the format was set before
+  or after adding the input, or after `commitConfiguration`. What holds (checked on the real
+  camera, frames arrive at 3840×2160): set it with the camera in the session and keep
+  `lockForConfiguration` until after `startRunning` (Apple's documented way). The earlier
+  30.00003 fps fix was needed too, but on its own changed nothing visible.
+- `CameraFormatTests.theChosenFormatSurvivesStarting` checks this with whatever external
+  camera is plugged in (skipped without one); it fails on the old code with the Osmo.
