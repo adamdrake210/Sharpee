@@ -616,8 +616,14 @@ extension EditorSession {
                    computerSound: URL? = nil) async {
         guard let packageURL else { return }
         do {
+            if let first = files.first, let folder = recordingsFolder {
+                TakeList.remember(mode, take: TakeList.takeName(of: first), in: folder)
+            }
             var sources: [SourceMedia] = []
             for (i, url) in files.enumerated() {
+                // A take put back from the Takes list may still be in the project (e.g. used in
+                // another video): the same source, so its transcript isn't made twice.
+                if let known = source(recordedAt: url) { sources.append(known); continue }
                 var source = try await MediaFiles.probe(url)
                 // It lives inside the project (recordings/…), not referenced from elsewhere.
                 let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
@@ -658,11 +664,15 @@ extension EditorSession {
     func placeVoiceover(_ url: URL, at time: Double, footage: Double?) async {
         guard let packageURL else { return }
         do {
-            var source = try await MediaFiles.probe(url)
-            let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
-            source.location = .recorded(relativePath: relative)
-            source.name = url.deletingPathExtension().lastPathComponent
-            source.kind = .audio
+            TakeList.remember(.voice, take: TakeList.takeName(of: url), in: packageURL.appending(path: "recordings"))
+            var source: SourceMedia
+            if let known = self.source(recordedAt: url) { source = known } else {
+                source = try await MediaFiles.probe(url)
+                let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
+                source.location = .recorded(relativePath: relative)
+                source.name = url.deletingPathExtension().lastPathComponent
+                source.kind = .audio
+            }
             var ops = Recordings.voiceoverOperations(source, at: time, footageVolume: footage, video: videoID, project: project)
             // With the video's own sound muted, its words aren't heard: the transcript shows the
             // voiceover's words instead (the transcript header's "Words from" switches back).
@@ -745,11 +755,14 @@ extension EditorSession {
     fileprivate func computerSoundOperations(_ url: URL?, at time: Double, take: SourceID?,
                                              after ops: [EditOperation]) async throws -> [EditOperation] {
         guard let url, let packageURL else { return [] }
-        var source = try await MediaFiles.probe(url)
-        let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
-        source.location = .recorded(relativePath: relative)
-        source.name = url.deletingPathExtension().lastPathComponent
-        source.kind = .audio
+        var source: SourceMedia
+        if let known = self.source(recordedAt: url) { source = known } else {
+            source = try await MediaFiles.probe(url)
+            let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
+            source.location = .recorded(relativePath: relative)
+            source.name = url.deletingPathExtension().lastPathComponent
+            source.kind = .audio
+        }
         var after = project
         for op in ops { try after.apply(op) }
         return Recordings.computerSoundOperations(source, at: time, take: take, video: videoID, project: after)

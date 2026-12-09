@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import EditorCore
 
 /// The library source list on the left (handoff §3.1).
@@ -13,7 +14,7 @@ struct LibrarySidebar: View {
     @State private var search = ""
     @State private var videosExpanded = true
     @State private var mediaExpanded = true
-    @State private var takesExpanded = false
+    @State private var takesExpanded = true
     @State private var combosExpanded = true
     @State private var titleStylesExpanded = true
     @State private var captionStylesExpanded = true
@@ -55,10 +56,17 @@ struct LibrarySidebar: View {
                         LibrarySectionRow(name: "Media", symbol: "folder", count: session.project.sources.filter { !$0.isBlank }.count)
                     }
                     MarkersSection(session: session)
+                    // Everything recorded in this project, even takes that were undone (REC-002).
+                    let takes = session.takes
                     DisclosureGroup(isExpanded: $takesExpanded) {
-                        Text("No takes yet").foregroundStyle(.secondary).font(.system(size: 12))
+                        if takes.isEmpty {
+                            Text("Nothing recorded yet (⌘⇧R)").foregroundStyle(.secondary).font(.system(size: 12))
+                        }
+                        ForEach(takes.filter { matches($0.name) }) { take in
+                            TakeRow(session: session, take: take)
+                        }
                     } label: {
-                        LibrarySectionRow(name: "Takes", symbol: "record.circle", count: 0)
+                        LibrarySectionRow(name: "Takes", symbol: "record.circle", count: takes.count)
                     }
                 }
                 Section {
@@ -490,6 +498,65 @@ struct TextAnimationRow: View {
                     TextAnimationLibrary.delete(template.name); session.libraryVersion += 1
                 }
             }
+        }
+    }
+}
+
+
+/// A take in "This project ▸ Takes": what was recorded, how long, when, and whether it's used.
+/// Click to jump to it; right-click to put it into the video again (e.g. after an undo).
+struct TakeRow: View {
+    let session: EditorSession
+    let take: Take
+    @State private var length: String?
+
+    var body: some View {
+        let used = session.videos(using: take)
+        let here = used.contains { $0.id == session.videoID }
+        HStack(spacing: 8) {
+            Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel)).frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(take.name).font(.system(size: 12.5)).lineLimit(1)
+                Text([take.mode.name, length, take.date.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }
+                        .joined(separator: " · "))
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if !here {
+                Text(used.isEmpty ? "Not used" : "In \(used.map(\.name).joined(separator: ", "))")
+                    .font(.system(size: 10.5)).lineLimit(1)
+                    .foregroundStyle(used.isEmpty ? Color.orange : Color(Theme.secondaryLabel))
+            }
+        }
+        .frame(height: 38)
+        .contentShape(Rectangle())
+        .onTapGesture { if let t = session.firstTime(of: take) { session.seek(to: t) } }
+        .help(here ? "Click to go to it in the video" : "Not in this video: right-click ▸ Add to Timeline to put it back")
+        .onDrag { NSItemProvider(object: (take.files.first ?? URL(fileURLWithPath: "/")) as NSURL) }
+        .task(id: take.files.first) {
+            guard let file = take.files.first, let seconds = try? await AVURLAsset(url: file).load(.duration).seconds,
+                  seconds.isFinite else { return }
+            length = MediaLibrary.duration(seconds)
+        }
+        .contextMenu {
+            if take.mode == .voice {
+                Button("Add as Voiceover at the Playhead") { session.placeTakeAgain(take, asScene: false) }
+            } else {
+                Menu("Add to Timeline") {
+                    Button("As a New Scene at the Playhead") { session.placeTakeAgain(take, asScene: true) }
+                    Button("On a Layer at the Playhead") { session.placeTakeAgain(take, asScene: false) }
+                }
+            }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(take.files) }
+        }
+    }
+
+    private var symbol: String {
+        switch take.mode {
+        case .camera: "person.crop.rectangle"
+        case .screenAndCamera: "rectangle.inset.bottomright.filled"
+        case .screenOnly: "display"
+        case .voice: "mic"
         }
     }
 }

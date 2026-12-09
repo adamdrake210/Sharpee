@@ -337,3 +337,13 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Live-testing gotcha: synthetic clicks (CGEvent) land on whatever window is on top at that
   point, which can be Adam's own Sharpee or Chrome on the same display. Check with the
   window list (front to back) before clicking, or test the logic in a unit test instead.
+
+## Takes list (2026-12-09)
+
+- **The files are the list:** undo takes a take's source out of the project but leaves its files
+  in `recordings/`, so the Takes section lists the folder (grouped by "Take N" + " screen" /
+  " camera" / " voice" / " computer sound"), not `project.sources`.
+- A camera take and a screen-only take are both "Take N.mov", so `placeTake` now notes each
+  take's mode in `recordings/takes.json`; takes from before it count as camera takes.
+- Putting a take back (or a file that's already a source, e.g. used in a Short) reuses the
+  existing `SourceMedia` (`source(recordedAt:)`), so it isn't transcribed or cleaned up twice.

@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+import EditorCore
+@testable import VideoEditor
+
+/// The Takes list (REC-002, brief §5.10): every recording in the project's recordings folder,
+/// even undone ones, grouped into takes, with whether each is used.
+@MainActor @Suite struct TakesTests {
+    @Test func filesAreGroupedIntoTakes() {
+        let groups = TakeList.group(["Take 1.mov", "Take 2 screen.mov", "Take 2 camera.mov", "Take 2 computer sound.m4a",
+                                     "Take 3 voice.m4a", "takes.json", "notes.txt", "Take 10.mov"])
+        #expect(Set(groups.keys) == ["Take 1", "Take 2", "Take 3", "Take 10"])
+        #expect(groups["Take 2"]?.count == 3)
+    }
+
+    @Test func aTakesModeComesFromItsFilesOrWhatWasSaved() {
+        #expect(TakeList.mode(of: ["Take 2 screen.mov", "Take 2 camera.mov"], saved: nil) == .screenAndCamera)
+        #expect(TakeList.mode(of: ["Take 3 voice.m4a"], saved: nil) == .voice)
+        #expect(TakeList.mode(of: ["Take 1.mov"], saved: nil) == .camera)
+        #expect(TakeList.mode(of: ["Take 1.mov"], saved: .screenOnly) == .screenOnly)
+        #expect(TakeList.takeName(of: URL(fileURLWithPath: "/x/Take 4 camera.mov")) == "Take 4")
+    }
+
+    @Test func theFolderIsListedNewestFirstWithScreenBeforeCamera() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Takes-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["Take 1.mov", "Take 2 camera.mov", "Take 2 screen.mov", "Take 2 computer sound.m4a"] {
+            try Data([1]).write(to: folder.appending(path: name))
+        }
+        // Take 1 recorded first.
+        try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSinceNow: -3600)],
+                                              ofItemAtPath: folder.appending(path: "Take 1.mov").path)
+        TakeList.remember(.screenOnly, take: "Take 1", in: folder)
+        let takes = TakeList.takes(in: folder)
+        #expect(takes.map(\.name) == ["Take 2", "Take 1"])
+        #expect(takes[0].mode == .screenAndCamera)
+        #expect(takes[0].files.map(\.lastPathComponent) == ["Take 2 screen.mov", "Take 2 camera.mov"])
+        #expect(takes[0].computerSound?.lastPathComponent == "Take 2 computer sound.m4a")
+        #expect(takes[1].mode == .screenOnly)
+    }
+
+    /// A take whose source was taken out by undo is "not used"; one in the video is found there.
+    @Test func aTakeIsUsedOnlyWhileItsSourceIsInAVideo() throws {
+        let session = try savedSession(Project.empty(name: "Takes test"))
+        defer { removeProject(session) }
+        let folder = try #require(session.recordingsFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Take 1.mov")
+        try Data([1]).write(to: file)
+        let take = try #require(session.takes.first)
+        #expect(session.videos(using: take).isEmpty)
+        #expect(session.firstTime(of: take) == nil)
+
+        let source = SourceMedia(name: "Take 1", location: .recorded(relativePath: "recordings/Take 1.mov"), kind: .camera, duration: 5,
+                                  fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        session.perform([.addSource(source), .insertScene(session.videoID, Segment(source: source.id, range: TimeRange(0, 5)), at: 0)],
+                        label: "Record")
+        #expect(session.source(recordedAt: file)?.id == source.id)
+        #expect(session.videos(using: take).map(\.id) == [session.videoID])
+        #expect(session.firstTime(of: take) == 0)
+        session.undo()
+        #expect(session.videos(using: take).isEmpty)        // the file is still listed, as not used
+        #expect(session.takes.count == 1)
+    }
+}

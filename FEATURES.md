@@ -94,6 +94,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Named placements** — positions like bottom_right for media added by agents and the command bar. `EditorCore/Placement.swift`
 - **Add to Library** — right-click an image or video on a layer ▸ Add to Library copies its file into the shared library [LIB-007, LIB-004]. `VideoEditor/EditorSession+ImageSearch.swift`, `VideoEditor/TimelineView+Clipboard.swift`
 - **Save to Library** — right-click selected words ▸ Save to Library…, or the scene row ▸ Save Scene (or Selection) to Library…: names it (first words suggested), renders that stretch as it looks (1080p H.264, titles, captions, music) in the background (Jobs) into the library folder; agents: save_to_library [LIB-004]. `VideoEditor/EditorSession+SaveToLibrary.swift`, `VideoEditor/Media/Exporter.swift`
+- **Takes** — This project ▸ Takes lists everything in the project's recordings folder, newest first, even undone takes: mode, length, date, and "Not used" / "In Short 1"; click to jump to it, right-click ▸ Add to Timeline (as a scene or on a layer; a voice take as a voiceover), Show in Finder; putting a take back reuses its source (no second transcript) [REC-002]. `VideoEditor/Capture/Takes.swift`, `VideoEditor/LibrarySidebar.swift`
 
 ## Copy, paste and nudge
 
