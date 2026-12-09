@@ -337,3 +337,10 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Live-testing gotcha: synthetic clicks (CGEvent) land on whatever window is on top at that
   point, which can be Adam's own Sharpee or Chrome on the same display. Check with the
   window list (front to back) before clicking, or test the logic in a unit test instead.
+
+## Deselecting layer items
+- A selected item's box stays on the preview even when the playhead is off it (so it can
+  still be moved). That made a stale selection annoying, so there are more ways out: click
+  the selected item again (preview or timeline; a drag still moves it), or click an empty
+  lane or the ruler. `deselectItems()` only clears item/scene selections, not words or ranges.
+  `tapItem` takes `adding:` so tests needn't fake modifier keys.

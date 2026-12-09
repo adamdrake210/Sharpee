@@ -91,9 +91,20 @@ extension EditorSession {
 
 extension EditorSession {
     /// A click on an item in the preview: selects it, or with ⇧ or ⌘ held adds it to the
-    /// selected items (or takes it out).
-    func tapItem(_ id: ItemID) {
-        if !NSEvent.modifierFlags.intersection([.shift, .command]).isEmpty { toggleSelected(id) }
+    /// selected items (or takes it out). Clicking the item that's already selected deselects it.
+    func tapItem(_ id: ItemID,
+                 adding: Bool = !NSEvent.modifierFlags.intersection([.shift, .command]).isEmpty) {
+        if adding { toggleSelected(id) }
+        else if case .item(id) = selection { selection = .none }
         else { selection = .item(id) }
+    }
+
+    /// Deselects any selected layer items and scenes (a click on an empty part of the
+    /// timeline), so their boxes leave the preview. Other selections (words, a range) stay.
+    func deselectItems() {
+        switch selection {
+        case .item, .items: selection = .none
+        default: break
+        }
     }
 }
