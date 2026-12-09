@@ -54,3 +54,16 @@ struct CameraFormatTests {
             .devices.first { !$0.localizedName.contains("Virtual") }
     }
 }
+
+/// Regression: an Osmo Pocket over USB with a RØDE microphone recorded with the lips trailing
+/// the words: its pictures arrive late, and nothing asked for the clap check that corrects it.
+/// The recorder now says so whenever a camera hasn't been checked with a separate microphone.
+struct CameraSyncPromptTests {
+    @Test func aSeparateMicrophoneNeedsTheClapCheck() {
+        #expect(!Recorder.sameDevice(camera: "OsmoPocket4P UVC Camera", microphone: "RØDE PodMic USB"))
+        #expect(!Recorder.sameDevice(camera: "MacBook Pro Camera", microphone: "RØDE PodMic USB"))
+        // An iPhone's own camera and microphone travel together.
+        #expect(Recorder.sameDevice(camera: "Adam’s iPhone 16 Camera", microphone: "Adam’s iPhone 16 Microphone"))
+        #expect(!Recorder.sameDevice(camera: "", microphone: ""))
+    }
+}

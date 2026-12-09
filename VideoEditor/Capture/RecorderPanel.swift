@@ -225,6 +225,10 @@ struct RecorderPanel: View {
 
     // MARK: Picture/sound sync
 
+    private var cameraName: String {
+        recorder.devices.cameras.first { $0.id == recorder.cameraID }?.name ?? "This camera"
+    }
+
     /// How late the camera's pictures are (an iPhone is a few hundred ms behind the mic),
     /// set by a clap check or by hand.
     private var syncRow: some View {
@@ -239,8 +243,15 @@ struct RecorderPanel: View {
                     .disabled(recorder.syncCheck == .listening || recorder.micID == nil)
             }
             switch recorder.syncCheck {
+            case .idle where recorder.needsSyncCheck:
+                // A camera that hasn't been checked, with a separate microphone: say so plainly.
+                Label("\(cameraName) hasn't been sync-checked. A camera sends its picture a little late (often 0.1–0.3 s), so with a separate microphone your lips trail your words. Click Check with a clap and clap once, hands in the picture: it's remembered for this camera.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             case .idle:
-                Text("If the sound is ahead of the picture (usual with an iPhone), click Check with a clap, then clap once with your hands in the picture.")
+                Text(recorder.pictureDelay > 0
+                     ? String(format: "%@'s picture is moved %.2f s earlier to match the sound (measured with a clap). Check again if you change microphone.", cameraName, recorder.pictureDelay)
+                     : "If the sound is ahead of the picture, click Check with a clap, then clap once with your hands in the picture.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             case .listening:
                 Text("Listening… clap once, sharply, with your hands in the picture.")

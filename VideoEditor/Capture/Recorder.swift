@@ -146,6 +146,28 @@ final class Recorder {
         }
     }
 
+    /// The chosen camera hasn't had its clap check while the sound comes from another device
+    /// (e.g. a DJI Osmo Pocket over USB with a RØDE microphone): its pictures are timed when
+    /// they reach the Mac, after the camera has processed them, so lips trail the words.
+    var needsSyncCheck: Bool {
+        guard mode.usesCamera, let cameraID, let micID, pictureDelays[cameraID] == nil else { return false }
+        let camera = devices.cameras.first { $0.id == cameraID }?.name ?? ""
+        let mic = devices.microphones.first { $0.id == micID }?.name ?? ""
+        return !Self.sameDevice(camera: camera, microphone: mic)
+    }
+
+    /// A camera and microphone that are one device ("Adam's iPhone Camera" and "Adam's iPhone
+    /// Microphone"), whose picture and sound arrive together.
+    static func sameDevice(camera: String, microphone: String) -> Bool {
+        func base(_ name: String) -> String {
+            var n = name
+            for suffix in [" Camera", " Microphone", " Mic", " UVC"] where n.hasSuffix(suffix) { n.removeLast(suffix.count) }
+            return n.trimmingCharacters(in: .whitespaces).lowercased()
+        }
+        let c = base(camera), m = base(microphone)
+        return !c.isEmpty && c == m
+    }
+
     enum SyncCheckState: Equatable { case idle, listening, done(String), failed(String) }
     /// The clap check: listening, or what it found.
     private(set) var syncCheck: SyncCheckState = .idle

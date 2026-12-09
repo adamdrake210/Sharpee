@@ -411,3 +411,15 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - The take that "disappeared" was recorded As a layer with "Keep the scene's sound" (both
   remembered from before): a small bubble with the voice muted, over the missing clip. The
   recorder now shows that choice under the picture and on the Record button, and warns in orange.
+
+## Osmo + RØDE out of sync (2026-12-09)
+- Not a timing bug in the writer: picture and sound are both stamped on the host clock, but a
+  USB camera's frames are stamped when they reach the Mac, after the camera's own processing
+  (the Osmo stabilises and scales 4K), while a USB microphone's sound arrives almost at once.
+  The recorder corrects this per camera with the clap check (`pictureDelays`), but none had
+  ever been measured for the Osmo, so its delay was 0.
+- Estimating the lag from speech (mouth motion vs loudness) on the real takes was unreliable
+  (−100 ms vs +580 ms, weak correlation), so the clap check stays the measurement.
+- The recorder now warns in orange whenever the camera hasn't been checked and the microphone
+  is a different device (`Recorder.needsSyncCheck`, `sameDevice` by name: an iPhone's camera
+  and microphone count as one device), and says what delay is applied once it has.
