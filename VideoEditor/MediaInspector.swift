@@ -46,6 +46,7 @@ struct MediaInspector: View {
                     // A camera over a screen recording: bubble, circle, full frame… (REC-006).
                     if isVisual, session.canUseLayout(item) { LayoutSection(session: session, item: item) }
                     if isVisual, source?.kind.canBlurBackground == true { blurSection }
+                    if isVisual { kenBurnsSection }
                     if isVisual {
                     InspectorSection(title: "Green screen") {
                         Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
@@ -195,6 +196,42 @@ struct MediaInspector: View {
                     .help("Give all \(others.count + 1) pieces of this recording on the timeline the same blur")
                 }
                 .controlSize(.small)
+            }
+        }
+    }
+
+    /// Ken Burns (FX-004) inside the item's box, over the time it shows, as for a scene.
+    private var kenBurnsSection: some View {
+        InspectorSection(title: "Animation") {
+            HStack {
+                Text("Ken Burns").font(.system(size: 12))
+                Spacer()
+                Picker("", selection: Binding(get: { item.kenBurns?.kind }, set: { kind in
+                    // Changing the kind keeps the amount.
+                    change(kind == nil ? "Remove Ken Burns" : "Ken Burns") { $0.kenBurns = kind.map { KenBurns(kind: $0, amount: item.kenBurns?.amount ?? 1.2) } }
+                })) {
+                    Text("None").tag(KenBurns.Kind?.none)
+                    ForEach(KenBurns.Kind.allCases, id: \.self) { Text($0.name).tag(Optional($0)) }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+            }
+            if let kb = item.kenBurns {
+                DraftSlider(saved: kb.amount, in: KenBurns.amounts, round: { roundTo($0, step: 0.01) }) { amount in
+                    change("Ken Burns zoom") { $0.kenBurns?.amount = amount }
+                } content: { amount, slider in
+                    HStack {
+                        Text("Zoom").font(.system(size: 11))
+                        Spacer()
+                        Text("\(Int((amount * 100).rounded()))%").font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                    }
+                    slider
+                }
+                Text("A slow \(kb.kind.name.lowercased()) inside its box, from when it appears to when it goes. "
+                     + (kb.kind == .zoomIn || kb.kind == .zoomOut ? "Zoom is how far in it goes."
+                                                                   : "Pans happen zoomed in, so there's room to move."))
+                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

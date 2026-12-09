@@ -445,3 +445,10 @@ Running log of surprises and decisions made while building. Newest at the bottom
   "Intro"}) and the take's sources get `renameSource` ("Intro camera"), one undo step.
 - Undo puts the sources' names back but not the name in the list (it's a file outside the
   project). Placing a renamed take again names its sources from the file, so they match.
+
+## Ken Burns on layer items (2026-12-09)
+- Scenes had it; images on the Images layer didn't. `Item.kenBurns` (optional, so old projects
+  open), set through `updateItem` like the item's other looks, so no new operation.
+- Drawn in `LayerOverlays.kenBurns`: crops a window of the picture's own shape (1/zoom of it)
+  and the item is then scaled into its box as usual, so the box never moves. Progress runs
+  over the overlay's time (the item's span). Core Image rounds a crop outwards to whole pixels.

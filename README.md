@@ -691,6 +691,8 @@ undoable.
 - **Animation ▸ Ken Burns:** a slow zoom in or out, or a pan left, right, up or down, across the
   whole scene, with how far it zooms (105–160%). Mostly for photos, but works on video too.
   Cuts inside the scene don't restart it.
+  An image or video on a layer (e.g. the Images layer) has the same **Animation ▸ Ken Burns** in
+  its inspector: the picture moves inside its box, from when it appears to when it goes.
 
 Both show in the preview and the export.
 

@@ -34,6 +34,8 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         var depth: Int = 0
         /// Cut to a box with rounded corners, e.g. a round camera bubble (REC-006 layouts).
         var shape: PictureShape? = nil
+        /// A slow zoom or pan inside its box over `time` (FX-004).
+        var kenBurns: KenBurns? = nil
     }
 
     /// Back to front.
@@ -75,6 +77,10 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             } else {
                 continue
             }
+            if let kenBurns = o.kenBurns {
+                let d = o.time.duration.seconds
+                picture = Self.kenBurns(picture, kenBurns, progress: d > 0 ? (time - o.time.start).seconds / d : 0)
+            }
             if let key = o.chromaKey { picture = ChromaKeyFilter.apply(key, to: picture) }
             if let shape = o.shape { picture = Self.shaped(picture, shape) }
             // Scale to its width on the frame, and place its top-left corner (the model's y
@@ -91,6 +97,19 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             result = picture.composited(over: result)
         }
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
+    }
+
+    /// The part of a picture Ken Burns shows at a moment: a smaller window of the same shape,
+    /// which is then drawn in the item's box as usual, so the box stays put while the picture
+    /// moves inside it.
+    static func kenBurns(_ image: CIImage, _ kenBurns: KenBurns, progress: Double) -> CIImage {
+        let e = image.extent
+        let f = kenBurns.frame(at: progress)
+        guard f.scale > 1, e.width.isFinite, e.height.isFinite else { return image }
+        let w = e.width / f.scale, h = e.height / f.scale
+        // focusY runs down from the top; Core Image's y runs up.
+        let window = CGRect(x: e.minX + (e.width - w) * f.focusX, y: e.minY + (e.height - h) * (1 - f.focusY), width: w, height: h)
+        return image.cropped(to: window)
     }
 
     /// A picture cut to its shape's box (centred) and given rounded corners: outside them it's

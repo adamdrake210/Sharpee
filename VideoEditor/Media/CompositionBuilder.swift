@@ -331,7 +331,7 @@ nonisolated enum CompositionBuilder {
                     guard !layer.kind.isAudio else { continue }
                     overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: kCMPersistentTrackID_Invalid,
                                           still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey,
-                                          depth: depth, shape: item.shape))
+                                          depth: depth, shape: item.shape, kenBurns: item.kenBurns))
                     continue
                 }
                 // What plays when: normally one stretch from the item's in-point (the start of the
@@ -383,7 +383,7 @@ nonisolated enum CompositionBuilder {
                                               orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey,
                                               blur: item.blur?.radius, masks: item.blur == nil ? nil : masks[id],
                                               sourceOffset: offset.seconds + file.pictureDelay - start.seconds,
-                                              depth: depth, shape: item.shape))
+                                              depth: depth, shape: item.shape, kenBurns: item.kenBurns))
                     }
                 }
             }

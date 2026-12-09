@@ -619,6 +619,20 @@ enum LaunchOptions {
             app.session.selection = .item(item.id)
             if let t = app.session.resolved.itemTimes[item.id]?.start { app.session.seek(to: t + 2) }
         }
+        // -testLayerKenBurns "panRight,1.4[,0.9]": gives the first image or video on a picture layer that
+        // Ken Burns (inspector ▸ Animation), selects it and moves the playhead to that point of it (0…1).
+        if let parts = defaults.string(forKey: "testLayerKenBurns")?.split(separator: ","), let first = parts.first,
+           let kind = KenBurns.Kind(rawValue: String(first)),
+           var item = app.session.video.layers.filter({ !$0.kind.isAudio }).flatMap(\.items).first(where: {
+               if case .media = $0.content { true } else { false } }) {
+            let id = item.id
+            app.session.selection = .item(id)
+            item.kenBurns = KenBurns(kind: kind, amount: parts.count > 1 ? Double(parts[1]) ?? 1.2 : 1.2)
+            app.session.updateItem(item, label: "Ken Burns")
+            if parts.count > 2, let at = Double(parts[2]), let span = app.session.resolved.itemTimes[id] {
+                app.session.seek(to: span.start + (span.end - span.start) * at)
+            }
+        }
         // -testArrowKeys "123,123,125S": after -testSelectMedia, presses ← ← ⇧↓ (key codes; S = with
         // ⇧) as real key events in this app, so the arrow-key nudge is tested the way a press goes.
         if let keys = defaults.string(forKey: "testArrowKeys"), let window = NSApp.windows.first(where: { $0.isVisible }) {

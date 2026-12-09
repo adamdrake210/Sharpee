@@ -532,6 +532,9 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// A video on a layer whose picture isn't shown, only heard (the "Screen only" layout:
     /// the camera's microphone still plays). nil = shown.
     public var hidesPicture: Bool?
+    /// Ken Burns (FX-004) on an image or video on a layer: a slow zoom or pan inside its box,
+    /// over the time it shows. nil = still.
+    public var kenBurns: KenBurns?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {
