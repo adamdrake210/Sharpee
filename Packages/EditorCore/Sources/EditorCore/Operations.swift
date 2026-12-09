@@ -49,6 +49,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setVoiceCleanup(SourceID, VoiceCleanup?)                   // AUD-002/003: Studio Sound, compressor; nil = off
     case setPictureDelay(SourceID, Double?)                         // "Fix sync": picture late by this many seconds; nil = in sync
     case setSourceLocation(SourceID, MediaLocation)                 // a file found again (Locate…) or copied into the project
+    case renameSource(SourceID, String)                             // a take renamed in the library sidebar
     case insertScene(VideoID, Segment, at: Double)                  // LIB-001: media dropped between scenes
     case replaceScene(VideoID, SegmentID, Segment)                  // LIB-001: media dropped onto a blank scene
     /// Pasted or combo scenes (QUICK-001, FLOW-001): the pieces of a scene, with their look and
@@ -322,6 +323,12 @@ extension Project {
             guard let i = sources.firstIndex(where: { $0.id == id }) else { throw EditError.unknownSource }
             guard !sources[i].isBlank else { throw EditError.unknownSource }
             sources[i].location = location
+
+        case .renameSource(let id, let name):
+            guard let i = sources.firstIndex(where: { $0.id == id }) else { throw EditError.unknownSource }
+            let clean = name.trimmingCharacters(in: .whitespaces)
+            guard !clean.isEmpty else { throw EditError.emptyText }
+            sources[i].name = clean
 
         case .insertScene(let videoID, let segment, let time):
             guard source(segment.source) != nil else { throw EditError.unknownSource }

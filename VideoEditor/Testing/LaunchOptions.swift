@@ -514,6 +514,11 @@ enum LaunchOptions {
             }
             app.session.applyLayout(layout)
         }
+        // -testRenameTake "Take 1=Intro": renames that take as Rename… in the Takes list does.
+        if let spec = defaults.string(forKey: "testRenameTake")?.split(separator: "=", maxSplits: 1), spec.count == 2,
+           let take = app.session.takes.first(where: { $0.name == spec[0] }) {
+            app.session.renameTake(take, to: String(spec[1]))
+        }
         // -testTeleprompter "script" [-testTeleprompterHeard "words said"]: shows the teleprompter
         // with that script (saved with the project), without the recorder or its camera, and
         // follows those words as if heard. (No microphone, so speech recognition isn't asked for.)

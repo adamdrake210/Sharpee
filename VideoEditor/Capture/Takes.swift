@@ -6,8 +6,10 @@ import EditorCore
 /// Screen & Camera take). Undoing a recording takes it out of the video but leaves its files, so
 /// this list is how a take is never lost: it can be put back from the library sidebar.
 struct Take: Identifiable, Hashable {
-    /// "Take 3".
+    /// "Take 3": the start of its file names, which never change (it's the take's id).
     let name: String
+    /// What it's called in the list: "Take 3", or the name it was given (Rename…).
+    var title: String
     let mode: Recorder.Mode
     /// The picture and voice files, in the order `placeTake` wants them (screen before camera).
     let files: [URL]
@@ -50,6 +52,7 @@ enum TakeList {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: folder.path) else { return [] }
         let saved = savedModes(in: folder)
+        let given = titles(in: folder)
         return group(names).map { name, files -> Take in
             let urls = files.map { folder.appending(path: $0) }
             let sound = urls.first { $0.deletingPathExtension().lastPathComponent.hasSuffix(" computer sound") }
@@ -60,7 +63,7 @@ enum TakeList {
             }
             let main = urls.filter { $0 != sound }.sorted { rank($0) < rank($1) }
             let date = main.compactMap { (try? $0.resourceValues(forKeys: [.creationDateKey]))?.creationDate }.min() ?? .distantPast
-            return Take(name: name, mode: mode(of: files, saved: saved[name]), files: main, computerSound: sound, date: date)
+            return Take(name: name, title: given[name] ?? name, mode: mode(of: files, saved: saved[name]), files: main, computerSound: sound, date: date)
         }
         .filter { !$0.files.isEmpty }
         .sorted { $0.date != $1.date ? $0.date > $1.date : $0.name.localizedStandardCompare($1.name) == .orderedDescending }
@@ -88,6 +91,34 @@ enum TakeList {
         try? JSONEncoder().encode(modes).write(to: modesFile(folder))
     }
 
+    // MARK: Names given to takes
+
+    /// Kept in `recordings/take-names.json` ({"Take 3": "Intro"}). Only the name shown changes:
+    /// the files keep theirs, as the project finds them by those.
+    private static func namesFile(_ folder: URL) -> URL { folder.appending(path: "take-names.json") }
+
+    static func titles(in folder: URL) -> [String: String] {
+        guard let data = try? Data(contentsOf: namesFile(folder)),
+              let names = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return names
+    }
+
+    /// Gives a take a name (nil: back to "Take N").
+    static func setTitle(_ title: String?, for take: String, in folder: URL) {
+        var names = titles(in: folder)
+        names[take] = title
+        try? JSONEncoder().encode(names).write(to: namesFile(folder))
+    }
+
+    /// The name a recorded file goes by in the project: "Take 3 camera", or "Intro camera" once
+    /// Take 3 is called "Intro".
+    static func displayName(of file: URL) -> String {
+        let stem = file.deletingPathExtension().lastPathComponent
+        let take = takeName(of: file)
+        guard let title = titles(in: file.deletingLastPathComponent())[take], stem.hasPrefix(take) else { return stem }
+        return title + stem.dropFirst(take.count)
+    }
+
     /// "Take 3 screen" → "Take 3".
     static func takeName(of file: URL) -> String {
         let stem = file.deletingPathExtension().lastPathComponent
@@ -99,7 +130,25 @@ extension EditorSession {
     var recordingsFolder: URL? { packageURL?.appending(path: "recordings") }
 
     /// Everything recorded in this project, newest first.
-    var takes: [Take] { recordingsFolder.map(TakeList.takes(in:)) ?? [] }
+    var takes: [Take] {
+        _ = takeNamesVersion   // redraw when one is renamed
+        return recordingsFolder.map(TakeList.takes(in:)) ?? []
+    }
+
+    /// Renames a take: the name in the Takes list, and its recordings in the project (Media, the
+    /// timeline), as one edit. The files keep their names.
+    func renameTake(_ take: Take, to newName: String) {
+        guard let folder = recordingsFolder else { return }
+        let clean = newName.trimmingCharacters(in: .whitespaces)
+        guard !clean.isEmpty, clean != take.title else { return }
+        TakeList.setTitle(clean == take.name ? nil : clean, for: take.name, in: folder)
+        takeNamesVersion += 1
+        let ops = (take.files + [take.computerSound].compactMap { $0 }).compactMap { url -> EditOperation? in
+            guard let source = source(recordedAt: url) else { return nil }
+            return .renameSource(source.id, TakeList.displayName(of: url))
+        }
+        if !ops.isEmpty { perform(ops, label: "Rename \"\(take.title)\"") }
+    }
 
     /// The project's source for a recorded file, if it has one.
     func source(recordedAt url: URL) -> SourceMedia? {

@@ -60,7 +60,7 @@ struct LibrarySidebar: View {
                         if takes.isEmpty {
                             Text("Nothing recorded yet (⌘⇧R)").foregroundStyle(.secondary).font(.system(size: 12))
                         }
-                        ForEach(takes.filter { matches($0.name) }) { take in
+                        ForEach(takes.filter { matches($0.title) }) { take in
                             TakeRow(session: session, take: take)
                         }
                     } label: {
@@ -509,6 +509,8 @@ struct TakeRow: View {
     let session: EditorSession
     let take: Take
     @State private var length: String?
+    @State private var renaming = false
+    @State private var newName = ""
 
     var body: some View {
         let used = session.videos(using: take)
@@ -516,7 +518,7 @@ struct TakeRow: View {
         HStack(spacing: 8) {
             Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel)).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(take.name).font(.system(size: 12.5)).lineLimit(1)
+                Text(take.title).font(.system(size: 12.5)).lineLimit(1)
                 Text([take.mode.name, length, take.date.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }
                         .joined(separator: " · "))
                     .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
@@ -547,7 +549,15 @@ struct TakeRow: View {
                     Button("On a Layer at the Playhead") { session.placeTakeAgain(take, asScene: false) }
                 }
             }
+            Button("Rename…") { newName = take.title; renaming = true }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(take.files) }
+        }
+        .alert("Rename Take", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Rename") { session.renameTake(take, to: newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Its recordings in this project take the new name too. The files keep theirs.")
         }
     }
 

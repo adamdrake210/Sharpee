@@ -63,6 +63,37 @@ import EditorCore
         #expect(session.videos(using: take).isEmpty)        // the file is still listed, as not used
         #expect(session.takes.count == 1)
     }
+
+    /// Renaming a take: the list shows the new name, its recordings in the project take it (with
+    /// " screen"/" camera" kept), the files keep theirs, and it's found again after a reopen.
+    @Test func aTakeCanBeRenamed() throws {
+        let session = try savedSession(Project.empty(name: "Rename take test"))
+        defer { removeProject(session) }
+        let folder = try #require(session.recordingsFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["Take 2 screen.mov", "Take 2 camera.mov"] { try Data([1]).write(to: folder.appending(path: name)) }
+        let screen = SourceMedia(name: "Take 2 screen", location: .recorded(relativePath: "recordings/Take 2 screen.mov"), kind: .screen,
+                                 duration: 5, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        session.perform([.addSource(screen)], label: "Record")
+        let take = try #require(session.takes.first)
+        #expect(take.title == "Take 2")
+
+        session.renameTake(take, to: "  Intro ")
+        #expect(session.takes.map(\.title) == ["Intro"])
+        #expect(session.takes.map(\.name) == ["Take 2"])                       // still the same take
+        #expect(session.project.source(screen.id)?.name == "Intro screen")
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "Take 2 camera.mov").path))
+        #expect(TakeList.displayName(of: folder.appending(path: "Take 2 camera.mov")) == "Intro camera")
+        #expect(TakeList.takes(in: folder).first?.title == "Intro")              // kept on disk
+
+        // An empty name changes nothing; the old name puts it back to "Take 2".
+        session.renameTake(try #require(session.takes.first), to: "  ")
+        #expect(session.takes.first?.title == "Intro")
+        session.renameTake(try #require(session.takes.first), to: "Take 2")
+        #expect(session.takes.first?.title == "Take 2")
+        #expect(TakeList.titles(in: folder).isEmpty)
+        #expect(session.project.source(screen.id)?.name == "Take 2 screen")
+    }
 }
 
 /// Regression: a take that finished and was then undone came up as "A recording didn't finish"

@@ -437,3 +437,11 @@ Running log of surprises and decisions made while building. Newest at the bottom
   recorder for live checks.
 - `AVCaptureSession.Preset.inputPriority` is iOS only; on the Mac, holding the camera's lock
   until the session runs is what keeps the chosen format.
+
+## Renaming takes (2026-12-09)
+- A take is its files ("Take 3 camera.mov"): the file name is how the Takes list groups them,
+  how a source finds its file (`.recorded(relativePath:)`), and how new takes are numbered. So a
+  rename doesn't touch the files: the name goes in `recordings/take-names.json` ({"Take 3":
+  "Intro"}) and the take's sources get `renameSource` ("Intro camera"), one undo step.
+- Undo puts the sources' names back but not the name in the list (it's a file outside the
+  project). Placing a renamed take again names its sources from the file, so they match.

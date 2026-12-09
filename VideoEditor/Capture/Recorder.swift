@@ -668,7 +668,7 @@ extension EditorSession {
                 // It lives inside the project (recordings/…), not referenced from elsewhere.
                 let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
                 source.location = .recorded(relativePath: relative)
-                source.name = url.deletingPathExtension().lastPathComponent
+                source.name = TakeList.displayName(of: url)   // "Take 3 camera", or the take's new name
                 if mode.usesScreen && i == 0 { source.kind = .screen }
                 sources.append(source)
             }
@@ -712,7 +712,7 @@ extension EditorSession {
                 source = try await MediaFiles.probe(url)
                 let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
                 source.location = .recorded(relativePath: relative)
-                source.name = url.deletingPathExtension().lastPathComponent
+                source.name = TakeList.displayName(of: url)   // "Take 3 camera", or the take's new name
                 source.kind = .audio
             }
             var ops = Recordings.voiceoverOperations(source, at: time, footageVolume: footage, video: videoID, project: project)

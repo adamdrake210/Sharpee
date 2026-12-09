@@ -311,6 +311,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   takes that were undone ("Not used"). Click to jump to it; right-click ▸ **Add to Timeline** to
   put it back. A take that finished and was undone no longer comes up as "A recording didn't
   finish" when the project opens.
+  Right-click ▸ **Rename…** to give a take a name ("Intro" instead of "Take 3"): its recordings
+  in the project (Media, the timeline) take the name too ("Intro camera"), as one undoable edit.
+  The files keep their names; the names live in `recordings/take-names.json`.
 - **Adding a take (or any project file) again:** in the sidebar's **Media** list, right-click it
   ▸ **Add to Timeline ▸ As a New Scene at the Playhead** (at the nearest scene boundary or word
   start, never mid-word) or **On a Layer at the Playhead**. Or drag it onto the timeline: onto

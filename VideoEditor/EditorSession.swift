@@ -258,6 +258,8 @@ final class EditorSession {
     /// Bumped when saved styles or the default change (they're kept in UserDefaults, which
     /// SwiftUI doesn't watch), so lists of styles redraw.
     var libraryVersion = 0
+    /// Bumped when a take is renamed (the names are kept in a file, which SwiftUI doesn't watch).
+    var takeNamesVersion = 0
     @ObservationIgnored var titleStyleCommit: Task<Void, Never>?
 
     // MARK: Export (background)
