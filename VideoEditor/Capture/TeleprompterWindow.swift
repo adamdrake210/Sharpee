@@ -11,7 +11,7 @@ final class TeleprompterWindow: NSObject, NSWindowDelegate {
 
     init(prompter: Teleprompter, onClose: @escaping () -> Void) {
         self.onClose = onClose
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 280),
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: Self.height),
                         styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         super.init()
@@ -31,12 +31,17 @@ final class TeleprompterWindow: NSObject, NSWindowDelegate {
         panel.contentView = NSHostingView(rootView: TeleprompterView(prompter: prompter))
         panel.delegate = self
         // Top middle of the screen, under the floating record control, unless moved before.
-        if !panel.setFrameUsingName("Teleprompter"), let screen = NSScreen.main {
+        // (The name changed with the default height, so an older, smaller saved frame is ignored.)
+        if !panel.setFrameUsingName(Self.frameName), let screen = NSScreen.main {
             let f = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: f.midX - 380, y: f.maxY - 70 - 280))
+            panel.setFrameOrigin(NSPoint(x: f.midX - 380, y: f.maxY - 70 - Self.height))
         }
-        panel.setFrameAutosaveName("Teleprompter")
+        panel.setFrameAutosaveName(Self.frameName)
     }
+
+    /// The default height: room for several sentences at the default text size.
+    static let height: CGFloat = 560
+    static let frameName = "Teleprompter2"
 
     func show() { panel.orderFrontRegardless() }
 
