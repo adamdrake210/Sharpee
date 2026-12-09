@@ -121,17 +121,35 @@ final class EditorSession {
         findUnplacedRecordings()
     }
 
-    /// Takes in the project's recordings folder that aren't in the project: a recording that
-    /// was interrupted (the app crashed or the Mac lost power). The file is playable up to the
-    /// last couple of seconds (REC-009); the window offers to add it.
+    /// Takes in the project's recordings folder that never finished: a recording that was
+    /// interrupted (the app crashed or the Mac lost power). The file is playable up to the last
+    /// couple of seconds (REC-009); the window offers to add it. A take that finished and was
+    /// then undone is just an unused take (Takes in the sidebar), not one of these.
     var unplacedRecordings: [URL] = []
 
     private func findUnplacedRecordings() {
         guard let packageURL else { return }
         let folder = packageURL.appending(path: "recordings")
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        let used = Set(project.sources.map(\.location.path))
-        unplacedRecordings = files.filter { $0.pathExtension.lowercased() == "mov" && !used.contains("recordings/" + $0.lastPathComponent) }
+        unplacedRecordings = Self.interruptedTakes(files, sources: project.sources, folder: folder)
+    }
+
+    /// The .mov files that aren't in the project and whose take never finished (`TakeList.remember`
+    /// notes every take that does).
+    static func interruptedTakes(_ files: [URL], sources: [SourceMedia], folder: URL) -> [URL] {
+        let used = Set(sources.map(\.location.path))
+        return files.filter {
+            $0.pathExtension.lowercased() == "mov" && !used.contains("recordings/" + $0.lastPathComponent)
+                && !TakeList.finished(TakeList.takeName(of: $0), in: folder)
+        }
+    }
+
+    /// "Leave It in the Folder": it stays a take (in Takes), and isn't asked about again.
+    func leaveUnplacedRecordings() {
+        if let folder = recordingsFolder {
+            for url in unplacedRecordings { TakeList.remember(.camera, take: TakeList.takeName(of: url), in: folder) }
+        }
+        unplacedRecordings = []
     }
 
     /// Adds the interrupted takes at the end of the video.

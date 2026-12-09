@@ -64,3 +64,17 @@ import EditorCore
         #expect(session.takes.count == 1)
     }
 }
+
+/// Regression: a take that finished and was then undone came up as "A recording didn't finish"
+/// every time the project opened (its file isn't in the project any more).
+@MainActor @Suite struct InterruptedTakeTests {
+    @Test func onlyTakesThatNeverFinishedCountAsInterrupted() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Interrupted-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let undone = folder.appending(path: "Take 1.mov"), crashed = folder.appending(path: "Take 2.mov")
+        TakeList.remember(.camera, take: "Take 1", in: folder)          // finished, then undone
+        let found = EditorSession.interruptedTakes([undone, crashed, folder.appending(path: "takes.json")], sources: [], folder: folder)
+        #expect(found == [crashed])
+    }
+}

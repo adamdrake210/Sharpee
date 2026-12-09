@@ -526,6 +526,12 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// A title's box width, as a fraction of the frame's width (`TitleStyle.widths`): the text
     /// wraps onto more lines to fit, and a box is drawn that wide. nil = as wide as the text.
     public var titleWidth: Double?
+    /// A video or image on a layer shown in a shape (a rounded or round camera bubble,
+    /// REC-006); nil = its own rectangle.
+    public var shape: PictureShape?
+    /// A video on a layer whose picture isn't shown, only heard (the "Screen only" layout:
+    /// the camera's microphone still plays). nil = shown.
+    public var hidesPicture: Bool?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {

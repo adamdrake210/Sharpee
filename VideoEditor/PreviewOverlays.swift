@@ -65,7 +65,7 @@ struct ItemOverlays: View {
             captionOverlay(item, captions: c, canvas: canvas)
         } else if case .title(let text, _) = item.content, let style = session.titleLook(item) {
             titleOverlay(item, text: text, style: style, kind: kind, canvas: canvas)
-        } else {
+        } else if item.hidesPicture != true {         // a hidden camera ("Screen only") has nothing to grab
             boxOverlay(item, kind: kind, canvas: canvas)
         }
     }
@@ -280,11 +280,12 @@ struct ItemOverlays: View {
         return a
     }
 
-    /// Height ÷ width of a media item's picture (16:9 if unknown).
+    /// Height ÷ width of a media item's picture as shown (its shape's box, e.g. 1 for a round
+    /// bubble; 16:9 if unknown).
     private func mediaAspect(_ item: Item) -> Double {
         guard case .media(let id, _) = item.content, let s = session.project.source(id),
-              s.pixelWidth > 0, s.pixelHeight > 0 else { return 9.0 / 16 }
-        return Double(s.pixelHeight) / Double(s.pixelWidth)
+              s.pixelWidth > 0, s.pixelHeight > 0 else { return item.shownAspect(picture: 9.0 / 16) }
+        return item.shownAspect(picture: Double(s.pixelHeight) / Double(s.pixelWidth))
     }
 
     /// The transform with the drag in progress applied.

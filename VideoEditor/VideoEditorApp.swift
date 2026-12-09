@@ -103,7 +103,7 @@ struct EditorRootView: View {
             .alert("A recording didn't finish", isPresented: Binding(get: { !session.unplacedRecordings.isEmpty },
                                                                   set: { if !$0 { session.unplacedRecordings = [] } })) {
                 Button("Add It at the End") { session.addUnplacedRecordings() }
-                Button("Leave It in the Folder", role: .cancel) { session.unplacedRecordings = [] }
+                Button("Leave It in the Folder", role: .cancel) { session.leaveUnplacedRecordings() }
             } message: {
                 Text("\(session.unplacedRecordings.map { $0.deletingPathExtension().lastPathComponent }.joined(separator: ", ")) was being recorded when the app stopped. Everything up to the last couple of seconds is saved.")
             }

@@ -157,11 +157,14 @@ struct OverlayContent: View {
         case .media:
             // The picture itself is drawn by the compositor (as in the export); this is just
             // the area to click and drag. Width = scale × the frame's width.
+            let height = width * aspect
             ZStack {
                 Rectangle().fill(Color.white.opacity(0.001))
-                if let ghost { Image(nsImage: ghost).resizable().opacity(0.9) }
+                if let ghost { Image(nsImage: ghost).resizable().scaledToFill().opacity(0.9) }
             }
-            .frame(width: width, height: width * aspect)
+            .frame(width: width, height: height)
+            // In its shape (a round or rounded camera bubble), like the compositor draws it.
+            .clipShape(RoundedRectangle(cornerRadius: (item.shape?.corners ?? 0) * min(width, height)))
         case .sound:
             EmptyView()
         }

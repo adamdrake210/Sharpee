@@ -347,3 +347,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
   take's mode in `recordings/takes.json`; takes from before it count as camera takes.
 - Putting a take back (or a file that's already a source, e.g. used in a Short) reuses the
   existing `SourceMedia` (`source(recordedAt:)`), so it isn't transcribed or cleaned up twice.
+
+## Camera layouts (REC-006, 2026-12-09)
+
+- **Layouts act on the camera item**, not on a scene "PiP" setting as the design doc sketched
+  (`PiPPreset`, `Segment.pip`): the shipped model already puts the camera on a layer, locked
+  to the take. A layout sets that item's transform, `shape` (`PictureShape`: a box aspect to
+  crop to + a corner radius) and `hidesPicture` (Screen only: the track still plays sound).
+- **Drawing:** `LayerOverlays.shaped` crops the picture to the box (centred) and multiplies
+  it by a `CIRoundedRectangleGenerator` mask; checked at 4K (radius 1080 px is still a circle).
+  The preview's handle box uses `Item.shownAspect`, so a circle's box is square.
+- **No "Side by side" yet:** the screen is the scene and scenes always fill the frame; it
+  would need a scene inset (or the screen on a layer).
+- The standard layout matches the old hard-coded bubble exactly (bottom right, 30% wide, 3%
+  margin) plus rounded corners, so existing tests and habits hold.

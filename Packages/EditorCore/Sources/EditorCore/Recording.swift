@@ -55,7 +55,7 @@ public struct RecordingClock: Sendable {
 public enum Recordings {
     /// The edit that puts a finished recording into a video at `time`.
     public static func placeOperations(_ source: SourceMedia, placement: RecordingPlacement, sound: RecordingSound,
-                                       at time: Double, video videoID: VideoID, project: Project) -> [EditOperation] {
+                                       at time: Double, video videoID: VideoID, project: Project, layout: CameraLayout = .standard) -> [EditOperation] {
         guard let video = project.video(videoID) else { return [] }
         let resolved = ResolvedVideo(project: project, video: video)
         let at = max(0, min(time, resolved.duration))
@@ -65,23 +65,24 @@ public enum Recordings {
             ops.append(.insertScene(videoID, Segment(source: source.id, range: TimeRange(0, source.duration)), at: at))
         case .layer:
             ops += layerOperations(source, sound: sound, span: TimeRange(at, at + source.duration),
-                                   video: video, resolved: resolved)
+                                   video: video, resolved: resolved, layout: layout)
         }
         return ops
     }
 
-    /// A recording as a layer item over `span`: a camera bubble in the bottom-right corner
-    /// (REC-006's default layout), on a free "Recordings" layer.
+    /// A recording as a layer item over `span`, on a free "Recordings" layer: a screen fills the
+    /// frame; a camera is laid out by `layout` (REC-006; by default a bubble bottom right).
     static func layerOperations(_ source: SourceMedia, sound: RecordingSound, span: TimeRange,
-                                video: Video, resolved: ResolvedVideo, bubble forceBubble: Bool = false) -> [EditOperation] {
+                                video: Video, resolved: ResolvedVideo, bubble forceBubble: Bool = false,
+                                layout: CameraLayout = .standard) -> [EditOperation] {
         var ops: [EditOperation] = []
         let aspect = source.pixelWidth > 0 ? Double(source.pixelHeight) / Double(source.pixelWidth) : 9.0 / 16
-        // A screen fills the frame; a camera is a bubble in the bottom-right corner.
-        let bubble = source.kind == .screen && !forceBubble ? Placement.fullScreen : Placement.bottomRight
-        var transform = bubble.transform(scale: 0.3, aspect: aspect, canvas: video.canvas)
-        if bubble == .fullScreen { transform = fitted(aspect: aspect, canvas: video.canvas) }
-        var item = Item(start: resolved.anchor(at: span.start), end: .absolute(0), content: .media(source.id, speechLocked: false),
-                        transform: transform)
+        var item = Item(start: resolved.anchor(at: span.start), end: .absolute(0), content: .media(source.id, speechLocked: false))
+        if source.kind == .screen && !forceBubble {
+            item.transform = fitted(aspect: aspect, canvas: video.canvas)
+        } else {
+            item = layout.apply(to: item, aspect: aspect, canvas: video.canvas)
+        }
         item.end = item.start.shifted(by: span.duration)
         if sound == .keepScene { item.volume = 0 }
         ops += insertOperations(item, video: video.id, kind: .video, newLayerName: "Recordings", during: span, resolved: resolved)
@@ -111,7 +112,7 @@ public enum Recordings {
     /// camera's file, so the bubble plays it; as a layer with "keep the scene's sound", neither does.
     public static func placeScreenAndCamera(screen: SourceMedia, camera: SourceMedia, placement: RecordingPlacement,
                                             sound: RecordingSound, at time: Double, video videoID: VideoID,
-                                            project: Project) -> [EditOperation] {
+                                            project: Project, layout: CameraLayout = .standard) -> [EditOperation] {
         guard let target = project.video(videoID) else { return [] }
         let placement = effective(placement, in: target)
         var ops = placeOperations(screen, placement: placement, sound: placement == .scene ? .both : sound,
@@ -128,7 +129,7 @@ public enum Recordings {
         var cameraSound = sound
         if placement == .scene { cameraSound = .both }          // the take's own voice
         let cameraOps = layerOperations(camera, sound: cameraSound, span: TimeRange(start, start + camera.duration),
-                                        video: video, resolved: resolved, bubble: true)
+                                        video: video, resolved: resolved, bubble: true, layout: layout)
         // The bubble stays with the screen's footage wherever it goes (TakeCompanions.swift).
         return ops + lockingCompanion(cameraOps, companion: camera, take: screen.id, project: after, video: videoID)
     }

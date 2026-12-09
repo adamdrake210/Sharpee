@@ -20,9 +20,8 @@ struct MediaInspector: View {
     }
     /// Height ÷ width of the picture, as a fraction of the frame (for centring).
     private var heightPerWidth: Double {
-        guard let s = source, s.pixelWidth > 0 else { return 9.0 / 16 }
         let canvas = session.video.canvas
-        return Double(s.pixelHeight) / Double(s.pixelWidth) * Double(canvas.width) / Double(canvas.height)
+        return item.shownAspect(picture: session.pictureAspect(item)) * Double(canvas.width) / Double(canvas.height)
     }
 
     var body: some View {
@@ -44,6 +43,8 @@ struct MediaInspector: View {
                     if hasSound, isVisual, let source, source.kind != .image {
                         SyncSection(session: session, source: source)
                     }
+                    // A camera over a screen recording: bubble, circle, full frame… (REC-006).
+                    if isVisual, session.canUseLayout(item) { LayoutSection(session: session, item: item) }
                     if isVisual, source?.kind.canBlurBackground == true { blurSection }
                     if isVisual {
                     InspectorSection(title: "Green screen") {

@@ -331,7 +331,7 @@ nonisolated enum CompositionBuilder {
                     guard !layer.kind.isAudio else { continue }
                     overlays.append(.init(time: CMTimeRange(start: start, duration: length), trackID: kCMPersistentTrackID_Invalid,
                                           still: still, orientation: .up, transform: item.transform, chromaKey: item.chromaKey,
-                                          depth: depth))
+                                          depth: depth, shape: item.shape))
                     continue
                 }
                 // What plays when: normally one stretch from the item's in-point (the start of the
@@ -374,7 +374,8 @@ nonisolated enum CompositionBuilder {
                             shaped[track.trackID, default: (track, [])].items.append((CMTimeRange(start: start, duration: length), volume, points))
                         }
                     }
-                    if trackID != kCMPersistentTrackID_Invalid {
+                    // "Screen only" layout: the camera is heard (its track's sound) but not seen.
+                    if trackID != kCMPersistentTrackID_Invalid, item.hidesPicture != true {
                         // Background blur: the strength, the recording's prepared outlines (if
                         // made yet), and how to turn composition time into recording time (the
                         // picture is taken `pictureDelay` later in the file, see insertPicture).
@@ -382,7 +383,7 @@ nonisolated enum CompositionBuilder {
                                               orientation: file.orientation, transform: item.transform, chromaKey: item.chromaKey,
                                               blur: item.blur?.radius, masks: item.blur == nil ? nil : masks[id],
                                               sourceOffset: offset.seconds + file.pictureDelay - start.seconds,
-                                              depth: depth))
+                                              depth: depth, shape: item.shape))
                     }
                 }
             }

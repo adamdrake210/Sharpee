@@ -77,7 +77,11 @@ enum TakeList {
         return raw.compactMapValues(Recorder.Mode.init(rawValue:))
     }
 
-    /// Notes the mode of a new take, so the list knows a screen-only "Take N.mov" from a camera one.
+    /// Whether a take finished recording (its mode was noted when it was placed).
+    static func finished(_ name: String, in folder: URL) -> Bool { savedModes(in: folder)[name] != nil }
+
+    /// Notes the mode of a new take, so the list knows a screen-only "Take N.mov" from a camera one,
+    /// and that it finished (an interrupted recording never gets here).
     static func remember(_ mode: Recorder.Mode, take name: String, in folder: URL) {
         var modes = savedModes(in: folder).mapValues(\.rawValue)
         modes[name] = mode.rawValue

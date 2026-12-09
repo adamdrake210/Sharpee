@@ -19,14 +19,12 @@ struct LibrarySidebar: View {
     @State private var titleStylesExpanded = true
     @State private var captionStylesExpanded = true
     @State private var animationsExpanded = false
+    @State private var layoutsExpanded = true
     @State private var expandedKinds: Set<MediaLibrary.Kind> = [.video, .image]
     @State private var dropTargeted = false
     private let library = MediaLibrary.shared
 
     private let comboStore = ComboStore.shared
-    private let otherSections: [(name: String, symbol: String, count: Int)] = [
-        ("Layouts", "rectangle.split.2x1", 4),
-    ]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -127,12 +125,14 @@ struct LibrarySidebar: View {
                     } label: {
                         LibrarySectionRow(name: "Text animations", symbol: "wand.and.sparkles", count: TextAnimationLibrary.all.count)
                     }
-                    ForEach(otherSections, id: \.name) { section in
-                        DisclosureGroup {
-                            Text("Coming with the library").foregroundStyle(.secondary).font(.system(size: 12))
-                        } label: {
-                            LibrarySectionRow(name: section.name, symbol: section.symbol, count: section.count)
+                    // Camera layouts (REC-006): how the camera shows over a screen recording.
+                    DisclosureGroup(isExpanded: $layoutsExpanded) {
+                        let _ = session.libraryVersion
+                        ForEach(CameraLayoutLibrary.all.filter { matches($0.name) }, id: \.name) { layout in
+                            CameraLayoutRow(session: session, layout: layout)
                         }
+                    } label: {
+                        LibrarySectionRow(name: "Layouts", symbol: "rectangle.inset.bottomright.filled", count: CameraLayoutLibrary.all.count)
                     }
                 } header: {
                     HStack {

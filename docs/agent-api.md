@@ -166,7 +166,8 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
   comes in and goes out, e.g. "Pop": pop in, fade out). `list_library` lists them; `add_media`,
   `insert_combo`, `add_title` (`style`, `animation`), `add_captions` (`style`) and `update_item`
   (`animation`, `caption_style`) use them by name. `save_to_library` turns a stretch of the open
-  video into a library clip (e.g. an intro to reuse).
+  video into a library clip (e.g. an intro to reuse). **Layouts** say how a camera on a layer
+  shows over a screen recording (bubble, circle, full frame, hidden): `update_item` `layout`.
 
 ### Undo and History
 
@@ -374,7 +375,7 @@ Reads one of the user's editing skills in full. Read the matching skill before t
 
 ### `list_library`
 
-The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles and text animations (how titles come in and go out).
+The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles, text animations (how titles come in and go out) and camera layouts (how a camera on a layer shows over a screen recording).
 
 No arguments.
 
@@ -414,6 +415,7 @@ Changes an item on a layer (from get_overview): its time, place, size, text, vol
 | `caption_style` | string |  | A captions item's style, by name (see list_library) |
 | `end` | number |  | New end, seconds |
 | `id` | string | yes | Item id |
+| `layout` | string (`Screen + bubble`, `Screen + circle`, `Large bubble`, `Bubble top right`, `Bubble bottom left`, `Camera only`, `Screen only`, or a saved one) |  | A camera video's layout: a bubble in a corner (rounded or circle), full frame, or hidden with its sound still playing (Screen only) |
 | `position` | string (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`, `full_screen`) |  | Move an image or video to this spot |
 | `scale` | number |  | Width as a fraction of the frame's width |
 | `stack` | string (`forward`, `back`, `to_front`, `to_back`) |  | Move the item's layer one step forward or back, or to the front or back |

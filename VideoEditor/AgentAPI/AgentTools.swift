@@ -117,7 +117,7 @@ enum AgentTools {
                  properties: ["name": string("Skill name")], required: ["name"],
                  status: { "Reading the skill \($0["name"] as? String ?? "")…" }),
             Tool(name: "list_library",
-                 description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles and text animations (how titles come in and go out).",
+                 description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles, text animations (how titles come in and go out) and camera layouts (how a camera on a layer shows over a screen recording).",
                  properties: [:],
                  status: { _ in "Looking in the library…" }),
             Tool(name: "add_media",
@@ -151,6 +151,7 @@ enum AgentTools {
                               "text": string("New text of a title"),
                               "animation": ["type": "string", "enum": TextAnimationLibrary.all.map(\.name), "description": "A title's text animation (how it comes in and goes out)"],
                               "caption_style": string("A captions item's style, by name (see list_library)"),
+                              "layout": ["type": "string", "enum": CameraLayoutLibrary.all.map(\.name), "description": "A camera video's layout: a bubble in a corner (rounded or circle), full frame, or hidden with its sound still playing (Screen only)"],
                               "volume": number("Sound level 0–2"),
                               "stack": ["type": "string", "enum": StackChoice.allCases.map(\.rawValue),
                                         "description": "Move the item's layer one step forward or back, or to the front or back"]],
@@ -477,7 +478,8 @@ enum AgentTools {
         let combos = ComboStore.shared.combos.map { ["name": $0.name, "contains": $0.summary] }
         return ["media": media, "combos": combos, "title_styles": TitleLibrary.all.map(\.name),
                 "caption_styles": CaptionLibrary.all.map(\.name),
-                "text_animations": TextAnimationLibrary.all.map { ["name": $0.name, "does": $0.summary] }]
+                "text_animations": TextAnimationLibrary.all.map { ["name": $0.name, "does": $0.summary] },
+                "layouts": CameraLayoutLibrary.all.map { ["name": $0.name, "does": $0.summary] }]
     }
 
     // MARK: Editing
@@ -614,6 +616,13 @@ enum AgentTools {
             let template = try findAnimation(name)
             item.animateIn = template.animateIn
             item.animateOut = template.animateOut
+        }
+        if let name = args["layout"] as? String {
+            guard s.canUseLayout(item) else { throw Failure("layout is for a camera or other video on a layer.") }
+            guard let layout = CameraLayoutLibrary.layout(named: name) else {
+                throw Failure("No layout called \"\(name)\". They are: \(CameraLayoutLibrary.all.map(\.name).joined(separator: ", ")).")
+            }
+            item = layout.apply(to: item, aspect: s.pictureAspect(item), canvas: s.video.canvas)
         }
         if let name = args["caption_style"] as? String {
             guard case .captions(var c) = item.content else { throw Failure("caption_style is for captions items.") }

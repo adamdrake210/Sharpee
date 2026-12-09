@@ -489,6 +489,24 @@ enum LaunchOptions {
             app.session.seek(to: Double(defaults.string(forKey: "testAddToTimelineAt") ?? "") ?? app.session.resolved.duration)
             app.session.addToTimeline(source, asScene: defaults.string(forKey: "testAddToTimelineAs") != "layer")
         }
+        // -testLayout "Screen + circle": uses that library layout on the selected camera (e.g.
+        // one just added with -testAddToTimeline … -testAddToTimelineAs layer), or else on the
+        // camera of the newest take in the video (playhead 1 s into it), as clicking it in Layouts does.
+        if let name = defaults.string(forKey: "testLayout"), let layout = CameraLayoutLibrary.layout(named: name) {
+            try? await Task.sleep(for: .seconds(1))
+            let added = defaults.string(forKey: "testAddToTimeline").flatMap { name in
+                app.session.video.layers.flatMap(\.items).last { item in
+                    if case .media(let id, _) = item.content { app.session.project.source(id)?.name == name } else { false }
+                }
+            }
+            if let added {
+                app.session.selection = .item(added.id)
+                app.session.seek(to: (app.session.resolved.itemTimes[added.id]?.start ?? 0) + 1)
+            } else if let t = app.session.takes.lazy.compactMap({ app.session.firstTime(of: $0) }).first {
+                app.session.seek(to: t + 1)
+            }
+            app.session.applyLayout(layout)
+        }
         // -testImageSearch "devil" [-testImageSearchAt 12]: opens Insert Image… there and searches.
         if defaults.string(forKey: "testImageSearch") != nil {
             app.session.openImageSearch(at: defaults.object(forKey: "testImageSearchAt") as? Double ?? Double(defaults.string(forKey: "testImageSearchAt") ?? ""))

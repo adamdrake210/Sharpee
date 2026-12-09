@@ -282,6 +282,17 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   are remembered. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It
   into the Scene**. In an empty video (no scenes yet) a take always becomes the video,
   whatever is chosen.
+- **Layouts** (Library ▸ Layouts): how the camera shows over a screen recording. Screen +
+  bubble (the default: rounded, bottom right), Screen + circle, Large bubble, Bubble top right,
+  Bubble bottom left, Camera only (full frame) and Screen only (the camera's picture hidden, its
+  microphone still heard). Click one to use it on the selected camera, or the camera bubble at
+  the playhead; right-click ▸ **Use for New Recordings** (★) for new takes. A camera on a layer
+  also has **Layout** in its inspector: the layout, Shape (Rounded / Circle / Square), Corner,
+  and **Save Layout to Library…** after moving or resizing it by hand.
+- **Takes** (This project ▸ Takes): everything recorded in the project, newest first, even
+  takes that were undone ("Not used"). Click to jump to it; right-click ▸ **Add to Timeline** to
+  put it back. A take that finished and was undone no longer comes up as "A recording didn't
+  finish" when the project opens.
 - **Adding a take (or any project file) again:** in the sidebar's **Media** list, right-click it
   ▸ **Add to Timeline ▸ As a New Scene at the Playhead** (at the nearest scene boundary or word
   start, never mid-word) or **On a Layer at the Playhead**. Or drag it onto the timeline: onto

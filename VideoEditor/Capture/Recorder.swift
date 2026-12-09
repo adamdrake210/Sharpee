@@ -635,9 +635,11 @@ extension EditorSession {
             var ops: [EditOperation]
             if mode == .screenAndCamera, sources.count == 2 {
                 ops = Recordings.placeScreenAndCamera(screen: sources[0], camera: sources[1], placement: placement,
-                                                      sound: sound, at: time, video: videoID, project: project)
+                                                      sound: sound, at: time, video: videoID, project: project,
+                                                      layout: CameraLayoutLibrary.defaultLayout)
             } else if let take = sources.first {
-                ops = Recordings.placeOperations(take, placement: placement, sound: sound, at: time, video: videoID, project: project)
+                ops = Recordings.placeOperations(take, placement: placement, sound: sound, at: time, video: videoID, project: project,
+                                                 layout: CameraLayoutLibrary.defaultLayout)
             } else { return }
             ops += try await computerSoundOperations(computerSound, at: time, take: sources.first?.id, after: ops)
             let name = sources.first.map { $0.name.replacingOccurrences(of: " screen", with: "") } ?? "Take"

@@ -32,6 +32,8 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         /// Its layer's place in the stack (index in `Video.layers`, back to front), so text on
         /// other layers can be drawn between them (QUICK-010).
         var depth: Int = 0
+        /// Cut to a box with rounded corners, e.g. a round camera bubble (REC-006 layouts).
+        var shape: PictureShape? = nil
     }
 
     /// Back to front.
@@ -74,6 +76,7 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
                 continue
             }
             if let key = o.chromaKey { picture = ChromaKeyFilter.apply(key, to: picture) }
+            if let shape = o.shape { picture = Self.shaped(picture, shape) }
             // Scale to its width on the frame, and place its top-left corner (the model's y
             // runs down; Core Image's runs up).
             let e = picture.extent
@@ -88,6 +91,35 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             result = picture.composited(over: result)
         }
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
+    }
+
+    /// A picture cut to its shape's box (centred) and given rounded corners: outside them it's
+    /// see-through.
+    static func shaped(_ image: CIImage, _ shape: PictureShape) -> CIImage {
+        var picture = image
+        var e = picture.extent
+        if let aspect = shape.aspect, aspect > 0 {
+            if e.height / e.width > aspect {
+                let h = e.width * aspect
+                e = CGRect(x: e.minX, y: e.midY - h / 2, width: e.width, height: h)
+            } else {
+                let w = e.height / aspect
+                e = CGRect(x: e.midX - w / 2, y: e.minY, width: w, height: e.height)
+            }
+            picture = picture.cropped(to: e)
+        }
+        guard shape.corners > 0 else { return picture }
+        // A white rounded rectangle as the mask: the picture shows where it's white.
+        let mask = CIFilter.roundedRectangleGenerator()
+        mask.extent = e
+        mask.radius = Float(shape.corners * min(e.width, e.height))
+        mask.color = .white
+        guard let maskImage = mask.outputImage else { return picture }
+        let blend = CIFilter.blendWithMask()
+        blend.inputImage = picture
+        blend.backgroundImage = CIImage.empty()
+        blend.maskImage = maskImage
+        return blend.outputImage?.cropped(to: e) ?? picture
     }
 }
 
