@@ -35,8 +35,14 @@ final class AppState {
            let project = try? ProjectStore.load(from: URL(fileURLWithPath: path)) {
             session = EditorSession(project: project, package: URL(fileURLWithPath: path))
             session.reattachTakeCompanions()
+            session.copySourcesOffCards()
         } else {
             session = EditorSession.sample()
+        }
+        // A drive connected (a camera, a card, an external disk): files that were missing may
+        // be back, and anything still used straight off a card is copied in.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didMountNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.session.mediaDriveConnected() }
         }
         // The agent API (AI-002): agents edit whichever project is open.
         AgentServer.shared.app = self
@@ -165,7 +171,7 @@ final class AppState {
         defer { importing = false }
         var ops: [EditOperation] = []
         for url in urls {
-            do { ops.append(.appendMedia(session.videoID, try await MediaFiles.probe(url))) }
+            do { ops.append(.appendMedia(session.videoID, try await session.bringIn(url))) }
             catch { session.lastError = error.localizedDescription }
         }
         guard !ops.isEmpty else { return }
@@ -212,8 +218,17 @@ final class AppState {
         defer { importing = false }
         var project = Project.empty(name: urls[0].deletingPathExtension().lastPathComponent)
         do {
-            for url in urls { try project.apply(.appendMedia(project.videos[0].id, try await MediaFiles.probe(url))) }
+            // (The package first: files on a camera card are copied into it.)
             let package = try Self.newPackageURL(named: project.name)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            do {
+                for url in urls {
+                    try project.apply(.appendMedia(project.videos[0].id, try await MediaFiles.probeForProject(url, package: package)))
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: package)
+                throw error
+            }
             try ProjectStore.save(project, to: package)
             show(EditorSession(project: project, package: package))
         } catch {
@@ -225,6 +240,7 @@ final class AppState {
         session.close()               // stops its playback and background jobs
         session = newSession
         session.reattachTakeCompanions()
+        session.copySourcesOffCards()           // anything still used straight off a camera card
         showingHome = false
         if let url = newSession.packageURL, !Self.isRunningTests {
             UserDefaults.app.set(url.path, forKey: Self.lastProjectKey)

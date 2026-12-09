@@ -397,3 +397,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
   30.00003 fps fix was needed too, but on its own changed nothing visible.
 - `CameraFormatTests.theChosenFormatSurvivesStarting` checks this with whatever external
   camera is plugged in (skipped without one); it fails on the old code with the Osmo.
+
+## Camera cards and missing files (2026-12-09)
+- Adam imported a clip straight off the Osmo Pocket (mounted as `/Volumes/Pocket4P`), then
+  plugged the Osmo in as a webcam: the card vanished and the scene went black and silent.
+  Files on a card are now copied into `media/` (`MediaFiles.isOnCard`: `volumeIsRemovable`,
+  or a `DCIM` folder under `/Volumes/`; an external SSD isn't removable, so it stays referenced).
+- The copy is chunked (8 MB) to a `.partial` file, then renamed, so a card pulled mid-copy never
+  leaves a half file under the real name; a same-name, same-size copy is reused.
+- `PlaybackEngine` cached opened files by source id only, so a source whose file moved kept
+  playing the old file; it now remembers each one's `MediaLocation` and reopens on a change.
+  A mounted drive calls `playback.update`, so missing files come back without an edit.
+- The take that "disappeared" was recorded As a layer with "Keep the scene's sound" (both
+  remembered from before): a small bubble with the voice muted, over the missing clip. The
+  recorder now shows that choice under the picture and on the Record button, and warns in orange.

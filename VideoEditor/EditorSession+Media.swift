@@ -39,11 +39,11 @@ extension EditorSession {
             let source: SourceMedia
             // (Matched by where its file is now, so a take in the project's recordings folder,
             // dragged from the sidebar, is found too and keeps its transcript.)
-            if let existing = project.sources.first(where: { $0.location.path == url.path
-                || MediaFiles.url(for: $0, package: packageURL)?.standardizedFileURL.path == url.standardizedFileURL.path }) {
+            // (A card's file added again finds its copy in the project.)
+            if let existing = existingSource(for: url) ?? project.sources.first(where: { $0.location.path == url.path }) {
                 source = existing
             } else {
-                do { source = try await MediaFiles.probe(url) } catch { lastError = error.localizedDescription; continue }
+                do { source = try await bringIn(url) } catch { lastError = error.localizedDescription; continue }
                 ops.append(.addSource(source))
             }
             let length = kind == .image ? Self.stillSeconds : source.duration

@@ -199,6 +199,7 @@ struct JobsIndicator: View {
             list.append(("Studio Sound · \(session.project.source(id)?.name ?? "recording")", p))
         }
         if let p = session.exportJob.progress { list.append(("Exporting · \(session.project.name)", p)) }
+        for (name, p) in session.copyingMedia.sorted(by: { $0.key < $1.key }) { list.append(("Copying off the card · \(name)", p)) }
         if let s = session.savingToLibrary { list.append(("Saving to library · \(s.name)", s.progress)) }
         for (_, p) in session.translating { list.append(("Translating subtitles", p)) }
         for (id, p) in session.transcribing {

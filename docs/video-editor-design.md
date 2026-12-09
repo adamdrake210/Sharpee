@@ -254,11 +254,13 @@ enum MediaLocation: Codable {
 }
 ```
 - **Default on import: reference in place.** Nothing is copied, so importing a 4K recording costs no extra disk space (proxies aside).
+  - **Except camera and memory cards** (built 2026-12-09): a file on a removable volume, or in a `DCIM` folder on any `/Volumes/` drive, is copied into `media/` and stored `.collected`. A card is unplugged (or a camera switched to webcam) all the time, which left the video black and silent. Sources already referenced off a card are copied in when the project opens or a drive mounts (`setSourceLocation`, one undo step).
 - **Collect media** (File ▸ Collect Media…): copies every referenced source and every library asset the project uses (intro/outro, sounds, images, fonts not installed by default) into `media/`, then switches those sources to `.collected`. Recorded media is already inside the project. The project folder is then **self-contained**.
   - Options: *include proxies and caches* (bigger, but opens instantly on another drive) or *media only* (smaller; caches rebuild on open).
   - Progress, total size, and a free-space check on the destination before starting.
 - **Archive to…** (File ▸ Archive Project…): Collect Media plus move or copy the whole project folder to a chosen destination, e.g. an external drive. Optionally delete the originals and caches from the Mac afterwards to free space, with an explicit confirmation and a summary of what will be removed.
 - **Opening from an external drive** works like any other location. When the drive is unplugged, the project shows as *offline* in Recent Projects instead of erroring.
+- **Built so far (2026-12-09):** **Locate…** on the preview's missing-file message, one file at a time, refusing a file whose length differs by more than 0.5 s; a drive mounting makes missing files play again without an edit. The folder search and fingerprint below aren't built.
 - **Missing media / relink:** if a referenced file has moved, the app shows a "Media offline" badge and offers **Relink**: pick a folder, and it searches by file name plus `fingerprint` (size, duration, partial hash), relinking all matches at once. Offline media still shows its transcript, so editing that doesn't need frames keeps working.
 
 ### 3.7 Recording sessions (REC)

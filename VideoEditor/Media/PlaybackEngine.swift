@@ -13,6 +13,8 @@ final class PlaybackEngine {
     private(set) var isPlaying = false
     /// Names of recordings whose files can't be found (moved, or on an unplugged drive).
     private(set) var missingFiles: [String] = []
+    /// Where each opened source's file was when it was opened.
+    @ObservationIgnored private var loadedFrom: [SourceID: MediaLocation] = [:]
     /// The last composition failed to build or play; shown over the preview.
     private(set) var problem: String?
     /// How loud the edit's mix is (integrated LUFS, AUD-006), measured in the background a few
@@ -74,9 +76,14 @@ final class PlaybackEngine {
             var missing: [String] = []
             let used = resolved.usedSources         // (a Set: build it once, not per source)
             for source in project.sources where !source.isBlank && used.contains(source.id) {
-                guard loaded[source.id] == nil else { continue }
+                // (Opened again if its file moved: found with Locate…, or copied off a card.)
+                if loaded[source.id] != nil, loadedFrom[source.id] == source.location { continue }
+                loaded[source.id] = nil
                 guard let url = MediaFiles.url(for: source, package: package) else { missing.append(source.name); continue }
-                do { loaded[source.id] = try await LoadedSource.load(url); loaded[source.id]?.isScreen = source.kind == .screen }
+                do {
+                    loaded[source.id] = try await LoadedSource.load(url); loaded[source.id]?.isScreen = source.kind == .screen
+                    loadedFrom[source.id] = source.location
+                }
                 catch { missing.append(source.name) }
             }
             // "Fix sync" can change without the file being opened again.

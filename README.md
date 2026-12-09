@@ -74,7 +74,15 @@ directly from a terminal may not open a window):
   transcription, export, Studio Sound or translation is writing into it). The project you were editing stays open underneath: **Back to …** (or
   clicking it) returns to it with its undo history.
 - **File ▸ New Project from Video… (⌥⌘N)** makes a project around one or more recordings, saved
-  as `~/Movies/VideoEditor/<name>.vedproj`. Files are referenced where they are, not copied.
+  as `~/Movies/VideoEditor/<name>.vedproj`. Files are referenced where they are, not copied,
+  except files on a **camera or memory card** (a removable drive, or a camera's DCIM folder such
+  as the Osmo Pocket as a drive): those are copied into the project's `media/` folder (progress
+  in Jobs), so the video still plays once the card is out or the camera is back as a webcam.
+  A project that already uses a file straight off a card copies it in whenever that card is
+  connected (one undoable step).
+- **Missing files:** the preview says which file can't be found; connect its drive (it comes
+  back by itself) or click **Locate…** and choose the file, or a copy of it, wherever it is now.
+  A file of a different length is refused (it isn't the same recording).
 - **File ▸ Add Video… (⌘I)**, or drop files on the window, adds recordings to the end of the
   scene (one undoable edit).
 - **File ▸ Open Project… (⇧⌘O)**; the last project reopens at launch. **Open Sample Project**
@@ -276,7 +284,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   short centre line above it, to line yourself up in the middle before recording. It's only
   on screen, never in the recording. The button at the top right of the preview turns it off
   or on (remembered).
-- Choose where it goes before recording: **Into the scene** at the playhead (the rest moves
+- Choose where it goes before recording (just under the picture; the Record button says it too:
+  **Record into the Scene** / **Record as a Layer**). As a layer keeping the scene's sound, an
+  orange note warns that your own voice won't be heard. **Into the scene** at the playhead (the rest moves
   later) or **As a layer** from the playhead (a camera bubble bottom-right you can move and
   resize), with the sound: keep the scene's (default), the recording's, or both. The choices
   are remembered. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It

@@ -18,6 +18,11 @@ struct RecorderPanel: View {
                 modePicker
             }
             preview
+            // Where the take goes, straight under the picture: it's easy to miss further down
+            // (a take meant for the scene went on as a small bubble with its sound off).
+            if recorder.overPlayback == nil {
+                if recorder.mode == .voice { voiceoverOptions } else { placementPicker }
+            }
             if let problem = recorder.problem {
                 Text(problem).font(.system(size: 12)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
@@ -25,9 +30,6 @@ struct RecorderPanel: View {
                 Label(warning, systemImage: "externaldrive.badge.exclamationmark").font(.system(size: 12)).foregroundStyle(.orange)
             }
             devicePickers
-            if recorder.overPlayback == nil {
-                if recorder.mode == .voice { voiceoverOptions } else { placementPicker }
-            }
             teleprompterRow
             controls
         }
@@ -275,6 +277,11 @@ struct RecorderPanel: View {
             }
             Text(placementHint)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
+            if let warning = mutedVoiceWarning {
+                Label(warning, systemImage: "speaker.slash.fill")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .disabled(recorder.isRecording))
     }
@@ -346,7 +353,7 @@ struct RecorderPanel: View {
             case .finishing:
                 ProgressView().controlSize(.small)
             default:
-                Button { recorder.record() } label: { Label("Record", systemImage: "record.circle") }
+                Button { recorder.record() } label: { Label(recordTitle, systemImage: "record.circle") }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                     .buttonStyle(.borderedProminent).tint(.red)
                     .disabled(!recorder.canRecord)
@@ -357,6 +364,19 @@ struct RecorderPanel: View {
 }
 
 extension RecorderPanel {
+    /// The Record button says where the take will go.
+    var recordTitle: String {
+        guard recorder.overPlayback == nil, recorder.mode != .voice, !session.video.spine.isEmpty else { return "Record" }
+        return recorder.placement == .scene ? "Record into the Scene" : "Record as a Layer"
+    }
+
+    /// As a layer keeping the scene's sound, your own voice in the take isn't heard.
+    var mutedVoiceWarning: String? {
+        guard recorder.placement == .layer, recorder.sound == .keepScene, recorder.micID != nil,
+              recorder.mode != .screenOnly, !session.video.spine.isEmpty else { return nil }
+        return "Your voice in this take won't be heard: the layer keeps the scene's sound. Choose \"The recording's sound\", or put it into the scene."
+    }
+
     fileprivate var placementHint: String {
         let at = Timecode.string(session.playhead, decimals: 1)
         switch (recorder.mode, recorder.placement) {

@@ -328,6 +328,8 @@ final class EditorSession {
     /// Background blur's prepared outlines (FX-001), and the ones being made (0…1).
     var blurMasks: [SourceID: MaskStore] = [:]
     var makingMasks: [SourceID: Double] = [:]
+    /// Files being copied off a camera or memory card into the project, by name (0…1).
+    var copyingMedia: [String: Double] = [:]
     /// A stretch being saved into the library (LIB-004): its name and progress (0…1).
     var savingToLibrary: (name: String, progress: Double)?
     @ObservationIgnored var savingToLibraryTask: Task<Void, Never>?

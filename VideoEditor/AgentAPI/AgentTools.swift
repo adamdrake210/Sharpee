@@ -517,7 +517,7 @@ enum AgentTools {
         if let known = s.project.sources.first(where: { $0.location.path == url.path }) {
             source = known
         } else {
-            do { source = try await s.pausingAgent { try await MediaFiles.probe(url) } }
+            do { source = try await s.pausingAgent { try await s.bringIn(url) } }
             catch { throw Failure("Couldn't read \(url.lastPathComponent): \(error.localizedDescription)") }
         }
         let duration = s.resolved.duration

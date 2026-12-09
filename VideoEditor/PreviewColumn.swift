@@ -73,13 +73,23 @@ struct PreviewCanvas: View {
                 }
 
                 if let message = mediaMessage {
-                    Text(message)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(false)
+                    let missing = !(session.playback?.missingFiles.isEmpty ?? true) && session.playback?.problem == nil
+                    VStack(spacing: 8) {
+                        Text(message)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                        if missing {
+                            // Point Sharpee at the file (or a copy of it) where it is now.
+                            Button("Locate…") { session.locateMissingFiles() }
+                                .controlSize(.small)
+                                .help("Choose where the missing file is now. If it's on a camera or memory card, it's copied into the project.")
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .allowsHitTesting(missing)
                 }
 
                 // Titles, captions and media at the playhead (their own view: they change as
@@ -126,7 +136,7 @@ struct PreviewCanvas: View {
         if let problem = playback.problem { return problem }
         if session.video.spine.isEmpty { return "Drop a recording here, or choose File ▸ Add Video…" }
         if !playback.missingFiles.isEmpty {
-            return "Can't find " + playback.missingFiles.joined(separator: ", ") + ". It may be on a drive that isn't connected."
+            return "Can't find " + playback.missingFiles.joined(separator: ", ") + ". It may be on a camera or drive that isn't connected: connect it, or locate the file."
         }
         return nil
     }
