@@ -309,3 +309,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
   now compares with a 1e-6 tolerance.
 - Checked live by posting mouse events (CGEvent) to drag across words and click Zoom.
 
+
+## Caption styles and text animations in the library (LIB-009, 2026-12-09)
+
+- **A text animation template is just a named In/Out pair** (`TextAnimationTemplate`), not the
+  keyframe templates the requirements sketch for CAP-008's per-word "Animate text": that
+  feature doesn't exist yet, and titles already have nine In/Out movements. When per-word
+  animation comes, templates can grow keyframes; saved ones keep loading.
+- A title copies the In/Out (like a title style), so deleting a template changes nothing made.
+- **What clicking does:** a template goes on the selected titles *and* becomes the one new titles
+  get (`lastTitleAnimation`, the same setting the inspector's pickers already updated). With
+  nothing selected it only changes new titles. A caption style restyles the selected captions,
+  or captions the selected words in that style.
+- The sidebar redraws through `session.libraryVersion`: the caption inspector now bumps it on
+  Save Style… and Make Default, or the star wouldn't move.

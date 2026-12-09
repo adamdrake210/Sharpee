@@ -16,6 +16,8 @@ struct LibrarySidebar: View {
     @State private var takesExpanded = false
     @State private var combosExpanded = true
     @State private var titleStylesExpanded = true
+    @State private var captionStylesExpanded = true
+    @State private var animationsExpanded = false
     @State private var expandedKinds: Set<MediaLibrary.Kind> = [.video, .image]
     @State private var dropTargeted = false
     private let library = MediaLibrary.shared
@@ -97,6 +99,25 @@ struct LibrarySidebar: View {
                         }
                     } label: {
                         LibrarySectionRow(name: "Title styles", symbol: "textformat", count: TitleLibrary.all.count)
+                    }
+                    // Caption styles (CAP-004, LIB-009): click one to use it on the selected
+                    // captions, or to caption the selected words in it.
+                    DisclosureGroup(isExpanded: $captionStylesExpanded) {
+                        let _ = session.libraryVersion
+                        ForEach(CaptionLibrary.all.filter { matches($0.name) }, id: \.name) { style in
+                            CaptionStyleRow(session: session, style: style)
+                        }
+                    } label: {
+                        LibrarySectionRow(name: "Caption styles", symbol: "captions.bubble", count: CaptionLibrary.all.count)
+                    }
+                    // Text animations (CAP-008, LIB-009): how titles come in and go out.
+                    DisclosureGroup(isExpanded: $animationsExpanded) {
+                        let _ = session.libraryVersion
+                        ForEach(TextAnimationLibrary.all.filter { matches($0.name) }, id: \.name) { template in
+                            TextAnimationRow(session: session, template: template)
+                        }
+                    } label: {
+                        LibrarySectionRow(name: "Text animations", symbol: "wand.and.sparkles", count: TextAnimationLibrary.all.count)
                     }
                     ForEach(otherSections, id: \.name) { section in
                         DisclosureGroup {
@@ -356,5 +377,119 @@ struct TitleStyleRow: View {
         var changed = title
         changed.setTitleLook(style)
         session.updateItem(changed, label: "Title style")
+    }
+}
+
+
+/// A caption style in the library: a small "Aa" in its look, its name, and a star if new
+/// captions get it. Click to use it on the selected captions, or to caption the selected words.
+struct CaptionStyleRow: View {
+    let session: EditorSession
+    let style: CaptionStyle
+
+    var body: some View {
+        let _ = session.libraryVersion          // redraw when the default or saved styles change
+        let short = session.video.kind == .short
+        let isDefault = CaptionLibrary.isDefault(style.name, translated: false, short: short)
+        HStack(spacing: 8) {
+            CaptionStyleSwatch(style: style).frame(width: 56)
+            Text(style.name).font(.system(size: 12)).lineLimit(1)
+            Spacer(minLength: 0)
+            if isDefault {
+                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow).help("New captions get this style")
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if session.canUseCaptionStyle { session.useCaptionStyle(style) } }
+        .help(session.selectedCaptions.isEmpty ? "Select words, then click to caption them in this style"
+                                               : "Use this style on the selected captions")
+        .contextMenu {
+            if session.selectedCaptions.isEmpty {
+                Button("Add Captions to Selection in This Style") { session.useCaptionStyle(style) }
+                    .disabled(!session.canAddCaptions)
+            } else {
+                Button("Use on Selected Captions") { session.useCaptionStyle(style) }
+            }
+            Divider()
+            Button(short ? "Make Default for Shorts" : "Make Default") {
+                CaptionLibrary.setDefault(style.name, translated: false, short: short); session.libraryVersion += 1
+            }
+            .disabled(isDefault)
+            Button(short ? "Make Default for Shorts' Subtitles" : "Make Default for Subtitles") {
+                CaptionLibrary.setDefault(style.name, translated: true, short: short); session.libraryVersion += 1
+            }
+            .disabled(CaptionLibrary.isDefault(style.name, translated: true, short: short))
+            if CaptionLibrary.isSaved(style.name) {
+                Button(CaptionStyle.builtIn.contains { $0.name == style.name } ? "Restore Built-in Style" : "Delete Style",
+                       role: .destructive) {
+                    CaptionLibrary.delete(style.name); session.libraryVersion += 1
+                }
+            }
+        }
+    }
+}
+
+/// "Aa" in a caption style's font, colour and box, on a dark tile.
+struct CaptionStyleSwatch: View {
+    let style: CaptionStyle
+
+    var body: some View {
+        // Core Text's weight scale (0 regular … 0.62 black) to SwiftUI's named weights.
+        let weight: Font.Weight = style.weight >= 0.5 ? .heavy : style.weight >= 0.35 ? .bold
+            : style.weight >= 0.2 ? .semibold : .regular
+        let font = style.font.map { Font.custom($0, size: 13).weight(weight) } ?? .system(size: 13, weight: weight)
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color(white: 0.35))
+            .overlay {
+                Text(style.uppercase ? "AA" : "Aa")
+                    .font(font)
+                    .foregroundStyle(Color(nsColor: NSColor(hex: style.color)))
+                    .padding(.horizontal, 4)
+                    .background(style.boxColor.map { Color(nsColor: NSColor(hex: $0)).opacity(style.boxOpacity) } ?? .clear)
+                    .shadow(color: style.shadow ? .black.opacity(0.6) : .clear, radius: 1, y: 1)
+            }
+            .frame(height: 28)
+    }
+}
+
+/// A text animation template: its name, what it does ("Pop in · Fade out"), and a star if new
+/// titles get it. Click to use it on the selected titles (and for new titles).
+struct TextAnimationRow: View {
+    let session: EditorSession
+    let template: TextAnimationTemplate
+
+    var body: some View {
+        let _ = session.libraryVersion
+        let isDefault = TextAnimationLibrary.isDefault(template)
+        HStack(spacing: 8) {
+            Image(systemName: "wand.and.sparkles").font(.system(size: 11))
+                .foregroundStyle(Color(Theme.secondaryLabel)).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(template.name).font(.system(size: 12)).lineLimit(1)
+                Text(template.summary).font(.system(size: 10.5)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if isDefault {
+                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow).help("New titles get this animation")
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { session.useAnimation(template) }
+        .help(session.selectedTitles.isEmpty ? "Click: new titles get this animation"
+                                             : "Use this animation on the selected titles (new titles get it too)")
+        .contextMenu {
+            Button("Use on Selected Titles") { session.useAnimation(template) }.disabled(session.selectedTitles.isEmpty)
+            Button("Use for New Titles") {
+                EditorSession.lastTitleAnimation = (template.animateIn, template.animateOut); session.libraryVersion += 1
+            }
+            .disabled(isDefault)
+            if TextAnimationLibrary.isSaved(template.name) {
+                Divider()
+                Button(TextAnimationTemplate.builtIn(named: template.name) != nil ? "Restore Built-in Animation" : "Delete Animation",
+                       role: .destructive) {
+                    TextAnimationLibrary.delete(template.name); session.libraryVersion += 1
+                }
+            }
+        }
     }
 }

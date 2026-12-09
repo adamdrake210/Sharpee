@@ -90,6 +90,7 @@ struct TitleInspector: View {
                 }
             }
             .font(.system(size: 12))
+            animationTemplateRow
             // TXT-004: titles name the YouTube chapters (Copy ▸ Copy YouTube Chapters).
             Toggle("Use as chapter", isOn: Binding(get: { item.chapter != false }, set: { on in
                 change(on ? "Use title as chapter" : "Not a chapter") { $0.chapter = on ? nil : false }
@@ -239,5 +240,27 @@ struct TitleInspector: View {
         var changed = item
         body(&changed)
         session.updateItem(changed, label: label)
+    }
+}
+
+extension TitleInspector {
+    /// Which library animation this title's In/Out is (LIB-009), or a button to save it as one.
+    @ViewBuilder var animationTemplateRow: some View {
+        let _ = session.libraryVersion
+        HStack {
+            if let template = TextAnimationLibrary.template(in: item.animateIn, out: item.animateOut) {
+                Label("\(template.name) (in the library)", systemImage: "wand.and.sparkles")
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+            } else {
+                Text(TextAnimationTemplate.describe(in: item.animateIn, out: item.animateOut))
+                    .foregroundStyle(Color(Theme.secondaryLabel))
+                Spacer()
+                Button("Save to Library") { session.saveAnimation(of: item) }
+                    .controlSize(.small)
+                    .help("Keep this In and Out as a text animation in the library, for every project")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 11))
     }
 }

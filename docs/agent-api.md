@@ -162,8 +162,10 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
   with `complete_marker` (done + what you did, or failed + why).
 - **Library.** Media usable in any project (logos, music, sound effects, intro clips),
   **combos** (saved groups, e.g. "End Card": a red end screen with the channel name;
-  "Title + boom") and **title styles**. `list_library` lists them; `add_media` and
-  `insert_combo` use them by name.
+  "Title + boom"), **title styles**, **caption styles** and **text animations** (how a title
+  comes in and goes out, e.g. "Pop": pop in, fade out). `list_library` lists them; `add_media`,
+  `insert_combo`, `add_title` (`style`, `animation`), `add_captions` (`style`) and `update_item`
+  (`animation`, `caption_style`) use them by name.
 
 ### Undo and History
 
@@ -371,7 +373,7 @@ Reads one of the user's editing skills in full. Read the matching skill before t
 
 ### `list_library`
 
-The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.
+The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles and text animations (how titles come in and go out).
 
 No arguments.
 
@@ -395,6 +397,7 @@ Adds a title (text over the video, a lower third by default) for a stretch of ti
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `animation` | string (`Pop`, `Fade`, `Slide up`, `Drop down`, `Slide from left`, `Slide from right`, `Zoom`, `Blur`, `Typewriter`, `None`, or a saved one) |  | How the title comes in and goes out (default: the user's last used) |
 | `end` | number |  | Seconds (default start + 4) |
 | `start` | number |  | Seconds (default the playhead) |
 | `style` | string (`Bold lower · yellow`, `Clean lower · white`, `Wide bar`) |  | Title style (default: Adam's default style; saved styles are his own). "Bold lower · yellow" puts the first letter (or the text before " — ") in a yellow tile, good for "Ř — the hardest sound"; for plain text like "Coming up..." use "Clean lower · white" or "Wide bar". |
@@ -406,6 +409,8 @@ Changes an item on a layer (from get_overview): its time, place, size, text, vol
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `animation` | string (`Pop`, `Fade`, `Slide up`, `Drop down`, `Slide from left`, `Slide from right`, `Zoom`, `Blur`, `Typewriter`, `None`, or a saved one) |  | A title's text animation (how it comes in and goes out) |
+| `caption_style` | string |  | A captions item's style, by name (see list_library) |
 | `end` | number |  | New end, seconds |
 | `id` | string | yes | Item id |
 | `position` | string (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`, `full_screen`) |  | Move an image or video to this spot |
@@ -495,6 +500,7 @@ Adds burned-in captions (in the default caption style) over a stretch of speech,
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `from` | number |  | Start, seconds |
+| `style` | string |  | Caption style by name (see list_library; default: the user's default style) |
 | `to` | number |  | End, seconds |
 | `translate_to` | string (`en`, `cs`) |  | Subtitles translated into English (en) or Czech (cs); omit for the words as spoken |
 | `whole_video` | boolean |  | Caption the whole video |
