@@ -92,7 +92,8 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Empty-file guard** — 0-byte files are refused and flagged "Empty file" in the sidebar. `VideoEditor/LibrarySidebar.swift`, `VideoEditor/EditorSession+Media.swift`
 - **Images and videos on layers** — shown in preview and export, layer video sound plays; drag to move and drag eight handles to resize (shape kept) [OVL-001, OVL-005, OVL-006]. `VideoEditor/Media/LayerOverlays.swift`, `VideoEditor/PreviewOverlays.swift`, `VideoEditor/MediaInspector.swift`
 - **Named placements** — positions like bottom_right for media added by agents and the command bar. `EditorCore/Placement.swift`
-- **Add to Library** — right-click an image on the timeline ▸ Add to Library copies it into the shared library [LIB-007]. `VideoEditor/EditorSession+ImageSearch.swift`, `VideoEditor/TimelineView+Clipboard.swift`
+- **Add to Library** — right-click an image or video on a layer ▸ Add to Library copies its file into the shared library [LIB-007, LIB-004]. `VideoEditor/EditorSession+ImageSearch.swift`, `VideoEditor/TimelineView+Clipboard.swift`
+- **Save to Library** — right-click selected words ▸ Save to Library…, or the scene row ▸ Save Scene (or Selection) to Library…: names it (first words suggested), renders that stretch as it looks (1080p H.264, titles, captions, music) in the background (Jobs) into the library folder; agents: save_to_library [LIB-004]. `VideoEditor/EditorSession+SaveToLibrary.swift`, `VideoEditor/Media/Exporter.swift`
 
 ## Copy, paste and nudge
 
@@ -205,7 +206,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 - **Command bar (Ask Claude)** — ⌘K or "Ask AI or run a command": Claude (Opus 5.5, own API key) carries out an instruction with the agent tools; shows steps, answer, cost and Undo; one undo step [QUICK-008, FLOW-003, partial]. `VideoEditor/CommandBar.swift`, `VideoEditor/AgentAPI/Assistant.swift`
 - **Agent API (MCP + REST)** — local server at `127.0.0.1:47800` (`/mcp`, `/api`), bearer token; Settings ▸ AI ▸ Agent API: Copy Command, on/off, port, new token [AI-002, AI-003, AI-007, AI-008]. `VideoEditor/AgentAPI/AgentServer.swift`, `VideoEditor/AgentAPI/LocalServer.swift`
-- **Agent tools** — get_overview, get_transcript, create_short, insert_clips, copy_items, duplicate_video, switch_video, list_projects, open_project, export_video, get_export, list_skills, read_skill, list_library, add_media, add_title, update_item, delete_items, cut, insert_combo, shorten_pauses, set_scene, add_captions, seek, list_markers, add_marker, complete_marker, undo. `VideoEditor/AgentAPI/AgentTools.swift`; guide in `docs/agent-api.md`
+- **Agent tools** — get_overview, get_transcript, create_short, insert_clips, copy_items, duplicate_video, switch_video, list_projects, open_project, export_video, get_export, list_skills, read_skill, list_library, save_to_library, add_media, add_title, update_item, delete_items, cut, insert_combo, shorten_pauses, set_scene, zoom, add_captions, seek, list_markers, add_marker, complete_marker, undo. `VideoEditor/AgentAPI/AgentTools.swift`; guide in `docs/agent-api.md`
 - **Agent runs as one undo step** — an agent's consecutive calls within 2 minutes are one undo step, labelled with its name (`X-Agent-Name`) in History; toolbar shows the last agent [AI-009]. `VideoEditor/AgentAPI/AgentServer.swift`, `EditorCore/Editor.swift`
 - **API keys** — Anthropic and Pixabay keys kept in the login Keychain; Settings ▸ API Keys. `VideoEditor/APIKeysSettings.swift`, `VideoEditor/Media/Keychain.swift`
 

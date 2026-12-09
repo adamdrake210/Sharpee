@@ -323,3 +323,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
   or captions the selected words in that style.
 - The sidebar redraws through `session.libraryVersion`: the caption inspector now bumps it on
   Save Style… and Make Default, or the star wouldn't move.
+
+## Save to Library (LIB-004, 2026-12-09)
+
+- **Rendered, not copied:** a stretch of the edit can span cuts, zooms, titles and music (an
+  intro made once is the main use), so it goes through the exporter with `Exporter.timeRange`
+  (`AVAssetReader.timeRange` + `startSession(atSourceTime:)` at the stretch's start, so the file
+  starts at 0; checked: 8.0 s in, 8.0 s out, video and audio both from 0). No loudness pass.
+- Written to a temporary folder first and copied in with `MediaLibrary.add`: the library folder
+  is watched, and would otherwise list a half-written file.
+- `exportBlocker` is now "an export is running" + `renderBlocker` (everything else), so a clip
+  can be saved while a full export runs.
+- Live-testing gotcha: synthetic clicks (CGEvent) land on whatever window is on top at that
+  point, which can be Adam's own Sharpee or Chrome on the same display. Check with the
+  window list (front to back) before clicking, or test the logic in a unit test instead.

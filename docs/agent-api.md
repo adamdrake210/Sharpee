@@ -165,7 +165,8 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
   "Title + boom"), **title styles**, **caption styles** and **text animations** (how a title
   comes in and goes out, e.g. "Pop": pop in, fade out). `list_library` lists them; `add_media`,
   `insert_combo`, `add_title` (`style`, `animation`), `add_captions` (`style`) and `update_item`
-  (`animation`, `caption_style`) use them by name.
+  (`animation`, `caption_style`) use them by name. `save_to_library` turns a stretch of the open
+  video into a library clip (e.g. an intro to reuse).
 
 ### Undo and History
 
@@ -259,7 +260,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, seek, undo |
 
 ### `get_overview`
 
@@ -490,6 +491,18 @@ Zooms in only while a stretch plays, e.g. one sentence for emphasis: a run of wo
 | `amount` | number |  | Zoom amount, 1–2 (default the user's usual zoom, e.g. 1.11; 1 = none) |
 | `from` | number |  | Start, seconds |
 | `from_word` | integer |  | First word |
+| `to` | number |  | End, seconds |
+| `to_word` | integer |  | Last word |
+
+### `save_to_library`
+
+Saves a stretch of the open video into the user's media library as a clip, rendered as it looks (cuts, zoom, colour, titles, captions, music), so it can be added to any project with add_media, e.g. an intro made once. A run of words (numbers from get_transcript, inclusive) or a stretch of time. It renders in the background; the clip shows up in list_library when it's done.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | number |  | Start, seconds |
+| `from_word` | integer |  | First word |
+| `name` | string |  | The clip's name in the library (default: its first few words) |
 | `to` | number |  | End, seconds |
 | `to_word` | integer |  | Last word |
 

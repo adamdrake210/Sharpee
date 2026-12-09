@@ -200,6 +200,13 @@ enum AgentTools {
                               "from": number("Start, seconds"), "to": number("End, seconds"),
                               "amount": number("Zoom amount, 1–2 (default the user's usual zoom, e.g. 1.11; 1 = none)")],
                  status: { _ in "Zooming…" }),
+            Tool(name: "save_to_library",
+                 description: "Saves a stretch of the open video into the user's media library as a clip, rendered as it looks (cuts, zoom, colour, titles, captions, music), so it can be added to any project with add_media, e.g. an intro made once. A run of words (numbers from get_transcript, inclusive) or a stretch of time. It renders in the background; the clip shows up in list_library when it's done.",
+                 properties: ["from_word": ["type": "integer", "description": "First word"],
+                              "to_word": ["type": "integer", "description": "Last word"],
+                              "from": number("Start, seconds"), "to": number("End, seconds"),
+                              "name": string("The clip's name in the library (default: its first few words)")],
+                 status: { "Saving \($0["name"] as? String ?? "a clip") to the library…" }),
             Tool(name: "add_captions",
                  description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).",
                  properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
@@ -306,6 +313,7 @@ enum AgentTools {
         case "insert_combo": return try insertCombo(args, session: s)
         case "set_scene": return try await setScene(args, session: s)
         case "zoom": return try zoomStretch(args, session: s)
+        case "save_to_library": return try saveToLibrary(args, session: s)
         case "shorten_pauses":
             guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
                 throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")
@@ -934,6 +942,28 @@ enum AgentTools {
 
     /// zoom: a zoom on a stretch of words or time only (QUICK-003).
     private static func zoomStretch(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let range = try stretch(args, session: s)
+        let amount = double(args["amount"]) ?? EditorSession.defaultZoom.amount
+        let zoom = amount <= 1.001 ? nil : Zoom(amount: min(2, amount), easeSeconds: EditorSession.defaultZoom.easeSeconds)
+        s.perform(.setRangeZoom(s.videoID, range, zoom), label: zoom == nil ? "Remove zoom" : "Zoom \(EditorSession.zoomName(zoom!.amount))")
+        return ["from": round(range.start), "to": round(range.end), "zoom": zoom?.amount ?? 1]
+    }
+
+    /// save_to_library: renders a stretch into the library in the background (LIB-004).
+    private static func saveToLibrary(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let range = try stretch(args, session: s)
+        guard range.duration > 0.1 else { throw Failure("That stretch is too short to save.") }
+        if let blocker = s.saveToLibraryBlocker { throw Failure(blocker) }
+        let name = EditorSession.safeFileName(args["name"] as? String ?? s.suggestedClipName(for: range))
+        guard !name.isEmpty else { throw Failure("Give the clip a name.") }
+        s.saveToLibrary(range, name: name)
+        return ["saving": name, "from": round(range.start), "to": round(range.end),
+                "note": "Rendering in the background; it appears in list_library as \(name) when it's done."]
+    }
+
+    /// A stretch of the open video from from_word/to_word (word numbers from get_transcript)
+    /// or from/to (seconds).
+    private static func stretch(_ args: [String: Any], session s: EditorSession) throws -> TimeRange {
         let range: TimeRange
         if let a = args["from_word"] as? Int, let b = args["to_word"] as? Int {
             guard !s.video.hasVoiceover(in: s.project) else {
@@ -950,10 +980,7 @@ enum AgentTools {
         } else {
             throw Failure("Give from_word/to_word or from/to (seconds).")
         }
-        let amount = double(args["amount"]) ?? EditorSession.defaultZoom.amount
-        let zoom = amount <= 1.001 ? nil : Zoom(amount: min(2, amount), easeSeconds: EditorSession.defaultZoom.easeSeconds)
-        s.perform(.setRangeZoom(s.videoID, range, zoom), label: zoom == nil ? "Remove zoom" : "Zoom \(EditorSession.zoomName(zoom!.amount))")
-        return ["from": round(range.start), "to": round(range.end), "zoom": zoom?.amount ?? 1]
+        return range
     }
 
     private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {

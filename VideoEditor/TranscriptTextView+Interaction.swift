@@ -352,6 +352,8 @@ extension TranscriptTextView {
         menu.addItem(withTitle: "Add English Subtitles", action: #selector(addEnglishFromMenu(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Record Screen over This…", action: #selector(recordScreenOverFromMenu(_:)), keyEquivalent: "")
+        // LIB-004: this stretch, as it looks, into the library for every project.
+        menu.addItem(withTitle: "Save to Library…", action: #selector(saveToLibraryFromMenu(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Add to Vocabulary", action: #selector(addToVocabularyFromMenu(_:)), keyEquivalent: "")
         menu.addItem(.separator())
@@ -366,6 +368,9 @@ extension TranscriptTextView {
     @objc func addCaptionsFromMenu(_ sender: Any?) { session.addCaptionsToSelection() }
     @objc func addToVocabularyFromMenu(_ sender: Any?) { session.addSelectionToVocabulary() }
     @objc func recordScreenOverFromMenu(_ sender: Any?) { session.recordScreenOverSelection() }
+    @objc func saveToLibraryFromMenu(_ sender: Any?) {
+        if let range = session.selectedWordsTime { session.askToSaveToLibrary(range) }
+    }
     @objc func volumeFromMenu(_ sender: NSMenuItem) {
         if let v = sender.representedObject as? Double { session.setSelectionVolume(v) }
     }

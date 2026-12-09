@@ -37,6 +37,9 @@ nonisolated struct Exporter {
     var pictureDelays: [SourceID: Double] = [:]
     /// "Make YouTube-ready" (AUD-006): the loudness to bring the mix to, in LUFS (nil = as is).
     var loudnessTarget: Double? = nil
+    /// Only this stretch of the video (timeline seconds), e.g. a clip saved to the library
+    /// (LIB-004); nil = all of it. The file starts at 0 either way.
+    var timeRange: TimeRange? = nil
     /// Peaks are kept under this (dBFS); a little below YouTube's −1 dBTP, as AAC encoding can
     /// push peaks up slightly.
     static let peakCeiling = -1.5
@@ -60,6 +63,8 @@ nonisolated struct Exporter {
     @concurrent
     func run(progress: @escaping @Sendable (Double) -> Void) async throws {
         guard resolved.duration > 0 else { throw Failure.nothingToExport }
+        let range = timeRange.map { TimeRange(max(0, $0.start), min(resolved.duration, $0.end)) } ?? TimeRange(0, resolved.duration)
+        guard range.duration > 0 else { throw Failure.nothingToExport }
         await Silence.prepare()
         var sources: [SourceID: LoadedSource] = [:]
         for (id, url) in files { sources[id] = try await LoadedSource.load(url); sources[id]?.isScreen = screens.contains(id)
@@ -85,6 +90,10 @@ nonisolated struct Exporter {
 
         // Reader: video through our compositor, audio mixed down to PCM.
         let reader = try AVAssetReader(asset: composition)
+        let start = CMTime(seconds: range.start, preferredTimescale: 600)
+        if timeRange != nil {
+            reader.timeRange = CMTimeRange(start: start, duration: CMTime(seconds: range.duration, preferredTimescale: 600))
+        }
         let videoTracks = try await composition.loadTracks(withMediaType: .video)
         let audioTracks = try await composition.loadTracks(withMediaType: .audio)
         let videoOut = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
@@ -145,12 +154,12 @@ nonisolated struct Exporter {
 
         guard reader.startReading() else { throw reader.error ?? Failure.failed("couldn't read the recordings") }
         guard writer.startWriting() else { throw writer.error ?? Failure.failed("couldn't write the file") }
-        writer.startSession(atSourceTime: .zero)
+        // The session starts at the stretch's first frame, so the file starts at 0.
+        writer.startSession(atSourceTime: start)
 
         // Video and audio are pulled in parallel, each on its own queue; the writer interleaves.
-        let duration = resolved.duration
         let videoPipe = ExportPipe(output: videoOut, input: videoIn, label: "export.video") { t in
-            progress(share + (1 - share) * min(1, t / duration))
+            progress(share + (1 - share) * min(1, max(0, t - range.start) / range.duration))
         }
         let audioPipe = audioOut.flatMap { o in audioIn.map { ExportPipe(output: o, input: $0, label: "export.audio") } }
         if let normalizer {
