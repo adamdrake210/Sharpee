@@ -36,6 +36,13 @@ extension TimelineView {
         let delete = NSMenuItem(title: "Delete Scene", action: #selector(deleteSceneFromMenu(_:)), keyEquivalent: "")
         delete.representedObject = time(for: p.x)
         menu.addItem(delete)
+        // LIB-004: the dragged-out stretch under the click, or else the scene, into the library.
+        if let stretch = session.libraryStretch(at: time(for: p.x)) {
+            let save = NSMenuItem(title: stretch.isSelection ? "Save Selection to Library…" : "Save Scene to Library…",
+                                  action: #selector(saveToLibraryFromMenu(_:)), keyEquivalent: "")
+            save.representedObject = [stretch.range.start, stretch.range.end]
+            menu.addItem(save)
+        }
         menu.addItem(.separator())
         let header = NSMenuItem(title: "Zoom Scene", action: nil, keyEquivalent: "")
         header.isEnabled = false
@@ -223,5 +230,12 @@ final class ZoomChoice: NSObject {
     let time: Double?
     init(segment: SegmentID, zoom: Zoom?, time: Double? = nil) {
         self.segment = segment; self.zoom = zoom; self.time = time
+    }
+}
+
+extension TimelineView {
+    @objc func saveToLibraryFromMenu(_ sender: NSMenuItem) {
+        guard let t = sender.representedObject as? [Double], t.count == 2 else { return }
+        session.askToSaveToLibrary(TimeRange(t[0], t[1]))
     }
 }

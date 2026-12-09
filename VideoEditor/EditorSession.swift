@@ -251,9 +251,14 @@ final class EditorSession {
 
     /// Why export isn't possible right now, or nil when it is.
     var exportBlocker: String? {
+        if exportJob.isRunning { return "An export is already running." }
+        return renderBlocker
+    }
+
+    /// Why the video can't be rendered right now (export, or a clip saved to the library).
+    var renderBlocker: String? {
         if packageURL == nil { return "Open or create a project to export." }
         if resolved.duration <= 0 { return "The video is empty." }
-        if exportJob.isRunning { return "An export is already running." }
         if !cleaningVoice.isEmpty { return "Studio Sound is still being prepared (see Jobs)." }
         if video.followsFace, !findingFaces.isEmpty { return "The speaker's face is still being found (see Jobs)." }
         if blurStillPreparing { return "The background blur is still being prepared (see Jobs)." }
@@ -266,7 +271,19 @@ final class EditorSession {
     /// Exports the edited video to `url`, plus `<name>.srt` next to it if `subtitles`.
     /// Runs in the background; editing carries on (the export uses the edit as it was).
     func export(to url: URL, codec: ExportCodec, subtitles: Bool) {
-        guard exportBlocker == nil, let packageURL else { return }
+        guard exportBlocker == nil, var exporter = makeExporter(to: url, codec: codec) else { return }
+        if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
+        let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video, resolved: resolved)) : nil
+        // English subtitles from translated captions (CAP-006: one file per language).
+        let english = Subtitles.translatedCues(project: project, video: video, language: .en)
+        let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
+        exportJob.start(exporter, subtitles: srt, englishSubtitles: englishSRT) { [weak self] in self?.lastError = $0 }
+    }
+
+    /// An exporter for the open video as it is now (the files, cleaned-up voices, face paths,
+    /// blur outlines and captions it needs), writing to `url`.
+    func makeExporter(to url: URL, codec: ExportCodec) -> Exporter? {
+        guard let packageURL else { return nil }
         var files: [SourceID: URL] = [:]
         for id in resolved.usedSources {
             if let source = project.source(id), let file = MediaFiles.url(for: source, package: packageURL) {
@@ -279,13 +296,8 @@ final class EditorSession {
         exporter.masks = blurMasks
         exporter.screens = Set(project.sources.filter { $0.kind == .screen }.map(\.id))
         exporter.pictureDelays = Dictionary(uniqueKeysWithValues: project.sources.compactMap { s in s.pictureDelay.map { (s.id, $0) } })
-        if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         exporter.captions = CaptionOverlays(project: project, resolved: resolved)
-        let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video, resolved: resolved)) : nil
-        // English subtitles from translated captions (CAP-006: one file per language).
-        let english = Subtitles.translatedCues(project: project, video: video, language: .en)
-        let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
-        exportJob.start(exporter, subtitles: srt, englishSubtitles: englishSRT) { [weak self] in self?.lastError = $0 }
+        return exporter
     }
 
     func cancelExport() { exportJob.cancel() }
@@ -298,6 +310,9 @@ final class EditorSession {
     /// Background blur's prepared outlines (FX-001), and the ones being made (0…1).
     var blurMasks: [SourceID: MaskStore] = [:]
     var makingMasks: [SourceID: Double] = [:]
+    /// A stretch being saved into the library (LIB-004): its name and progress (0…1).
+    var savingToLibrary: (name: String, progress: Double)?
+    @ObservationIgnored var savingToLibraryTask: Task<Void, Never>?
     /// Scenes whose colour Neutralise is measuring (FX-002), by their first piece.
     var neutralising: Set<SegmentID> = []
     @ObservationIgnored var failedMasks: Set<SourceID> = []

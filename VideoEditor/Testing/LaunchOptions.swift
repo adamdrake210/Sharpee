@@ -280,6 +280,13 @@ enum LaunchOptions {
             }
             if let move { app.session.moveSelectedLayer(move) }
         }
+        // -testSaveToLibrary "12,18,Name": saves that stretch (seconds) into the library (LIB-004),
+        // as Save to Library… does, without asking for the name.
+        if let parts = defaults.string(forKey: "testSaveToLibrary")?.split(separator: ",", maxSplits: 2).map(String.init),
+           parts.count >= 2, let a = Double(parts[0]), let b = Double(parts[1]) {
+            let range = TimeRange(a, b)
+            app.session.saveToLibrary(range, name: parts.count > 2 ? parts[2] : app.session.suggestedClipName(for: range))
+        }
         // -testColour neutralise: Neutralise on the scene at the playhead (FX-002); or
         // -testColour "0.5,0,0.3,0.2,-1" (temperature, tint, exposure, contrast, saturation).
         if let spec = defaults.string(forKey: "testColour"), let scene = app.session.sceneAtPlayhead {

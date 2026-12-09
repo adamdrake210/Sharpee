@@ -65,17 +65,17 @@ extension EditorSession {
 // MARK: - Add to Library (LIB-007)
 
 extension EditorSession {
-    /// The file of an image item, if it can be added to the library (an image whose file is
+    /// The file of an image or video on a layer, if it can be added to the library (a file that is
     /// there and isn't in the library already).
     func libraryFile(for item: ItemID) -> URL? {
         guard case .media(let sourceID, _)? = video.item(item)?.item.content,
-              let source = project.source(sourceID), source.kind == .image,
+              let source = project.source(sourceID), !source.isBlank,
               let url = MediaFiles.url(for: source, package: packageURL),
               !url.standardizedFileURL.path.hasPrefix(MediaLibrary.folder.standardizedFileURL.path + "/") else { return nil }
         return url
     }
 
-    /// Right-click an image ▸ Add to Library: copies its file into the library folder, so it
+    /// Right-click an image or video ▸ Add to Library: copies its file into the library folder, so it
     /// can be used in every project (e.g. a logo). The project keeps using its own copy.
     func addToLibrary(_ item: ItemID) {
         guard let url = libraryFile(for: item) else { return }

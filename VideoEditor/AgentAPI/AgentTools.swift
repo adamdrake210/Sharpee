@@ -117,7 +117,7 @@ enum AgentTools {
                  properties: ["name": string("Skill name")], required: ["name"],
                  status: { "Reading the skill \($0["name"] as? String ?? "")…" }),
             Tool(name: "list_library",
-                 description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.",
+                 description: "The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles and text animations (how titles come in and go out).",
                  properties: [:],
                  status: { _ in "Looking in the library…" }),
             Tool(name: "add_media",
@@ -136,7 +136,8 @@ enum AgentTools {
                  properties: ["text": string("The title's text (\\n for a new line)"),
                               "start": number("Seconds (default the playhead)"),
                               "end": number("Seconds (default start + 4)"),
-                              "style": ["type": "string", "enum": TitleLibrary.all.map(\.name), "description": "Title style (default: Adam's default style; saved styles are his own). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."]],
+                              "style": ["type": "string", "enum": TitleLibrary.all.map(\.name), "description": "Title style (default: Adam's default style; saved styles are his own). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."],
+                              "animation": ["type": "string", "enum": TextAnimationLibrary.all.map(\.name), "description": "How the title comes in and goes out (default: the user's last used)"]],
                  required: ["text"],
                  status: { _ in "Adding a title…" }),
             Tool(name: "update_item",
@@ -148,6 +149,8 @@ enum AgentTools {
                               "x": number("Left edge, fraction of the frame's width (0–1)"),
                               "y": number("Top edge, fraction of the frame's height (0–1)"),
                               "text": string("New text of a title"),
+                              "animation": ["type": "string", "enum": TextAnimationLibrary.all.map(\.name), "description": "A title's text animation (how it comes in and goes out)"],
+                              "caption_style": string("A captions item's style, by name (see list_library)"),
                               "volume": number("Sound level 0–2"),
                               "stack": ["type": "string", "enum": StackChoice.allCases.map(\.rawValue),
                                         "description": "Move the item's layer one step forward or back, or to the front or back"]],
@@ -197,11 +200,19 @@ enum AgentTools {
                               "from": number("Start, seconds"), "to": number("End, seconds"),
                               "amount": number("Zoom amount, 1–2 (default the user's usual zoom, e.g. 1.11; 1 = none)")],
                  status: { _ in "Zooming…" }),
+            Tool(name: "save_to_library",
+                 description: "Saves a stretch of the open video into the user's media library as a clip, rendered as it looks (cuts, zoom, colour, titles, captions, music), so it can be added to any project with add_media, e.g. an intro made once. A run of words (numbers from get_transcript, inclusive) or a stretch of time. It renders in the background; the clip shows up in list_library when it's done.",
+                 properties: ["from_word": ["type": "integer", "description": "First word"],
+                              "to_word": ["type": "integer", "description": "Last word"],
+                              "from": number("Start, seconds"), "to": number("End, seconds"),
+                              "name": string("The clip's name in the library (default: its first few words)")],
+                 status: { "Saving \($0["name"] as? String ?? "a clip") to the library…" }),
             Tool(name: "add_captions",
                  description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).",
                  properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
                               "whole_video": ["type": "boolean", "description": "Caption the whole video"],
-                              "translate_to": ["type": "string", "enum": ["en", "cs"], "description": "Subtitles translated into English (en) or Czech (cs); omit for the words as spoken"]],
+                              "translate_to": ["type": "string", "enum": ["en", "cs"], "description": "Subtitles translated into English (en) or Czech (cs); omit for the words as spoken"],
+                              "style": string("Caption style by name (see list_library; default: the user's default style)")],
                  status: { _ in "Adding captions…" }),
             Tool(name: "seek",
                  description: "Moves the playhead (shows the user that moment).",
@@ -302,6 +313,7 @@ enum AgentTools {
         case "insert_combo": return try insertCombo(args, session: s)
         case "set_scene": return try await setScene(args, session: s)
         case "zoom": return try zoomStretch(args, session: s)
+        case "save_to_library": return try saveToLibrary(args, session: s)
         case "shorten_pauses":
             guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
                 throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")
@@ -463,7 +475,9 @@ enum AgentTools {
             ["name": e.url.deletingPathExtension().lastPathComponent, "file": e.url.lastPathComponent, "kind": "\(e.kind)"]
         }
         let combos = ComboStore.shared.combos.map { ["name": $0.name, "contains": $0.summary] }
-        return ["media": media, "combos": combos, "title_styles": TitleLibrary.all.map(\.name)]
+        return ["media": media, "combos": combos, "title_styles": TitleLibrary.all.map(\.name),
+                "caption_styles": CaptionLibrary.all.map(\.name),
+                "text_animations": TextAnimationLibrary.all.map { ["name": $0.name, "does": $0.summary] }]
     }
 
     // MARK: Editing
@@ -544,15 +558,16 @@ enum AgentTools {
             guard let found = TitleLibrary.style(named: style) else { throw Failure("Unknown style \(style).") }
             look = found
         }
+        let animation = try (args["animation"] as? String).map(findAnimation)
         let start = double(args["start"]) ?? s.playhead
         s.selection = .none
         s.seek(to: start)
         s.addTitle(text: text, style: look)
-        guard case .item(let id) = s.selection else { throw Failure("Couldn't add the title.") }
-        if let end = double(args["end"]), var item = s.video.item(id)?.item {
-            item.end = endAnchor(end, after: item.start, session: s)
-            s.updateItem(item, label: "Change end of title")
-        }
+        guard case .item(let id) = s.selection, let original = s.video.item(id)?.item else { throw Failure("Couldn't add the title.") }
+        var item = original
+        if let end = double(args["end"]) { item.end = endAnchor(end, after: item.start, session: s) }
+        if let animation { item.animateIn = animation.animateIn; item.animateOut = animation.animateOut }
+        if item != original { s.updateItem(item, label: "Change title") }
         return ["id": id.uuid.uuidString, "time": s.resolved.itemTimes[id].map { [round($0.start), round($0.end)] } ?? []]
     }
 
@@ -594,6 +609,17 @@ enum AgentTools {
         if let y = double(args["y"]) { item.transform.y = y }
         if let text = args["text"] as? String, case .title(_, let style) = item.content { item.content = .title(text: text, style: style) }
         if let v = double(args["volume"]) { item.volume = abs(v - 1) < 0.005 ? nil : min(Segment.maxVolume, max(0, v)) }
+        if let name = args["animation"] as? String {
+            guard item.titleLook != nil else { throw Failure("Only titles have a text animation.") }
+            let template = try findAnimation(name)
+            item.animateIn = template.animateIn
+            item.animateOut = template.animateOut
+        }
+        if let name = args["caption_style"] as? String {
+            guard case .captions(var c) = item.content else { throw Failure("caption_style is for captions items.") }
+            c.style = try findCaptionStyle(name)
+            item.content = .captions(c)
+        }
         var stack: EditOperation.StackMove?
         if let raw = args["stack"] as? String {
             guard let choice = StackChoice(rawValue: raw) else { throw Failure("Unknown stack \(raw).") }
@@ -606,6 +632,22 @@ enum AgentTools {
         // Its layer's place, front first, as get_overview lists them.
         if let i = s.video.layers.firstIndex(where: { $0.id == layer.id }) { result["layer_from_front"] = s.video.layers.count - 1 - i }
         return result
+    }
+
+    /// A text animation from the library by name (any case).
+    private static func findAnimation(_ name: String) throws -> TextAnimationTemplate {
+        guard let t = TextAnimationLibrary.template(named: name) else {
+            throw Failure("No text animation called \"\(name)\". They are: \(TextAnimationLibrary.all.map(\.name).joined(separator: ", ")).")
+        }
+        return t
+    }
+
+    /// A caption style from the library by name (any case).
+    private static func findCaptionStyle(_ name: String) throws -> CaptionStyle {
+        guard let style = CaptionLibrary.all.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+            throw Failure("No caption style called \"\(name)\". They are: \(CaptionLibrary.all.map(\.name).joined(separator: ", ")).")
+        }
+        return style
     }
 
     /// update_item's stack values.
@@ -900,6 +942,28 @@ enum AgentTools {
 
     /// zoom: a zoom on a stretch of words or time only (QUICK-003).
     private static func zoomStretch(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let range = try stretch(args, session: s)
+        let amount = double(args["amount"]) ?? EditorSession.defaultZoom.amount
+        let zoom = amount <= 1.001 ? nil : Zoom(amount: min(2, amount), easeSeconds: EditorSession.defaultZoom.easeSeconds)
+        s.perform(.setRangeZoom(s.videoID, range, zoom), label: zoom == nil ? "Remove zoom" : "Zoom \(EditorSession.zoomName(zoom!.amount))")
+        return ["from": round(range.start), "to": round(range.end), "zoom": zoom?.amount ?? 1]
+    }
+
+    /// save_to_library: renders a stretch into the library in the background (LIB-004).
+    private static func saveToLibrary(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        let range = try stretch(args, session: s)
+        guard range.duration > 0.1 else { throw Failure("That stretch is too short to save.") }
+        if let blocker = s.saveToLibraryBlocker { throw Failure(blocker) }
+        let name = EditorSession.safeFileName(args["name"] as? String ?? s.suggestedClipName(for: range))
+        guard !name.isEmpty else { throw Failure("Give the clip a name.") }
+        s.saveToLibrary(range, name: name)
+        return ["saving": name, "from": round(range.start), "to": round(range.end),
+                "note": "Rendering in the background; it appears in list_library as \(name) when it's done."]
+    }
+
+    /// A stretch of the open video from from_word/to_word (word numbers from get_transcript)
+    /// or from/to (seconds).
+    private static func stretch(_ args: [String: Any], session s: EditorSession) throws -> TimeRange {
         let range: TimeRange
         if let a = args["from_word"] as? Int, let b = args["to_word"] as? Int {
             guard !s.video.hasVoiceover(in: s.project) else {
@@ -916,19 +980,17 @@ enum AgentTools {
         } else {
             throw Failure("Give from_word/to_word or from/to (seconds).")
         }
-        let amount = double(args["amount"]) ?? EditorSession.defaultZoom.amount
-        let zoom = amount <= 1.001 ? nil : Zoom(amount: min(2, amount), easeSeconds: EditorSession.defaultZoom.easeSeconds)
-        s.perform(.setRangeZoom(s.videoID, range, zoom), label: zoom == nil ? "Remove zoom" : "Zoom \(EditorSession.zoomName(zoom!.amount))")
-        return ["from": round(range.start), "to": round(range.end), "zoom": zoom?.amount ?? 1]
+        return range
     }
 
     private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {
         let language = (args["translate_to"] as? String).flatMap { Language(rawValue: $0) }
+        let style = try (args["style"] as? String).map(findCaptionStyle)
         if (args["whole_video"] as? Bool) == true {
-            s.addCaptionsToWholeVideo(translateTo: language)
+            s.addCaptionsToWholeVideo(translateTo: language, style: style)
         } else if let from = double(args["from"]), let to = double(args["to"]) {
             // The voiceover's words when the transcript shows a voiceover, else the scenes'.
-            guard to > from, s.addCaptions(between: TimeRange(from, to), translateTo: language)
+            guard to > from, s.addCaptions(between: TimeRange(from, to), translateTo: language, style: style)
             else { throw Failure("No words between those times.") }
         } else {
             throw Failure("Give from/to (seconds) or whole_video.")

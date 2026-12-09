@@ -47,6 +47,7 @@ struct CaptionInspector: View {
                     CaptionLibrary.setDefault(style.name, translated: captions.translateTo != nil, short: isShort)
                     if CaptionLibrary.style(named: style.name) != style { CaptionLibrary.save(style) }
                     draft = nil
+                    session.libraryVersion += 1          // the library sidebar shows the star
                 }
                 .disabled(isDefault)
                 .help((captions.translateTo == nil ? "New captions" : "New translated subtitles") + (isShort ? " in Shorts get this style." : " get this style."))
@@ -61,6 +62,7 @@ struct CaptionInspector: View {
                 s.name = newName.trimmingCharacters(in: .whitespaces)
                 guard !s.name.isEmpty else { return }
                 CaptionLibrary.save(s)
+                session.libraryVersion += 1
                 setStyle(s, label: "Caption style")
             }
             Button("Cancel", role: .cancel) {}

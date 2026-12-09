@@ -149,6 +149,15 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
     Sounds and music (e.g. a `.wav`) always go on an audio layer ("Sounds" under 15 s,
     otherwise "Music"), wherever they're dropped. They keep their own level when the scene
     under them is muted.
+- **Save to Library** (from a project): right-click selected words in the transcript ▸
+  **Save to Library…**, or the scene row ▸ **Save Scene to Library…** (or **Save Selection…**
+  inside a dragged-out stretch). Give it a name; that stretch is rendered as it looks (cuts,
+  zoom, colour, titles, captions, music) into the library folder, in the background (Jobs).
+  An image or video on a layer: right-click ▸ **Add to Library** copies its file.
+- **Caption styles** and **Text animations** are in the library too: click a caption style to
+  restyle the selected captions (or caption the selected words in it), click an animation to put
+  it on the selected titles (new titles get it too). The ★ marks what new ones get. Save a
+  title's In/Out from its inspector with **Save to Library**.
 - Empty files (0 bytes: a copy or download that never finished) are refused when adding, and
   shown in the sidebar with an orange "Empty file" warning.
   A marker shows where it will land. Files dragged straight from Finder work the same way.

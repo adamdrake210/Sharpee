@@ -162,8 +162,11 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
   with `complete_marker` (done + what you did, or failed + why).
 - **Library.** Media usable in any project (logos, music, sound effects, intro clips),
   **combos** (saved groups, e.g. "End Card": a red end screen with the channel name;
-  "Title + boom") and **title styles**. `list_library` lists them; `add_media` and
-  `insert_combo` use them by name.
+  "Title + boom"), **title styles**, **caption styles** and **text animations** (how a title
+  comes in and goes out, e.g. "Pop": pop in, fade out). `list_library` lists them; `add_media`,
+  `insert_combo`, `add_title` (`style`, `animation`), `add_captions` (`style`) and `update_item`
+  (`animation`, `caption_style`) use them by name. `save_to_library` turns a stretch of the open
+  video into a library clip (e.g. an intro to reuse).
 
 ### Undo and History
 
@@ -257,7 +260,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, seek, undo |
 
 ### `get_overview`
 
@@ -371,7 +374,7 @@ Reads one of the user's editing skills in full. Read the matching skill before t
 
 ### `list_library`
 
-The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound) and title styles.
+The user's media library (videos, images, sounds and music usable in any project), saved combos (named groups of items, e.g. a title with a sound), title styles, caption styles and text animations (how titles come in and go out).
 
 No arguments.
 
@@ -395,6 +398,7 @@ Adds a title (text over the video, a lower third by default) for a stretch of ti
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `animation` | string (`Pop`, `Fade`, `Slide up`, `Drop down`, `Slide from left`, `Slide from right`, `Zoom`, `Blur`, `Typewriter`, `None`, or a saved one) |  | How the title comes in and goes out (default: the user's last used) |
 | `end` | number |  | Seconds (default start + 4) |
 | `start` | number |  | Seconds (default the playhead) |
 | `style` | string (`Bold lower · yellow`, `Clean lower · white`, `Wide bar`) |  | Title style (default: Adam's default style; saved styles are his own). "Bold lower · yellow" puts the first letter (or the text before " — ") in a yellow tile, good for "Ř — the hardest sound"; for plain text like "Coming up..." use "Clean lower · white" or "Wide bar". |
@@ -406,6 +410,8 @@ Changes an item on a layer (from get_overview): its time, place, size, text, vol
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
+| `animation` | string (`Pop`, `Fade`, `Slide up`, `Drop down`, `Slide from left`, `Slide from right`, `Zoom`, `Blur`, `Typewriter`, `None`, or a saved one) |  | A title's text animation (how it comes in and goes out) |
+| `caption_style` | string |  | A captions item's style, by name (see list_library) |
 | `end` | number |  | New end, seconds |
 | `id` | string | yes | Item id |
 | `position` | string (`top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`, `full_screen`) |  | Move an image or video to this spot |
@@ -488,6 +494,18 @@ Zooms in only while a stretch plays, e.g. one sentence for emphasis: a run of wo
 | `to` | number |  | End, seconds |
 | `to_word` | integer |  | Last word |
 
+### `save_to_library`
+
+Saves a stretch of the open video into the user's media library as a clip, rendered as it looks (cuts, zoom, colour, titles, captions, music), so it can be added to any project with add_media, e.g. an intro made once. A run of words (numbers from get_transcript, inclusive) or a stretch of time. It renders in the background; the clip shows up in list_library when it's done.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | number |  | Start, seconds |
+| `from_word` | integer |  | First word |
+| `name` | string |  | The clip's name in the library (default: its first few words) |
+| `to` | number |  | End, seconds |
+| `to_word` | integer |  | Last word |
+
 ### `add_captions`
 
 Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).
@@ -495,6 +513,7 @@ Adds burned-in captions (in the default caption style) over a stretch of speech,
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `from` | number |  | Start, seconds |
+| `style` | string |  | Caption style by name (see list_library; default: the user's default style) |
 | `to` | number |  | End, seconds |
 | `translate_to` | string (`en`, `cs`) |  | Subtitles translated into English (en) or Czech (cs); omit for the words as spoken |
 | `whole_video` | boolean |  | Caption the whole video |

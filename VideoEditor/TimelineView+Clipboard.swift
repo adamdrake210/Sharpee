@@ -39,7 +39,7 @@ extension TimelineView: NSMenuItemValidation {
            session.resolved.split(item, at: session.playhead) != nil {
             menu.addItem(withTitle: "Split at Playhead", action: #selector(splitItemFromMenu(_:)), keyEquivalent: "")
         }
-        // An image (pasted, searched or dropped) can go into the library for every project (LIB-007).
+        // An image or video file can go into the library for every project (LIB-007, LIB-004).
         if count == 1, session.libraryFile(for: id) != nil {
             menu.addItem(withTitle: "Add to Library", action: #selector(addToLibraryFromMenu(_:)), keyEquivalent: "")
         }
