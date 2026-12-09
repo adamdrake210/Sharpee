@@ -102,6 +102,8 @@ final class TimelineView: NSView {
         var start: Double
         /// False until the mouse has moved a few points (a plain click only selects).
         var dragged = false
+        /// The item was already the only selected one: a plain click deselects it.
+        var wasSelected = false
     }
     struct ItemResize {
         let item: Item
@@ -591,6 +593,8 @@ final class TimelineView: NSView {
             } else {
                 // Clicking one of several selected items keeps them all selected, so they can
                 // be dragged together.
+                var wasSelected = false
+                if case .item(id) = session.selection { wasSelected = true }
                 if !session.isSelected(id) { session.selection = .item(id) }
                 // Dragging the middle moves the whole item left or right (not captions,
                 // which follow the whole script).
@@ -599,7 +603,11 @@ final class TimelineView: NSView {
                     let others = clips.filter { $0.item.id != id && self.session.isSelected($0.item.id) && Self.isMovable($0.item) }
                     dragMode = .moveItem(ItemMove(item: clip.item, original: clip.time,
                                                   others: others.map { ($0.item, $0.time) },
-                                                  grab: pointerTime(p), start: clip.time.start))
+                                                  grab: pointerTime(p), start: clip.time.start,
+                                                  wasSelected: wasSelected))
+                } else if wasSelected {
+                    // Captions can't be dragged sideways: clicking them again deselects at once.
+                    session.selection = .none
                 }
             }
         case .spine:
@@ -646,6 +654,9 @@ final class TimelineView: NSView {
                                                   anchor: atStart ? clip.item.start : clip.item.end, time: clip.time))
                 return
             }
+            // A click on an empty part of the timeline (or the ruler) deselects layer items,
+            // so their boxes leave the preview.
+            session.deselectItems()
             dragMode = .scrub
             scrub(to: p)
         }
@@ -742,6 +753,9 @@ final class TimelineView: NSView {
             } else if !move.dragged, !move.others.isEmpty {
                 // A click (no drag) on one of several selected items selects just that one.
                 session.selection = .item(move.item.id)
+            } else if !move.dragged, move.wasSelected {
+                // A click (no drag) on the item that was already selected deselects it.
+                session.selection = .none
             }
         }
         // A click (no drag) on a scene, not on a pause: selects the whole scene, so Delete

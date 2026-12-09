@@ -361,3 +361,10 @@ Running log of surprises and decisions made while building. Newest at the bottom
   would need a scene inset (or the screen on a layer).
 - The standard layout matches the old hard-coded bubble exactly (bottom right, 30% wide, 3%
   margin) plus rounded corners, so existing tests and habits hold.
+
+## Deselecting layer items
+- A selected item's box stays on the preview even when the playhead is off it (so it can
+  still be moved). That made a stale selection annoying, so there are more ways out: click
+  the selected item again (preview or timeline; a drag still moves it), or click an empty
+  lane or the ruler. `deselectItems()` only clears item/scene selections, not words or ranges.
+  `tapItem` takes `adding:` so tests needn't fake modifier keys.
