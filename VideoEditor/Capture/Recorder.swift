@@ -313,7 +313,13 @@ final class Recorder {
             if cam == nil, mic == nil { capture?.stop(); capture = nil }
             if cam != nil || mic != nil {
                 let capture = self.capture ?? CameraCapture()
-                try capture.start(camera: cam, microphone: mic)
+                self.capture = capture   // before waiting, so a second start uses the same one
+                try await capture.start(camera: cam, microphone: mic)
+                // Closed while it was starting: turn it off again.
+                guard phase == .previewing, self.capture === capture else {
+                    if self.capture !== capture { capture.stop() }
+                    return
+                }
                 capture.pictureDelay = cam == nil ? 0 : pictureDelay
                 let listener = prompter.audioSink
                 if mic != nil {
@@ -321,7 +327,6 @@ final class Recorder {
                 } else {
                     capture.onAudio = nil
                 }
-                self.capture = capture
             }
             prompter.hasMicrophone = mic != nil
             if mode.usesScreen, let target = screenTarget, screen == nil {

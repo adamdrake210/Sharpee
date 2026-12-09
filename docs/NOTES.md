@@ -423,3 +423,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - The recorder now warns in orange whenever the camera hasn't been checked and the microphone
   is a different device (`Recorder.needsSyncCheck`, `sameDevice` by name: an iPhone's camera
   and microphone count as one device), and says what delay is applied once it has.
+
+## Crash opening the recorder: two camera starts at once (2026-12-09)
+- `AVCaptureSession.startRunning` ran on the capture queue while a second `start` (the recorder
+  sheet can open, or restart the preview, twice in quick succession) removed and re-added the
+  session's inputs on the main thread: "Collection was mutated while being enumerated" inside
+  `_setRunning:`. The same overlap could reset the Osmo to its 1080×1920 default (the small
+  picture that came right after switching camera and back).
+- `CameraCapture.start` is now `async` and does all its work on its own serial queue, so starts
+  never overlap; a start with the same devices on a running session does nothing.
+- Couldn't make it happen on demand (timing): `twoStartsAtOnceDontClash` passes on the old code
+  too, but guards the format with the Osmo plugged in. `-testOpenRecorder camera` opens the
+  recorder for live checks.
+- `AVCaptureSession.Preset.inputPriority` is iOS only; on the Mac, holding the camera's lock
+  until the session runs is what keeps the chosen format.

@@ -372,6 +372,13 @@ enum LaunchOptions {
                 + "\nmicrophones:\n" + d.microphones.map { "  " + $0.name }.joined(separator: "\n")
             try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
         }
+        // -testOpenRecorder camera: opens the recorder in that mode (as Record ▸ Camera… does), and
+        // keeps it open, to see what the real camera does when the recorder opens.
+        if let name = defaults.string(forKey: "testOpenRecorder"), let mode = Recorder.Mode(rawValue: name) {
+            app.session.recorder.overPlayback = nil
+            app.session.recorder.mode = mode
+            app.session.recorderShown = true
+        }
         // -testRecordOver "3,9" -testSyncLog file: records a test pattern as the screen while the
         // video plays from 3 s to 9 s (muted), stops by itself, places it locked to speech,
         // and writes how far playback was from the recording clock while recording.

@@ -41,12 +41,41 @@ struct CameraFormatTests {
         }
         let best = try #require(FormatChoice.best(choices))
         let capture = CameraCapture()
-        try capture.start(camera: camera.uniqueID, microphone: nil)
+        try await capture.start(camera: camera.uniqueID, microphone: nil)
         defer { capture.stop() }
         try await Task.sleep(for: .seconds(2))
         let active = CMVideoFormatDescriptionGetDimensions(camera.activeFormat.formatDescription)
         #expect(active.width == choices[best].size.width && active.height == choices[best].size.height,
                 "\(camera.localizedName): \(active.width)×\(active.height)")
+    }
+
+    /// Regression: opening the recorder could start the camera twice at once; the second set-up
+    /// changed the session while the first was still starting it, which crashed ("Collection was
+    /// mutated while being enumerated") or left the camera on its small default format.
+    @Test(.enabled(if: Self.externalCamera != nil && AVCaptureDevice.authorizationStatus(for: .video) == .authorized))
+    func twoStartsAtOnceDontClash() async throws {
+        let camera = try #require(Self.externalCamera)
+        let choices = camera.formats.map {
+            FormatChoice(size: CMVideoFormatDescriptionGetDimensions($0.formatDescription),
+                         rates: $0.videoSupportedFrameRateRanges.map { ($0.minFrameRate, $0.maxFrameRate) })
+        }
+        let best = try #require(FormatChoice.best(choices))
+        let id = camera.uniqueID
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized ? AVCaptureDevice.default(for: .audio)?.uniqueID : nil
+        // The second start comes while the first is still turning the camera on.
+        for delay in [0.01, 0.03, 0.1, 0.2, 0.4] {
+            let capture = CameraCapture()
+            async let first: Void = capture.start(camera: id, microphone: mic)
+            try await Task.sleep(for: .seconds(delay))
+            try await capture.start(camera: id, microphone: mic)
+            try await first
+            try await Task.sleep(for: .seconds(1.5))
+            let active = CMVideoFormatDescriptionGetDimensions(camera.activeFormat.formatDescription)
+            #expect(active.width == choices[best].size.width && active.height == choices[best].size.height,
+                    "\(camera.localizedName) after \(delay) s: \(active.width)×\(active.height)")
+            capture.stop()
+            try await Task.sleep(for: .seconds(0.5))
+        }
     }
 
     nonisolated static var externalCamera: AVCaptureDevice? {

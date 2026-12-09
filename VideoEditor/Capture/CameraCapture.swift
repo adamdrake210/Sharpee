@@ -50,15 +50,37 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     }
 
     /// Sets up the session with these devices (camera and/or microphone) and starts the preview.
-    func start(camera cameraID: String?, microphone micID: String?) throws {
-        let locked = try configure(camera: cameraID, microphone: micID)
-        let session = self.session
-        queue.async {
-            if !session.isRunning { session.startRunning() }
-            // Only now let go of the camera: until the session is running, it would put the
-            // camera back on its own default format (the Osmo Pocket's 1080×1920 portrait).
-            locked?.unlockForConfiguration()
+    /// Everything runs on `queue`, one start after another: a second start (the recorder can ask
+    /// twice as it opens) must not change the session while `startRunning` is still going, which
+    /// crashes ("Collection was mutated while being enumerated") or leaves the camera on its
+    /// default format.
+    func start(camera cameraID: String?, microphone micID: String?) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            queue.async {
+                do {
+                    try self.startOnQueue(camera: cameraID, microphone: micID)
+                    done.resume()
+                } catch {
+                    done.resume(throwing: error)
+                }
+            }
         }
+    }
+
+    /// The IDs the session was last set up with (on `queue`).
+    private var current: (camera: String?, microphone: String?)?
+
+    private func startOnQueue(camera cameraID: String?, microphone micID: String?) throws {
+        // Already running with these devices: leave it alone (setting it up again would only
+        // risk the camera's format).
+        if session.isRunning, let current, current.camera == cameraID, current.microphone == micID { return }
+        current = nil
+        let locked = try configure(camera: cameraID, microphone: micID)
+        current = (cameraID, micID)
+        if !session.isRunning { session.startRunning() }
+        // Only now let go of the camera: until the session is running, it would put the
+        // camera back on its own default format (the Osmo Pocket's 1080×1920 portrait).
+        locked?.unlockForConfiguration()
     }
 
     /// Sets up the inputs and outputs; returns the camera, still locked on its best format.
