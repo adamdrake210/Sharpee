@@ -28,6 +28,7 @@ struct RecorderPanel: View {
             if recorder.overPlayback == nil {
                 if recorder.mode == .voice { voiceoverOptions } else { placementPicker }
             }
+            teleprompterRow
             controls
         }
         .padding(16)
@@ -298,6 +299,33 @@ struct RecorderPanel: View {
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .disabled(recorder.isRecording)
+    }
+
+    // MARK: Teleprompter (REC-011)
+
+    private var teleprompterRow: some View {
+        @Bindable var prompter = recorder.prompter
+        return HStack(spacing: 8) {
+            Toggle("Teleprompter", isOn: $prompter.wanted)
+                .font(.system(size: 12))
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .help("Show your script in a window near the camera while you record (⌘⇧T). It's never in a screen recording.")
+            Text(prompter.isEmpty
+                 ? "Write or paste a script; it scrolls as you say it."
+                 : "\(prompter.script.words.count) words, about \(Self.minutes(words: prompter.script.words.count)) to read")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+            Spacer()
+            if prompter.wanted {
+                Button(prompter.isEditing ? "Done Editing" : "Edit Script") { prompter.isEditing.toggle() }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    /// "1 min 20 s" at an easy speaking pace.
+    static func minutes(words: Int) -> String {
+        let seconds = Int((Double(words) / 140 * 60).rounded())
+        return seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min \(seconds % 60) s"
     }
 
     // MARK: Buttons

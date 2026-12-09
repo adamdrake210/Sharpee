@@ -261,7 +261,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, get_script, set_script, seek, undo |
 
 ### `get_overview`
 
@@ -519,6 +519,20 @@ Adds burned-in captions (in the default caption style) over a stretch of speech,
 | `to` | number |  | End, seconds |
 | `translate_to` | string (`en`, `cs`) |  | Subtitles translated into English (en) or Czech (cs); omit for the words as spoken |
 | `whole_video` | boolean |  | Caption the whole video |
+
+### `get_script`
+
+The teleprompter script of the open project: what the user reads while recording (shown in the Teleprompter window near the camera, scrolling as they speak). Empty if there's none yet.
+
+No arguments.
+
+### `set_script`
+
+Replaces the open project's teleprompter script, e.g. a draft or a tightened version for the user to record. Write it as it will be said: short sentences, an empty line between paragraphs, no headings or stage directions. It doesn't change the video and isn't undone with undo (the old script is returned).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `text` | string | yes | The whole script |
 
 ### `seek`
 

@@ -55,6 +55,8 @@ final class Recorder {
     enum Phase: Equatable { case idle, previewing, countdown(Int), recording, paused, finishing }
 
     let devices = CaptureDevices()
+    /// The script to read from while recording (REC-011).
+    let prompter = Teleprompter()
     private(set) var displays: [ScreenCapture.Display] = []
     /// Apps and windows that can be recorded instead of a whole display.
     private(set) var apps: [ScreenCapture.Choice] = []
@@ -203,6 +205,7 @@ final class Recorder {
         self.session = session
         problem = nil
         guard session.packageURL != nil else { problem = "Open or create a project to record into."; return }
+        prompter.recorderOpened(package: session.packageURL)
         if overPlayback != nil, mode != .screenOnly { mode = .screenOnly }
         devices.refresh()
         if mode.usesCamera, !(await Self.allowed(.video)) {
@@ -262,6 +265,7 @@ final class Recorder {
         soundCapture = nil
         hotKey = nil
         phase = .idle
+        prompter.recorderClosed()
     }
 
     private func reopen() {
@@ -289,8 +293,15 @@ final class Recorder {
                 let capture = self.capture ?? CameraCapture()
                 try capture.start(camera: cam, microphone: mic)
                 capture.pictureDelay = cam == nil ? 0 : pictureDelay
+                let listener = prompter.audioSink
+                if mic != nil {
+                    capture.onAudio = { sample in listener.append(sample) }
+                } else {
+                    capture.onAudio = nil
+                }
                 self.capture = capture
             }
+            prompter.hasMicrophone = mic != nil
             if mode.usesScreen, let target = screenTarget, screen == nil {
                 let screen = ScreenCapture()
                 try await screen.start(target)
@@ -329,6 +340,7 @@ final class Recorder {
     func record() {
         guard canRecord, let session, session.packageURL != nil else { return }
         startTime = session.playhead
+        if prompter.atEnd { prompter.backToStart() }      // read through last time: from the top
         Task {
             for n in [3, 2, 1] {
                 phase = .countdown(n)
@@ -539,6 +551,7 @@ final class Recorder {
     private var ticks = 0
     private func tick() {
         level = capture?.level ?? -120
+        prompter.tick(seconds: 0.1, recording: phase == .recording)
         computerLevel = soundCapture?.level ?? -120
         let host = CMClockGetTime(CMClockGetHostTimeClock()).seconds
         if let writer = writers.first { elapsed = writer.recorded(at: host) }

@@ -289,6 +289,14 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   the playhead; right-click ▸ **Use for New Recordings** (★) for new takes. A camera on a layer
   also has **Layout** in its inspector: the layout, Shape (Rounded / Circle / Square), Corner,
   and **Save Layout to Library…** after moving or resizing it by hand.
+- **Teleprompter** (in the recorder, or ⌘⇧T there): your script in a window near the camera.
+  Click **Edit Script** to paste or type it (it's saved with the project); each sentence scrolls
+  up as you say it. **Follow my voice** listens on this Mac and keeps your place (it waits while
+  you pause or ad-lib, and goes back if you start a sentence again); **Scroll steadily** moves at
+  a set words-per-minute while recording. ↑/↓ or the arrows move a sentence; click a sentence
+  to read from there; text size and mirroring are in its bar. The window is never in a screen
+  recording. The first time, macOS asks to allow Speech Recognition. An agent can write or
+  tighten the script (`set_script`).
 - **Takes** (This project ▸ Takes): everything recorded in the project, newest first, even
   takes that were undone ("Not used"). Click to jump to it; right-click ▸ **Add to Timeline** to
   put it back. A take that finished and was undone no longer comes up as "A recording didn't

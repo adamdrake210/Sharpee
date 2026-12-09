@@ -368,3 +368,22 @@ Running log of surprises and decisions made while building. Newest at the bottom
   the selected item again (preview or timeline; a drag still moves it), or click an empty
   lane or the ruler. `deselectItems()` only clears item/scene selections, not words or ranges.
   `tapItem` takes `adding:` so tests needn't fake modifier keys.
+
+## Teleprompter (REC-011, 2026-12-09)
+- **The script is a file, not project state:** `script.txt` in the package, like
+  `recordings/takes.json`. It's a note for recording, not part of the edit, so it isn't an
+  `Operation` and undo doesn't touch it (set_script returns the previous script instead).
+- **Voice following:** `SFSpeechRecognizer` fed the microphone samples the camera capture
+  already has (`CameraCapture.onAudio`), on-device where the language allows, the script's
+  longer words as `contextualStrings`. Recognition restarts every 50 s (and after a final
+  result); a cancelled stretch still calls back afterwards, so each stretch has an id and
+  stale ones are ignored (otherwise it restarted on every sample).
+- **Matching** (`ScriptFollower`, EditorCore): the last 6 words heard against the script
+  near the current place, allowing one missed or extra word at a time. Moving back, or more
+  than 12 words ahead, needs 3 matching words; a lone word only moves to the very next word,
+  so a stray "the" never jumps. The same words heard again are ignored, so a manual nudge sticks.
+- **Never captured:** the panel's `sharingType = .none` keeps it out of ScreenCaptureKit
+  entirely (Sharpee's own display capture already excluded the app; this covers other apps
+  too). It also blocks `screencapture -l`, hence the DEBUG `-testTeleprompterVisible YES`.
+- The window is an `NSPanel` (non-activating, floating), so hiding the editor while recording
+  the screen leaves it up (`hideEditor` skips panels).

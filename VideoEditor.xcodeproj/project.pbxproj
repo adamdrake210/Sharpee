@@ -217,6 +217,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Sharpee records you with your camera (an iPhone or a webcam) when you choose Record.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Sharpee records your voice with the microphone you choose when you record.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Sharpee listens to you read your script so the teleprompter can scroll along with you. It runs on this Mac where it can.";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditor;
 				PRODUCT_MODULE_NAME = VideoEditor;
@@ -241,6 +242,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Sharpee records you with your camera (an iPhone or a webcam) when you choose Record.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Sharpee records your voice with the microphone you choose when you record.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Sharpee listens to you read your script so the teleprompter can scroll along with you. It runs on this Mac where it can.";
 				MARKETING_VERSION = 0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.adamdrake.VideoEditor;
 				PRODUCT_MODULE_NAME = VideoEditor;

@@ -215,6 +215,15 @@ enum AgentTools {
                               "translate_to": ["type": "string", "enum": ["en", "cs"], "description": "Subtitles translated into English (en) or Czech (cs); omit for the words as spoken"],
                               "style": string("Caption style by name (see list_library; default: the user's default style)")],
                  status: { _ in "Adding captions…" }),
+            Tool(name: "get_script",
+                 description: "The teleprompter script of the open project: what the user reads while recording (shown in the Teleprompter window near the camera, scrolling as they speak). Empty if there's none yet.",
+                 properties: [:],
+                 status: { _ in "Reading the script…" }),
+            Tool(name: "set_script",
+                 description: "Replaces the open project's teleprompter script, e.g. a draft or a tightened version for the user to record. Write it as it will be said: short sentences, an empty line between paragraphs, no headings or stage directions. It doesn't change the video and isn't undone with undo (the old script is returned).",
+                 properties: ["text": string("The whole script")],
+                 required: ["text"],
+                 status: { _ in "Writing the script…" }),
             Tool(name: "seek",
                  description: "Moves the playhead (shows the user that moment).",
                  properties: ["time": number("Seconds")], required: ["time"],
@@ -330,6 +339,7 @@ enum AgentTools {
             }
             return ["removed_seconds": round(before - s.resolved.duration), "duration": round(s.resolved.duration)]
         case "add_captions": return try addCaptions(args, session: s)
+        case "get_script", "set_script": return try script(name, args, session: s)
         case "seek":
             s.seek(to: double(args["time"]) ?? 0)
             return ["playhead": s.playhead]
@@ -968,6 +978,25 @@ enum AgentTools {
         s.saveToLibrary(range, name: name)
         return ["saving": name, "from": round(range.start), "to": round(range.end),
                 "note": "Rendering in the background; it appears in list_library as \(name) when it's done."]
+    }
+
+    /// get_script / set_script: the teleprompter script (REC-011), kept in the project's package.
+    private static func script(_ name: String, _ args: [String: Any], session s: EditorSession) throws -> Any {
+        guard let package = s.packageURL else { throw Failure("The project isn't saved yet, so it has no script.") }
+        let prompter = s.recorder.prompter
+        prompter.attach(to: package)
+        let old = prompter.text
+        if name == "set_script" {
+            guard let text = args["text"] as? String, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw Failure("Give the script's text.")
+            }
+            prompter.setText(text)
+            prompter.backToStart()
+            return ["words": prompter.script.words.count, "sentences": prompter.script.chunks.count,
+                    "reading_minutes": round(Double(prompter.script.words.count) / 140), "previous_script": old]
+        }
+        return ["script": old, "words": prompter.script.words.count,
+                "reading_minutes": round(Double(prompter.script.words.count) / 140)]
     }
 
     /// A stretch of the open video from from_word/to_word (word numbers from get_transcript)

@@ -507,6 +507,21 @@ enum LaunchOptions {
             }
             app.session.applyLayout(layout)
         }
+        // -testTeleprompter "script" [-testTeleprompterHeard "words said"]: shows the teleprompter
+        // with that script (saved with the project), without the recorder or its camera, and
+        // follows those words as if heard. (No microphone, so speech recognition isn't asked for.)
+        if let script = defaults.string(forKey: "testTeleprompter") {
+            let prompter = app.session.recorder.prompter
+            prompter.hasMicrophone = false
+            prompter.pace = .voice
+            prompter.wanted = true
+            prompter.recorderOpened(package: app.session.packageURL)
+            prompter.setText(script.replacingOccurrences(of: "\\n", with: "\n"))
+            prompter.isEditing = false
+            if let heard = defaults.string(forKey: "testTeleprompterHeard") {
+                prompter.heard(heard.split(separator: " ").map(String.init))
+            }
+        }
         // -testImageSearch "devil" [-testImageSearchAt 12]: opens Insert Image… there and searches.
         if defaults.string(forKey: "testImageSearch") != nil {
             app.session.openImageSearch(at: defaults.object(forKey: "testImageSearchAt") as? Double ?? Double(defaults.string(forKey: "testImageSearchAt") ?? ""))

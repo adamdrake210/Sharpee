@@ -18,6 +18,13 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         set { lock.lock(); _writer = newValue; lock.unlock() }
     }
 
+    private var _onAudio: (@Sendable (CMSampleBuffer) -> Void)?
+    /// Also gets every microphone sample, recording or not (the teleprompter listens to it).
+    var onAudio: (@Sendable (CMSampleBuffer) -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return _onAudio }
+        set { lock.lock(); _onAudio = newValue; lock.unlock() }
+    }
+
     private var _pictureDelay = 0.0
     /// How late this camera's pictures arrive (seconds), measured with a clap (`SyncCheck`).
     /// Pictures are timed this much earlier, so they line up with the microphone (and the screen).
@@ -106,6 +113,7 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let video = output === videoOut
         if checking { note(sampleBuffer, video: video) }
+        if !video { onAudio?(sampleBuffer) }
         guard let writer else { return }
         // Times on the host clock, like the screen's, so a Screen & Camera take lines up;
         // pictures moved earlier by the camera's delay.
