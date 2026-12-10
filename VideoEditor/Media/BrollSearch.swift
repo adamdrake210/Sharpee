@@ -115,6 +115,15 @@ enum BrollSearch {
         }
     }
 
+    /// The clip to use for a stretch of `seconds` when there's no one to choose (the AI's
+    /// add_broll): the most relevant one in the frame's shape that's long enough; else the
+    /// longest in that shape; else any that can be downloaded.
+    static func pick(_ results: [Result], seconds: Double, portrait: Bool) -> Result? {
+        let usable = results.filter { $0.bestFile() != nil }
+        let shaped = usable.filter { $0.isPortrait == portrait }
+        return shaped.first { $0.duration >= seconds } ?? shaped.max { $0.duration < $1.duration } ?? usable.first
+    }
+
     /// Pixabay clips have no title, only tags: "baby, crying, child" → "Baby, crying, child".
     static func title(fromTags tags: String?) -> String {
         let text = (tags ?? "").trimmingCharacters(in: .whitespaces)

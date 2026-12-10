@@ -20,13 +20,15 @@ extension EditorSession {
 
     /// Downloads a clip into the project and puts it on a video overlay layer at `time`,
     /// filling the frame, with its own sound off so the speech carries on. One undoable edit.
-    func insertBroll(_ result: BrollSearch.Result, at time: Double) async throws {
+    /// `length`: how long it plays (default: to the end of the sentence); never longer than the clip.
+    func insertBroll(_ result: BrollSearch.Result, at time: Double, length: Double? = nil) async throws {
         guard let file = result.bestFile() else { return }
-        let temp = try await BrollSearch.download(file)
+        let temp = try await pausingAgent { try await BrollSearch.download(file) }
         defer { try? FileManager.default.removeItem(at: temp) }     // if it wasn't moved
         guard let url = try moveIntoMedia(temp, named: Self.fileName(for: result.credit.title), fileExtension: "mp4") else { return }
         try await placeProjectFile(url, kind: .video, credit: result.credit, at: time,
-                                   length: brollLength(at: time, clipSeconds: result.duration),
+                                   length: length.map { result.duration > 0 ? min($0, result.duration) : $0 }
+                                       ?? brollLength(at: time, clipSeconds: result.duration),
                                    muted: true, label: "Insert B-roll")
     }
 }

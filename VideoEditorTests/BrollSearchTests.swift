@@ -20,6 +20,18 @@ import EditorCore
     ]}
     """
 
+    /// add_broll has no one to choose a clip: the most relevant in the frame's shape that's long
+    /// enough, else the longest in that shape, else whatever can be downloaded.
+    @Test func theAIsClipIsTheFirstLongEnoughOneInTheFramesShape() throws {
+        let results = try BrollSearch.results(from: Data(Self.json.utf8))      // 12 s wide, 5 s upright
+        #expect(BrollSearch.pick(results, seconds: 4, portrait: false)?.id == 855029)
+        #expect(BrollSearch.pick(results, seconds: 20, portrait: false)?.id == 855029)   // none long enough: the longest
+        #expect(BrollSearch.pick(results, seconds: 4, portrait: true)?.id == 2)
+        #expect(BrollSearch.pick(results, seconds: 30, portrait: true)?.id == 2)
+        #expect(BrollSearch.pick([results[0]], seconds: 4, portrait: true)?.id == 855029)  // only the other shape
+        #expect(BrollSearch.pick([], seconds: 4, portrait: false) == nil)
+    }
+
     @Test func readsClipsAndPicksTheSizeToDownload() throws {
         let results = try BrollSearch.results(from: Data(Self.json.utf8))
         #expect(results.map(\.id) == [855029, 2])
