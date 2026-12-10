@@ -452,3 +452,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Drawn in `LayerOverlays.kenBurns`: crops a window of the picture's own shape (1/zoom of it)
   and the item is then scaled into its box as usual, so the box never moves. Progress runs
   over the overlay's time (the item's span). Core Image rounds a crop outwards to whole pixels.
+- Fixed the next day: that crop made the picture shake (and sometimes left a thin border): Core
+  Image rounds a crop out to whole pixels, so the window's size jumped a pixel from frame to
+  frame. Now the picture is zoomed and moved with a transform (fractions of a pixel) and
+  cropped to its own fixed extent, edges clamped first so nothing see-through blends in.

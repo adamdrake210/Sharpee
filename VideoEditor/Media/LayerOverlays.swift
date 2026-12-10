@@ -99,17 +99,27 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
     }
 
-    /// The part of a picture Ken Burns shows at a moment: a smaller window of the same shape,
-    /// which is then drawn in the item's box as usual, so the box stays put while the picture
-    /// moves inside it.
+    /// The picture as Ken Burns shows it at a moment: zoomed in on a window of it and moved so
+    /// that window fills the picture's own extent. The extent never changes, so the item's box
+    /// stays put while the picture moves smoothly inside it.
+    ///
+    /// Not a crop of the window: Core Image rounds a crop out to whole pixels, so its size
+    /// jumped a pixel from frame to frame and the picture shook (and could fall a pixel short
+    /// of its box, a thin border). A transform moves by fractions of a pixel.
     static func kenBurns(_ image: CIImage, _ kenBurns: KenBurns, progress: Double) -> CIImage {
         let e = image.extent
         let f = kenBurns.frame(at: progress)
         guard f.scale > 1, e.width.isFinite, e.height.isFinite else { return image }
         let w = e.width / f.scale, h = e.height / f.scale
-        // focusY runs down from the top; Core Image's y runs up.
-        let window = CGRect(x: e.minX + (e.width - w) * f.focusX, y: e.minY + (e.height - h) * (1 - f.focusY), width: w, height: h)
-        return image.cropped(to: window)
+        // The window's corner; focusY runs down from the top, Core Image's y runs up.
+        let wx = e.minX + (e.width - w) * f.focusX, wy = e.minY + (e.height - h) * (1 - f.focusY)
+        // Edge pixels repeated outwards first, so smoothing at the border has nothing
+        // see-through to blend in.
+        return image.clampedToExtent()
+            .transformed(by: CGAffineTransform(translationX: -wx, y: -wy)
+                .concatenating(CGAffineTransform(scaleX: f.scale, y: f.scale))
+                .concatenating(CGAffineTransform(translationX: e.minX, y: e.minY)))
+            .cropped(to: e)
     }
 
     /// A picture cut to its shape's box (centred) and given rounded corners: outside them it's
