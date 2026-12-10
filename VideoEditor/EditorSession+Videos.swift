@@ -144,6 +144,22 @@ extension EditorSession {
         assistant.start(instruction, session: self)
     }
 
+    /// Edits the whole open video the way one of Adam's skills says (an editing template,
+    /// AI-001, e.g. "Talking-head monologue"): on a copy, so his version stays as it is. Progress
+    /// shows in the command bar; the edit is one undo step.
+    func editWithSkill(_ skill: String) {
+        let instruction = """
+            Edit the whole video "\(video.name)" following the user's skill "\(skill)". First call duplicate_video \
+            with the name "\(video.name) · \(skill)" so the user's version stays as it is, then read_skill "\(skill)" \
+            and do every step it describes on the copy, in order. Read the whole transcript before choosing \
+            anything. When a step can't be done (e.g. a combo or key is missing), skip it and carry on. \
+            Finish with get_overview to check, then say briefly what you did at which times, and what \
+            you skipped and why.
+            """
+        commandBarShown = true
+        assistant.start(instruction, session: self, effort: "medium", maxRounds: AssistantRun.maxRoundsForWholeVideo)
+    }
+
 }
 
 /// New Short with AI…: what the Short should be about (SHORT-002).

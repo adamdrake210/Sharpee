@@ -28,6 +28,9 @@ final class AssistantRun {
 
     /// Enough rounds for a few dozen edits; a runaway loop stops here.
     static let maxRounds = 25
+    /// A whole video edited with a skill (an editing template) takes more: reading, a hook, the
+    /// intro, captions, B-roll, checking.
+    static let maxRoundsForWholeVideo = 60
 
     func cancel() {
         task?.cancel()
@@ -39,7 +42,7 @@ final class AssistantRun {
     /// Carries out `instruction` in `session`.
     /// `effort`: how hard Claude thinks ("low" for a quick command, "medium" for a batch of
     /// markers).
-    func start(_ instruction: String, session: EditorSession, effort: String = "low") {
+    func start(_ instruction: String, session: EditorSession, effort: String = "low", maxRounds: Int = AssistantRun.maxRounds) {
         cancel()
         reply = nil; error = nil; cost = 0; steps = []
         // Testing: `-AssistantURL http://127.0.0.1:…` sends requests to a stand-in server
@@ -53,13 +56,14 @@ final class AssistantRun {
         isRunning = true
         status = "Thinking…"
         task = Task { [weak self] in
-            await self?.loop(instruction, key: key, run: run, session: session, effort: effort)
+            await self?.loop(instruction, key: key, run: run, session: session, effort: effort, maxRounds: maxRounds)
             self?.isRunning = false
             self?.status = nil
         }
     }
 
-    private func loop(_ instruction: String, key: String, run: UUID, session: EditorSession, effort: String) async {
+    private func loop(_ instruction: String, key: String, run: UUID, session: EditorSession, effort: String,
+                      maxRounds: Int) async {
         let client = AssistantClient(apiKey: key)
         let tools = AgentTools.tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] }
         // The project as it is now goes with the instruction, so simple requests need no
@@ -70,7 +74,7 @@ final class AssistantRun {
             "content": "<project>\n\(overview)\n</project>\n\nInstruction: \(instruction)",
         ]]
 
-        for _ in 0..<Self.maxRounds {
+        for _ in 0..<maxRounds {
             guard !Task.isCancelled else { return }
             let body: [String: Any] = [
                 "model": AssistantClient.model,
@@ -133,7 +137,7 @@ final class AssistantRun {
             messages.append(["role": "user", "content": results])
             status = "Thinking…"
         }
-        error = "Stopped after \(Self.maxRounds) rounds without finishing."
+        error = "Stopped after \(maxRounds) rounds without finishing."
     }
 
     private func addCost(_ usage: [String: Any]?) {

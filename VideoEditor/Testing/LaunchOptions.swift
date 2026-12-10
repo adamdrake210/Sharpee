@@ -514,6 +514,31 @@ enum LaunchOptions {
             }
             app.session.applyLayout(layout)
         }
+        // -testSeek 66 [-testVideo "name"]: moves the playhead there once the project has loaded (to
+        // screenshot a moment), in the video whose name contains that (e.g. an AI-edited copy).
+        if defaults.object(forKey: "testSeek") != nil {
+            for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+            if let name = defaults.string(forKey: "testVideo"), let v = app.session.videos.first(where: { $0.name.contains(name) }) {
+                app.session.switchVideo(v.id)
+                for _ in 0..<60 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(0.5)) }
+                try? await Task.sleep(for: .seconds(3))   // its player is made again first
+            }
+            app.session.seek(to: defaults.double(forKey: "testSeek"))
+        }
+        // -testEditWithSkill "Talking-head monologue" [-testAssistantLog file.txt]: edits the open video
+        // with that skill, as Edit Whole Video with AI does (uses the real API key: it costs), and
+        // writes the steps, Claude's answer, any error and the cost to the file when it's done.
+        if let skill = defaults.string(forKey: "testEditWithSkill") {
+            for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+            app.session.editWithSkill(skill)
+            if let path = defaults.string(forKey: "testAssistantLog") {
+                let run = app.session.assistant
+                while run.isRunning { try? await Task.sleep(for: .seconds(1)) }
+                let text = "steps:\n" + run.steps.map { "  " + $0 }.joined(separator: "\n")
+                    + "\n\nreply:\n\(run.reply ?? "-")\n\nerror: \(run.error ?? "-")\ncost: \(String(format: "%.3f", run.cost)) USD\n"
+                try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
+            }
+        }
         // -testRenameTake "Take 1=Intro": renames that take as Rename… in the Takes list does.
         if let spec = defaults.string(forKey: "testRenameTake")?.split(separator: "=", maxSplits: 1), spec.count == 2,
            let take = app.session.takes.first(where: { $0.name == spec[0] }) {

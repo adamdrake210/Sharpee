@@ -452,3 +452,20 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Drawn in `LayerOverlays.kenBurns`: crops a window of the picture's own shape (1/zoom of it)
   and the item is then scaled into its box as usual, so the box never moves. Progress runs
   over the overlay's time (the item's span). Core Image rounds a crop outwards to whole pixels.
+
+## Editing templates: a skill applied to a whole video (2026-12-10)
+- A template is a skill (Markdown in the Skills folder) written as ordered steps. **Edit Whole
+  Video with AI** runs the ⌘K assistant on it with effort "medium" and up to 60 rounds (25 is
+  enough for a command, not for ~35 cuts + captions + B-roll + hook). It always duplicates the
+  video first, so Adam's version stays as it is.
+- Step order matters and the skill says so: tidy (cuts, pauses) first, re-read the transcript
+  (times change), captions and B-roll next (they anchor to words, so they move with later
+  inserts), then the hook at 0 and the intro after it.
+- Trial on "Are Accents a problem" (8:14, mostly English): 34 tool calls in about 5 minutes,
+  $0.43. Claude rejected two B-roll clips by their tags (a bird, a coffee machine) and tried
+  again. Those downloads stay in `media/` after delete_items (about 10 MB each): unused files
+  aren't cleaned up yet.
+- `add_broll` picks the clip itself (`BrollSearch.pick`: most relevant in the frame's shape
+  that's long enough) because the AI can't see the clips; it gets the tags back to judge them.
+- Live-test gotcha: after `switchVideo`, a seek straight away is lost (the player is rebuilt);
+  `-testSeek` waits 3 s after `-testVideo`.

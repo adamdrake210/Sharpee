@@ -617,6 +617,12 @@ pauses while you type and carries on when you press Return.
 - The ⌘K assistant and agents over MCP are told which skills exist (name + use when) and read
   the right one with `read_skill` before that kind of edit; New Short with AI always reads a
   Shorts skill first if there is one. Your skill wins over the built-in advice.
+- **Edit Whole Video with AI** (project name menu ▸ Edit Whole Video with AI ▸ a skill): Claude
+  makes a copy of the open video and edits all of it the way the skill says, as a template. The
+  "Talking-head monologue" skill does a "Coming up…" hook of three moments, the IntroCombo, light
+  tidying (fillers, pauses over 0.7 s), captions on the punchy lines and two or three Pixabay
+  B-roll cut-aways. Your version stays as it is; the copy is one undo step. An 8-minute video took
+  about 5 minutes and $0.43. The AI can find B-roll itself (`add_broll`) when there's a Pixabay key.
 - Settings has three tabs: **General** (library, vocabulary, zoom, loudness), **AI** (editing
   skills, agent API) and **API Keys** (see below).
 

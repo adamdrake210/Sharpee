@@ -227,6 +227,11 @@ the video's `duration`.
 Short takes about 10–20 s. Without `file` it goes to `~/Movies/<project> - <Short>.mp4`. Tell
 Adam the path.
 
+**Edit a whole video with a template.** Adam's skills can describe a whole edit (e.g.
+"Talking-head monologue": a "Coming up" hook, his intro combo, captions on the punchy lines, a
+few B-roll cut-aways). `duplicate_video` first, then `read_skill` and do its steps on the copy.
+In Sharpee it's the project menu ▸ **Edit Whole Video with AI**.
+
 **Do Adam's markers.** `list_markers` → do each `todo` one at its `time` (use `heard_there` for
 "here" / "this sentence") → `complete_marker` for every one.
 
@@ -392,6 +397,16 @@ Puts an image, video or sound from the library (by name, e.g. "logo512") or a fi
 | `start` | number |  | When it appears, seconds (default the playhead) |
 | `volume` | number |  | Sound level 0–2 (1 = 100%) for a video or sound |
 | `whole_video` | boolean |  | From the start to the end of the video (ignores start/end) |
+
+### `add_broll`
+
+Finds a free stock video clip (Pixabay, no credit needed) showing what you describe and puts it over the video as a cut-away from start to end: it fills the frame with its own sound off, so the speech carries on underneath. Use it over a sentence about something viewers could see (a place, an object, people doing something). Describe the shot in 2–5 plain English words (e.g. "snowy village street", "people chatting in a cafe"). You can't see the clip: the most relevant one long enough is used, and its tags are returned so you can check it fits (delete_items it if not).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `end` | number | yes | When it ends, seconds (keep cut-aways short: 3–6 s) |
+| `query` | string | yes | What the shot should show, 2–5 English words |
+| `start` | number | yes | When it starts, seconds |
 
 ### `add_title`
 

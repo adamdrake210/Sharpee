@@ -89,6 +89,15 @@ struct ProjectSwitcherButton: View {
             Button("New Short from Selection") { session.newShortFromSelection() }
                 .disabled(session.selectedTimeRange == nil)
                 .help("Select words in the transcript (or a stretch of the timeline) first")
+            // Editing templates (AI-001): a skill applied to the whole video, on a copy.
+            Menu("Edit Whole Video with AI") {
+                let skills = SkillStore.shared.skills
+                if skills.isEmpty { Text("No skills yet: add one in Settings ▸ AI") }
+                ForEach(skills, id: \.name) { skill in
+                    Button(skill.name) { session.editWithSkill(skill.name) }
+                }
+            }
+            .help("Claude edits a copy of this video the way one of your skills (Settings ▸ AI) says")
             Divider()
             Button("Duplicate Video") { session.duplicateVideo(session.videoID) }
                 .help("An exact copy of this video in the project, to try another edit and compare")
