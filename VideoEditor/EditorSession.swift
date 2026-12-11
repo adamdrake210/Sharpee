@@ -294,10 +294,9 @@ final class EditorSession {
         guard exportBlocker == nil, var exporter = makeExporter(to: url, codec: codec) else { return }
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video, resolved: resolved)) : nil
-        // English subtitles from translated captions (CAP-006: one file per language).
-        let english = Subtitles.translatedCues(project: project, video: video, language: .en)
-        let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
-        exportJob.start(exporter, subtitles: srt, englishSubtitles: englishSRT) { [weak self] in self?.lastError = $0 }
+        // English / Czech subtitles from translated captions (CAP-006: one file per language).
+        let translated = subtitles ? Subtitles.translatedFiles(project: project, video: video) : [:]
+        exportJob.start(exporter, subtitles: srt, translated: translated) { [weak self] in self?.lastError = $0 }
     }
 
     /// An exporter for the open video as it is now (the files, cleaned-up voices, face paths,

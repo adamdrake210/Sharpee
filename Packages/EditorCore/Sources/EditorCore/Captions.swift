@@ -346,6 +346,17 @@ public enum CaptionCues {
 // MARK: - Subtitle files
 
 extension Subtitles {
+    /// One subtitle file per language the video has translated subtitles in (`<name>.en.srt`,
+    /// `<name>.cs.srt`, CAP-006), as SRT text. Languages with no subtitles are left out.
+    public static func translatedFiles(project: Project, video: Video) -> [Language: String] {
+        var files: [Language: String] = [:]
+        for language in Language.allCases {
+            let cues = translatedCues(project: project, video: video, language: language)
+            if !cues.isEmpty { files[language] = srt(cues) }
+        }
+        return files
+    }
+
     /// The cues of every translated captions item into `language` (for `<name>.en.srt`).
     public static func translatedCues(project: Project, video: Video, language: Language) -> [Cue] {
         let resolved = ResolvedVideo(project: project, video: video)

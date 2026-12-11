@@ -22,7 +22,7 @@ final class ExportJob {
 
     /// Runs `exporter`, then writes the subtitle files next to the video. `failed` gets the
     /// message if it goes wrong (not when it's cancelled).
-    func start(_ exporter: Exporter, subtitles: String?, englishSubtitles: String?, failed: @escaping (String) -> Void) {
+    func start(_ exporter: Exporter, subtitles: String?, translated: [Language: String], failed: @escaping (String) -> Void) {
         let url = exporter.destination
         progress = 0
         file = url
@@ -36,9 +36,9 @@ final class ExportJob {
                     try subtitles.write(to: url.deletingPathExtension().appendingPathExtension("srt"),
                                         atomically: true, encoding: .utf8)
                 }
-                if let englishSubtitles {
-                    try englishSubtitles.write(to: url.deletingPathExtension().appendingPathExtension("en.srt"),
-                                               atomically: true, encoding: .utf8)
+                for (language, srt) in translated {      // video.en.srt, video.cs.srt
+                    try srt.write(to: url.deletingPathExtension().appendingPathExtension("\(language.rawValue).srt"),
+                                  atomically: true, encoding: .utf8)
                 }
                 self?.progress = nil
                 self?.finishedFile = url

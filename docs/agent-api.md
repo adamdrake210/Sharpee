@@ -217,7 +217,7 @@ name), then edit the copy, which it opens.
 `position: "bottom_right"`, `scale: 0.15`.
 
 **Captions.** `add_captions` with `from` / `to` (seconds) or `whole_video: true`. Add
-`translate_to: "en"` for English subtitles of Czech speech (translated in the background by the app).
+`translate_to: "en"` for English subtitles of Czech speech (`"cs"` for Czech subtitles of English speech) (translated in the background by the app).
 
 **End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
 the video's `duration`.

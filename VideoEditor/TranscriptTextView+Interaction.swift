@@ -350,6 +350,7 @@ extension TranscriptTextView {
         let menu = NSMenu()
         menu.addItem(withTitle: "Add Captions", action: #selector(addCaptionsFromMenu(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Add English Subtitles", action: #selector(addEnglishFromMenu(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Add Czech Subtitles", action: #selector(addCzechFromMenu(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Record Screen over This…", action: #selector(recordScreenOverFromMenu(_:)), keyEquivalent: "")
         // LIB-004: this stretch, as it looks, into the library for every project.
@@ -375,6 +376,7 @@ extension TranscriptTextView {
         if let v = sender.representedObject as? Double { session.setSelectionVolume(v) }
     }
     @objc func addEnglishFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .en) }
+    @objc func addCzechFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .cs) }
 }
 
 extension TranscriptTextView: NSMenuItemValidation {

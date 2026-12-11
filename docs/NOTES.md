@@ -475,3 +475,12 @@ Running log of surprises and decisions made while building. Newest at the bottom
   that's long enough) because the AI can't see the clips; it gets the tags back to judge them.
 - Live-test gotcha: after `switchVideo`, a seek straight away is lost (the player is rebuilt);
   `-testSeek` waits 3 s after `-testVideo`.
+
+## Czech subtitles for English videos (2026-12-11)
+- The model, translator and inspector already took Czech as a target (`Language.cs`); only the
+  menus and export were English-only. Added the menu items, and export now writes one
+  `<name>.<lang>.srt` per language (`Subtitles.translatedFiles`). The translation prompt no
+  longer says the speaker talks "mostly in Czech".
+- Checked live on the trial copy of "Are Accents a problem": a ~17 s stretch translated for
+  $0.006. A long sentence spread over several spoken cues is split into pieces too
+  ("accent really is." → "přízvuk doopravdy je."), as for English.

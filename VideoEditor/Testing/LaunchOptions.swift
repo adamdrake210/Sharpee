@@ -675,13 +675,14 @@ enum LaunchOptions {
                 }
             }
         }
-        // -testCaptions 5,40[,en]: captions (or English subtitles) on kept words 5…40, once
+        // -testCaptions 5,40[,en|cs]: captions (or English / Czech subtitles) on kept words 5…40, once
         // the transcript is there; -captionStyle "Bold pop" picks the style.
         // -testSubtitles 5,40: English subtitles on those words too.
         for (key, english) in [("testCaptions", false), ("testSubtitles", true)] {
             guard let spec = defaults.string(forKey: key)?.split(separator: ","), spec.count >= 2,
                   let a = Int(spec[0]), let b = Int(spec[1]) else { continue }
             let translate = english || spec.count > 2
+            let language: Language = spec.count > 2 && spec[2] == "cs" ? .cs : .en
             for _ in 0..<240 where app.session.resolved.keptWords.count <= b { try? await Task.sleep(for: .seconds(1)) }
             let words = app.session.resolved.keptWords
             guard b < words.count else { continue }
@@ -689,7 +690,7 @@ enum LaunchOptions {
                 CaptionLibrary.setDefault(name, translated: translate, short: false)
             }
             app.session.selection = .words(from: words[a], through: words[b])
-            app.session.addCaptionsToSelection(translateTo: translate ? .en : nil)
+            app.session.addCaptionsToSelection(translateTo: translate ? language : nil)
             if let t = app.session.resolved.wordTimes[words[a]]?.start { app.session.seek(to: t + 1.5) }
         }
         // -testSubtitleText "3|Hello, I wanted to talk today": makes the first captions item

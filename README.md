@@ -131,7 +131,7 @@ directly from a terminal may not open a window):
 frame rate, from the original files, through the same compositor as the preview, plus an
 optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
 the jobs indicator; Cancel in the Export popover). Captions are drawn into the video; if any
-captions are English subtitles, a `<name>.en.srt` is written too. Titles, videos and images
+captions are English or Czech subtitles, a `<name>.en.srt` / `<name>.cs.srt` is written too. Titles, videos and images
 on layers are exported too.
 
 **Loudness (AUD-006):** the meter in the toolbar shows how loud the edit is (integrated LUFS,
@@ -713,8 +713,8 @@ Both show in the preview and the export.
 - **Captions on a selection:** select words in the transcript and press **C** (or right-click
   ▸ Add Captions, or Edit Video ▸ Add Captions to Selection). **Caption Whole Video** does the
   lot (for Shorts).
-- **English subtitles:** right-click ▸ Add English Subtitles (⌥⌘C), or Edit Video ▸ English
-  Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
+- **English or Czech subtitles:** right-click ▸ Add English Subtitles (⌥⌘C) / Add Czech
+  Subtitles, or Edit Video ▸ English (or Czech) Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
   add your Anthropic API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences
   that changed since the last translation are sent again.
 - Caption text always comes from the transcript, so corrections and cuts show up straight away.

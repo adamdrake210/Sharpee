@@ -34,8 +34,8 @@ struct ExportPanel: View {
                     ForEach(ExportCodec.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
                 Toggle("Subtitles file (.srt) from the transcript", isOn: $subtitles)
-                if hasEnglish {
-                    Text("Plus an English .en.srt from your English subtitles.")
+                if !translatedNames.isEmpty {
+                    Text("Plus \(translatedNames) from your translated subtitles.")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Toggle("Make YouTube-ready (\(LoudnessMeter.format(target)))", isOn: $youTubeReady)
@@ -61,11 +61,16 @@ struct ExportPanel: View {
         return fps.rounded() == fps ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps)
     }
 
-    private var hasEnglish: Bool {
-        subtitles && session.video.layers.contains { $0.items.contains {
-            if case .captions(let c) = $0.content { return c.translateTo == .en }
-            return false
-        } }
+    /// "an English .en.srt and a Czech .cs.srt", for the languages the video has subtitles in.
+    private var translatedNames: String {
+        guard subtitles else { return "" }
+        let languages = Set(session.video.layers.flatMap(\.items).compactMap { item -> Language? in
+            if case .captions(let c) = item.content { return c.translateTo }
+            return nil
+        })
+        return Language.allCases.filter(languages.contains)
+            .map { "\($0 == .en ? "an" : "a") \($0.name) .\($0.rawValue).srt" }
+            .joined(separator: " and ")
     }
 
     private func chooseFileAndExport() {
