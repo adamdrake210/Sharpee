@@ -124,6 +124,25 @@ import EditorCore
         #expect(session.timelineCutsAndGaps.cuts.count == before)
     }
 
+    /// Right-click on an orange cut line in the timeline: Restore finds that cut (and only
+    /// near the line), and puts the words back.
+    @Test func theCutUnderARightClickCanBeRestored() throws {
+        let session = sampleSession()
+        let kept = session.resolved.keptWords
+        let removed = [kept[3], kept[4]]
+        let before = session.timelineCutsAndGaps.cuts      // the sample already has some cuts
+        session.perform(.deleteWords(session.videoID, from: kept[3], through: kept[4]), label: "Delete")
+        let line = try #require(session.timelineCutsAndGaps.cuts.first { t in !before.contains { abs($0 - t) < 0.001 } })
+        let near = { (t: Double) in
+            TimelineData.cutMarker(near: t, tolerance: 0.05, resolved: session.resolved, tokens: session.scriptTokens)
+        }
+        #expect(near(line + 1) == nil)
+        let cut = try #require(near(line + 0.03))
+        session.restore(cut)
+        #expect(session.timelineCutsAndGaps.cuts.count == before.count)
+        #expect(removed.allSatisfy { session.resolved.keptWords.contains($0) })
+    }
+
     @Test func anotherVideosLengthFollowsItsEdits() throws {
         let session = sampleSession()
         let main = session.videoID

@@ -15,6 +15,17 @@ extension TimelineView {
         let ease = current?.easeSeconds ?? EditorSession.defaultZoom.easeSeconds
 
         let menu = NSMenu()
+        // On (or right next to) an orange cut marker: put the removed words back, as the
+        // transcript's hover popover does. 6 pt either side, so the 2 pt line is easy to hit.
+        if let cut = TimelineData.cutMarker(near: time(for: p.x), tolerance: Double(6 / pixelsPerSecond),
+                                            resolved: session.resolved, tokens: session.scriptTokens) {
+            let words = cut.removedText.count > 40 ? String(cut.removedText.prefix(40)) + "…" : cut.removedText
+            let restore = NSMenuItem(title: "Restore \u{201C}\(words)\u{201D} (\(String(format: "%.1f", cut.duration)) s)",
+                                     action: #selector(restoreCutFromMenu(_:)), keyEquivalent: "")
+            restore.representedObject = cut
+            menu.addItem(restore)
+            menu.addItem(.separator())
+        }
         // Image search for this spot (OVL-007).
         let image = NSMenuItem(title: "Insert Image…", action: #selector(insertImageFromMenu(_:)), keyEquivalent: "")
         image.representedObject = time(for: p.x)
@@ -178,6 +189,11 @@ extension TimelineView {
         guard let parts = sender.representedObject as? [Any], let t = parts.first as? Double,
               let raw = parts.last as? String, let kind = AudioSearch.Kind(rawValue: raw) else { return }
         session.openAudioSearch(kind, at: t)
+    }
+
+    @objc func restoreCutFromMenu(_ sender: NSMenuItem) {
+        guard let cut = sender.representedObject as? CutMarker else { return }
+        session.restore(cut)
     }
 
     @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {

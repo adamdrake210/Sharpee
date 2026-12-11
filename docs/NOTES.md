@@ -465,6 +465,12 @@ Running log of surprises and decisions made while building. Newest at the bottom
   $0.43. Claude rejected two B-roll clips by their tags (a bird, a coffee machine) and tried
   again. Those downloads stay in `media/` after delete_items (about 10 MB each): unused files
   aren't cleaned up yet.
+- Adam's first verdict: too clipped, especially near the end; in a monologue the "um"s are
+  fine. The skill now keeps fillers, cuts only false starts and repeats (about 10 at most),
+  leaves the last third alone and only shortens pauses over 1.2 s (to 0.6).
+- Undoing one AI cut: right-click the orange cut line on the timeline ▸ Restore "…" (the
+  transcript already had this on hover). `TimelineData.cutMarker(near:)` finds the cut within
+  6 pt of the click.
 - `add_broll` picks the clip itself (`BrollSearch.pick`: most relevant in the frame's shape
   that's long enough) because the AI can't see the clips; it gets the tags back to judge them.
 - Live-test gotcha: after `switchVideo`, a seek straight away is lost (the player is rebuilt);
