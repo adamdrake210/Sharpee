@@ -533,18 +533,25 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 ## B-roll search (⇧⌘B)
 - **Right-click the scene row ▸ Insert B-roll…** (at the clicked spot), or **Edit Video ▸
   Insert B-roll…** / **⇧⌘B** (at the playhead). Search stock video from
-  [Pixabay](https://pixabay.com/videos/), e.g. "baby crying": a grid of clips with their length;
+  [Pixabay](https://pixabay.com/videos/) and [Coverr](https://coverr.co) together (whichever have a
+  key; the best of each first), e.g. "baby crying": a grid of clips with their length;
   **hover a clip to play it** (muted).
 - Click one: it's downloaded into the project (`media/<title>.mp4`, the smallest version that's
   at least 1080p) and goes onto a **Video overlays** layer at that spot, **filling the frame**
   as a cut-away, with **its sound off** so your speech carries on. It lasts until the end of
   the sentence (2–15 s), never longer than the clip. In a Short, upright clips are listed first.
-- Pixabay clips are free to use in monetised videos and need no credit; the inspector still
+- Pixabay and Coverr clips are free to use in monetised videos and need no credit; the inspector still
   shows who filmed it and links to its page.
 - **The first time**, the sheet asks for a free **Pixabay API key** (log in at
   [pixabay.com/api/docs](https://pixabay.com/api/docs/), where your key is shown); it's kept in
   the Keychain. **Change Key…** in the sheet, or **Settings ▸ API Keys**, replaces it. Pixabay allows 100 searches a minute.
   Only the search words go to Pixabay. (Pexels was the first choice, but it has paused new keys.)
+- **Coverr** is a second source: add its free key in **Settings ▸ API Keys** (sign in at
+  [coverr.co](https://coverr.co/developers), Profile ▸ API, create an application). 50 searches
+  an hour. AI-made Coverr clips are left out.
+- **When the AI adds B-roll** (`add_broll`), Claude looks at a still from each of up to 8
+  candidates (both sources) next to what you say there, and picks the one that fits, or none:
+  about a cent per cut-away, and only the chosen clip is downloaded.
 
 ## Music and sound effects search
 - **Right-click the scene row ▸ Insert Music… / Insert Sound Effect…** (at the clicked spot),
@@ -564,7 +571,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 
 ## API keys (Settings ▸ API Keys)
 - **Settings (⌘,) ▸ API Keys** lists every key the app uses: **Anthropic** (command bar, New
-  Short with AI, subtitle translation) and **Pixabay** (B-roll search). Each shows whether a key
+  Short with AI, subtitle translation, choosing B-roll), **Pixabay** and **Coverr** (B-roll search). Each shows whether a key
   is saved (with its last four characters, to tell keys apart), a box to paste a new one, a
   **Remove** button and a link to where to get one. Keys are kept in the login Keychain, never
   in a project or the app's preferences. Image search (Openverse) needs no key.
@@ -620,9 +627,9 @@ pauses while you type and carries on when you press Return.
 - **Edit Whole Video with AI** (project name menu ▸ Edit Whole Video with AI ▸ a skill): Claude
   makes a copy of the open video and edits all of it the way the skill says, as a template. The
   "Talking-head monologue" skill does a "Coming up…" hook of three moments, the IntroCombo, light
-  tidying (fillers, pauses over 0.7 s), captions on the punchy lines and two or three Pixabay
-  B-roll cut-aways. Your version stays as it is; the copy is one undo step. An 8-minute video took
-  about 5 minutes and $0.43. The AI can find B-roll itself (`add_broll`) when there's a Pixabay key.
+  tidying (only false starts and repeats; fillers and pauses mostly kept), captions on the punchy
+  lines and two or three stock B-roll cut-aways. Your version stays as it is; the copy is one undo step. An 8-minute video took
+  about 5 minutes and $0.43. The AI can find B-roll itself (`add_broll`) when there's a Pixabay or Coverr key.
 - Settings has three tabs: **General** (library, vocabulary, zoom, loudness), **AI** (editing
   skills, agent API) and **API Keys** (see below).
 

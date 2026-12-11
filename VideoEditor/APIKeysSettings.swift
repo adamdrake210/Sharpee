@@ -13,6 +13,10 @@ struct APIKeysSettings: View {
                       usedFor: "Used by Insert B-roll… (⇧⌘B) to search free stock video. Your key is shown on Pixabay's API page once you're logged in.",
                       getKey: ("pixabay.com/api/docs", URL(string: "https://pixabay.com/api/docs/")!),
                       read: { BrollSearch.key }, save: BrollSearch.saveKey)
+            APIKeyRow(name: "Coverr (B-roll)", placeholder: "Coverr API key",
+                      usedFor: "A second source of free stock video for Insert B-roll… and the AI's B-roll, searched together with Pixabay. Videos by Coverr (coverr.co). Sign in there, then Profile ▸ API ▸ create an application.",
+                      getKey: ("coverr.co/developers", URL(string: "https://coverr.co/developers")!),
+                      read: { CoverrSearch.key }, save: CoverrSearch.saveKey)
             Section {
                 Text("Image search (⇧⌘I) uses Openverse, which needs no key.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)

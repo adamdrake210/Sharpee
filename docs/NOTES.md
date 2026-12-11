@@ -484,3 +484,19 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Checked live on the trial copy of "Are Accents a problem": a ~17 s stretch translated for
   $0.006. A long sentence spread over several spoken cues is split into pieces too
   ("accent really is." → "přízvuk doopravdy je."), as for English.
+
+## B-roll: Coverr, and Claude choosing by looking (2026-12-11)
+- Pexels has paused new API keys, so the second source is Coverr (free key, 50 requests an
+  hour). Its video addresses are signed and expire after about a day: use them straight away,
+  never store them. Its terms ask for a "Videos by Coverr" link in the app (the B-roll sheet
+  and Settings show one) and a `PATCH /videos/:id/stats/downloads` for each clip used. Its
+  docs disagree on whether a key is self-serve (Profile ▸ API) or by emailing them. Coverr
+  isn't tested live yet (no key); its answer was read from the docs' example.
+- Picking by tags alone chose a bird for a phone shot. Now add_broll sends Claude a still of
+  up to 8 candidates (in the frame's shape, long enough), shrunk to 384 px with ImageIO (about
+  200 tokens each), plus the words spoken over the stretch and 2 s either side. Claude answers
+  with a number, or 0 for none. Only the chosen clip is downloaded, so rejected clips no longer
+  pile up in `media/`. Tried on the trial copy: "person studying language book" got a woman
+  studying in daylight, "people chatting cafe" a real café. About 5 s each.
+- Tests: `StubServer` (a URLProtocol in BrollChooserTests) answers for Pixabay, Coverr, the
+  stills and Claude, so add_broll is tested end to end up to the refusal.

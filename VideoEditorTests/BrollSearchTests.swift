@@ -24,17 +24,18 @@ import EditorCore
     /// enough, else the longest in that shape, else whatever can be downloaded.
     @Test func theAIsClipIsTheFirstLongEnoughOneInTheFramesShape() throws {
         let results = try BrollSearch.results(from: Data(Self.json.utf8))      // 12 s wide, 5 s upright
-        #expect(BrollSearch.pick(results, seconds: 4, portrait: false)?.id == 855029)
-        #expect(BrollSearch.pick(results, seconds: 20, portrait: false)?.id == 855029)   // none long enough: the longest
-        #expect(BrollSearch.pick(results, seconds: 4, portrait: true)?.id == 2)
-        #expect(BrollSearch.pick(results, seconds: 30, portrait: true)?.id == 2)
-        #expect(BrollSearch.pick([results[0]], seconds: 4, portrait: true)?.id == 855029)  // only the other shape
+        #expect(BrollSearch.pick(results, seconds: 4, portrait: false)?.id == "pixabay-855029")
+        #expect(BrollSearch.pick(results, seconds: 20, portrait: false)?.id == "pixabay-855029")   // none long enough: the longest
+        #expect(BrollSearch.pick(results, seconds: 4, portrait: true)?.id == "pixabay-2")
+        #expect(BrollSearch.pick(results, seconds: 30, portrait: true)?.id == "pixabay-2")
+        #expect(BrollSearch.pick([results[0]], seconds: 4, portrait: true)?.id == "pixabay-855029")  // only the other shape
         #expect(BrollSearch.pick([], seconds: 4, portrait: false) == nil)
     }
 
     @Test func readsClipsAndPicksTheSizeToDownload() throws {
         let results = try BrollSearch.results(from: Data(Self.json.utf8))
-        #expect(results.map(\.id) == [855029, 2])
+        #expect(results.map(\.id) == ["pixabay-855029", "pixabay-2"])
+        #expect(results[0].source == .pixabay && results[0].sourceID == "855029")
         let clip = try #require(results.first)
         #expect(clip.duration == 12)
         #expect(clip.credit.title == "Baby, crying, child")
@@ -63,7 +64,7 @@ import EditorCore
     }
 
     @Test func aSmallClipIsDownloadedAtItsBiggestSize() {
-        let small = BrollSearch.Result(id: 1, duration: 3, thumbnailURL: nil, previewURL: nil,
+        let small = BrollSearch.Result(id: "x", duration: 3, thumbnailURL: nil, previewURL: nil,
                                        files: [.init(url: URL(string: "https://x/a.mp4")!, width: 960, height: 540),
                                                .init(url: URL(string: "https://x/b.mp4")!, width: 1280, height: 720)],
                                        credit: ImageCredit(title: "", creator: nil, license: "pixabay", licenseVersion: nil,

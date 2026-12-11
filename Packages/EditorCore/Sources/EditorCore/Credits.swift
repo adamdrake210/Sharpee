@@ -6,7 +6,7 @@ public struct ImageCredit: Codable, Sendable, Hashable {
     public var title: String
     public var creator: String?
     /// The licence's short code, as Openverse gives it: "by", "by-sa", "cc0", "pdm"…, or
-    /// "pixabay" for the Pixabay Content License.
+    /// "pixabay" for the Pixabay Content License, "coverr" for Coverr's.
     public var license: String
     public var licenseVersion: String?
     public var licenseURL: String?
@@ -22,8 +22,8 @@ public struct ImageCredit: Codable, Sendable, Hashable {
         self.pageURL = pageURL; self.provider = provider
     }
 
-    /// CC0, public-domain and Pixabay files need no credit; every other Creative Commons licence does.
-    public var needsCredit: Bool { !["cc0", "pdm", "pixabay"].contains(license.lowercased()) }
+    /// CC0, public-domain, Pixabay and Coverr files need no credit; every other Creative Commons licence does.
+    public var needsCredit: Bool { !["cc0", "pdm", "pixabay", "coverr"].contains(license.lowercased()) }
 
     /// Licences that forbid commercial use (the "NC" ones). Image search never shows them
     /// (OVL-011), because the videos may be monetised.

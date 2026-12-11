@@ -61,6 +61,17 @@ extension EditorSession {
         return words.joined(separator: " ")
     }
 
+    /// What's said over `range` and `margin` seconds either side (add_broll tells Claude this
+    /// when it picks a clip). Words of the transcript as shown, in order.
+    func spokenText(around range: TimeRange, margin: Double = 2) -> String {
+        var words: [String] = []
+        for token in scriptTokens {
+            guard case .word(_, let text, let time) = token else { continue }
+            if time.end > range.start - margin && time.start < range.end + margin { words.append(text) }
+        }
+        return words.joined(separator: " ")
+    }
+
     /// The kept words that fall inside the selected layer item's time range: the transcript
     /// underlines these and puts the item's letter chip before the first one (handoff §3.3).
     var selectedItemAnchoredWords: (kind: LayerKind, words: Set<WordID>)? {

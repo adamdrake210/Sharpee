@@ -1,16 +1,25 @@
 import Foundation
 import EditorCore
 
-/// B-roll search through Pixabay (pixabay.com): free stock video clips, free to use in
-/// monetised videos with no credit needed. It needs a free Pixabay API key (kept in the
-/// Keychain; shown at pixabay.com/api/docs once logged in). Only the search words are sent,
-/// with the key.
+/// B-roll search: free stock video clips from Pixabay (pixabay.com) and Coverr (coverr.co,
+/// `CoverrSearch.swift`), both free to use in monetised videos with no credit per clip. Each
+/// needs a free API key (kept in the Keychain); whichever have one are searched together.
+/// Only the search words are sent, with the key.
 ///
-/// Pixabay asks apps to show where clips come from wherever its results appear (the sheet does).
+/// Both ask apps to show where clips come from (the sheet and Settings ▸ API Keys do).
 enum BrollSearch {
+    /// Where a clip comes from.
+    enum Source: String, Hashable { case pixabay, coverr
+        var name: String { self == .pixabay ? "Pixabay" : "Coverr" }
+    }
+
     /// One clip from a search.
     struct Result: Identifiable, Hashable {
-        let id: Int
+        /// "pixabay-855029", "coverr-S1YbPl1NfI": unique across the sources.
+        let id: String
+        var source: Source = .pixabay
+        /// The site's own id (Coverr wants it back when a clip is used).
+        var sourceID: String = ""
         let duration: Double
         /// A still from the clip, for the grid.
         let thumbnailURL: URL?
@@ -46,7 +55,7 @@ enum BrollSearch {
         case noKey, badKey, http(Int)
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your Pixabay API key first."
+            case .noKey: "Add a Pixabay or Coverr API key first (Settings ▸ API Keys)."
             case .badKey: "Pixabay didn't accept the API key. Check it on pixabay.com/api/docs and paste it again."
             case .http(429): "That's the Pixabay limit for now (100 searches a minute). Wait a minute and try again."
             case .http(let code): "B-roll search didn't work (Pixabay answered \(code)). Try again in a moment."
@@ -66,11 +75,41 @@ enum BrollSearch {
 
     static func saveKey(_ key: String) { Keychain.save(keychainService, key) }
 
+    /// Whether any B-roll source has a key.
+    static var hasAnyKey: Bool { key != nil || CoverrSearch.key != nil }
+
     // MARK: Searching
+
+    /// Searches every source that has a key, at the same time, and mixes the answers (the
+    /// best of each first: 1st Pixabay, 1st Coverr, 2nd Pixabay…), clips in the frame's shape
+    /// first. If one source fails, the other's clips are still shown.
+    static func search(_ words: String, portrait: Bool) async throws -> [Result] {
+        guard hasAnyKey else { throw SearchError.noKey }
+        async let pixabay: Swift.Result<[Result], Error>? = key == nil ? nil : catching { try await searchPixabay(words, portrait: portrait) }
+        async let coverr: Swift.Result<[Result], Error>? = CoverrSearch.key == nil ? nil : catching { try await CoverrSearch.search(words, portrait: portrait) }
+        let answers = await [pixabay, coverr].compactMap { $0 }
+        let lists = answers.compactMap { try? $0.get() }
+        if lists.isEmpty, case .failure(let error)? = answers.first { throw error }
+        let all = mix(lists)
+        return all.filter { $0.isPortrait == portrait } + all.filter { $0.isPortrait != portrait }
+    }
+
+    private static func catching(_ work: () async throws -> [Result]) async -> Swift.Result<[Result], Error> {
+        do { return .success(try await work()) } catch { return .failure(error) }
+    }
+
+    /// Takes one from each list in turn, so each source's best clips come first.
+    static func mix(_ lists: [[Result]]) -> [Result] {
+        var out: [Result] = []
+        for i in 0..<(lists.map(\.count).max() ?? 0) {
+            for list in lists where i < list.count { out.append(list[i]) }
+        }
+        return out
+    }
 
     /// Searches Pixabay for clips matching `words`. Pixabay can't filter by shape, so clips in
     /// the frame's shape (upright for a Short, wide for the long video) are listed first.
-    static func search(_ words: String, portrait: Bool) async throws -> [Result] {
+    static func searchPixabay(_ words: String, portrait: Bool) async throws -> [Result] {
         guard let key else { throw SearchError.noKey }
         let base = testURL ?? URL(string: "https://pixabay.com/api/videos/")!
         var parts = URLComponents(url: base, resolvingAgainstBaseURL: false)!
@@ -110,7 +149,7 @@ enum BrollSearch {
             let credit = ImageCredit(title: title(fromTags: v.tags), creator: v.user, license: "pixabay",
                                      licenseVersion: nil, licenseURL: "https://pixabay.com/service/license-summary/",
                                      pageURL: v.pageURL, provider: "pixabay")
-            return Result(id: v.id, duration: Double(v.duration ?? 0), thumbnailURL: still.flatMap(URL.init(string:)),
+            return Result(id: "pixabay-\(v.id)", sourceID: String(v.id), duration: Double(v.duration ?? 0), thumbnailURL: still.flatMap(URL.init(string:)),
                           previewURL: smallest?.url, files: files, credit: credit)
         }
     }

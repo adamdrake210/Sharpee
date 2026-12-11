@@ -400,7 +400,9 @@ Puts an image, video or sound from the library (by name, e.g. "logo512") or a fi
 
 ### `add_broll`
 
-Finds a free stock video clip (Pixabay, no credit needed) showing what you describe and puts it over the video as a cut-away from start to end: it fills the frame with its own sound off, so the speech carries on underneath. Use it over a sentence about something viewers could see (a place, an object, people doing something). Describe the shot in 2–5 plain English words (e.g. "snowy village street", "people chatting in a cafe"). You can't see the clip: the most relevant one long enough is used, and its tags are returned so you can check it fits (delete_items it if not).
+Finds a free stock video clip (Pixabay and Coverr, no credit needed) showing what you describe and puts it over the video as a cut-away from start to end: it fills the frame with its own sound off, so the speech carries on underneath. Use it over a sentence about something viewers could see (a place, an object, people doing something). Describe the shot in 2–5 plain English words (e.g. "snowy village street", "people chatting in a cafe"). The app looks at stills of the candidates, picks the one that fits what's said there and returns why; if none fits it refuses, and you can try other words or skip that cut-away.
+
+Returns `id`, `start`, `end`, `clip` (its title or tags), `source` (Pixabay / Coverr), `clip_seconds` and `why` (the reason it was chosen). Choosing costs about a cent of Claude time (the app's Anthropic key); without that key the most relevant long-enough clip is used, unseen.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|

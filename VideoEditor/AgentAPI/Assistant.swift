@@ -32,6 +32,9 @@ final class AssistantRun {
     /// intro, captions, B-roll, checking.
     static let maxRoundsForWholeVideo = 60
 
+    /// Adds what a tool's own Claude call cost (add_broll looking at clips) to this run's cost.
+    func addCost(_ usd: Double) { if isRunning { cost += usd } }
+
     func cancel() {
         task?.cancel()
         task = nil
