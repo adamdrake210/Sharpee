@@ -143,6 +143,24 @@ import EditorCore
         #expect(removed.allSatisfy { session.resolved.keptWords.contains($0) })
     }
 
+    /// Double-click a word, empty the box: the word is cut (it used to stay, unchanged).
+    @Test func emptyingAWordsCorrectionCutsIt() throws {
+        let session = sampleSession()
+        let word = session.resolved.keptWords[5]
+        session.cutWord(word)
+        #expect(!session.resolved.keptWords.contains(word))
+        #expect(session.editor.undoLabel == "Cut words")
+    }
+
+    /// Select All picks every word the transcript shows, so the whole video can be subtitled.
+    @Test func selectAllSelectsEveryWord() throws {
+        let session = sampleSession()
+        let kept = session.resolved.keptWords
+        session.selectAllWords()
+        #expect(session.selection == .words(from: kept.first!, through: kept.last!))
+        #expect(session.canAddCaptions)
+    }
+
     @Test func anotherVideosLengthFollowsItsEdits() throws {
         let session = sampleSession()
         let main = session.videoID

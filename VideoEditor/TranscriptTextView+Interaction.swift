@@ -243,6 +243,13 @@ extension TranscriptTextView {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
+    /// Edit ▸ Select All (⌘A) while the transcript has focus: every word.
+    override func selectAll(_ sender: Any?) {
+        session.selectAllWords()
+        syncWithSession()
+        showSelectionPopup()
+    }
+
     /// ⌘X / ⌘V: copied layer items, cut or pasted at the playhead (QUICK-001). Words aren't
     /// pasted: the transcript is what was said.
     @objc func cut(_ sender: Any?) { session.cutItems() }
@@ -260,8 +267,8 @@ extension TranscriptTextView {
 
     // MARK: Inline word correction
 
-    /// Puts a text field over the word. Return commits via `session.correct` (text only, never
-    /// cuts), Escape cancels, clicking elsewhere commits.
+    /// Puts a text field over the word. Return commits via `session.correct` (text only), or
+    /// cuts the word if the field was emptied. Escape cancels, clicking elsewhere commits.
     func beginInlineEdit(_ id: WordID) {
         guard let i = layout.boxOfWord[id], case .word(_, let text, _, _) = layout.boxes[i].kind else { return }
         cancelInlineEdit()
@@ -300,7 +307,8 @@ extension TranscriptTextView {
         }
         tearDownInlineEdit()
         window?.makeFirstResponder(self)
-        if !text.isEmpty, text != original { session.correct(id, to: text) }
+        if text.isEmpty { session.cutWord(id) }          // emptied: cut the word
+        else if text != original { session.correct(id, to: text) }
     }
 
     func cancelInlineEdit() {

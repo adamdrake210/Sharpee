@@ -829,6 +829,23 @@ final class EditorSession {
         perform(.correctWord(word, text: text), label: "Correct word")
     }
 
+    /// The correction box was emptied: the word is cut, as if it had been selected and
+    /// deleted (a double-click is the usual way to pick out one word).
+    func cutWord(_ word: WordID) {
+        selection = .words(from: word, through: word)
+        deleteSelection()
+    }
+
+    /// Select All in the transcript (⌘A, or the header button): every word it shows, e.g. to
+    /// subtitle the whole video in one go.
+    func selectAllWords() {
+        let ids = scriptTokens.compactMap { token -> WordID? in
+            if case .word(let id, _, _) = token { return id } else { return nil }
+        }
+        guard let first = ids.first, let last = ids.last else { return }
+        selection = .words(from: first, through: last)
+    }
+
     func updateItem(_ item: Item, label: String) { perform(.updateItem(videoID, item), label: label) }
 
     // MARK: Renaming the project
