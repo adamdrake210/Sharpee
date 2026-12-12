@@ -77,6 +77,21 @@ import Testing
         #expect(cues(p, item).map(\.text) == ["One two three", "w5"])
     }
 
+    /// An English video with Czech subtitles exports a .cs.srt (not only English ones).
+    @Test func czechSubtitlesGetTheirOwnFile() throws {
+        var (p, vid, _, item) = try captioned()
+        #expect(Subtitles.translatedFiles(project: p, video: p.videos[0]).isEmpty)
+        guard case .captions(var c) = item.content else { Issue.record(); return }
+        c.translateTo = .cs
+        c.translations = ["w2 w3 w4": "Jedna dvě tři", "w5 w6": "Čtyři pět"]
+        var translated = item
+        translated.content = .captions(c)
+        try p.apply(.updateItem(vid, translated))
+        let files = Subtitles.translatedFiles(project: p, video: p.videos[0])
+        #expect(Array(files.keys) == [.cs])
+        #expect(files[.cs]?.contains("Jedna dvě tři") == true)
+    }
+
     @Test func longTranslationSplitsAcrossSpokenCues() {
         let pieces = CaptionCues.split("This is a fairly long sentence in English", into: 2, maxCharacters: 84)
         #expect(pieces.count == 2)

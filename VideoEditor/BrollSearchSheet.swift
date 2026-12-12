@@ -31,8 +31,8 @@ struct BrollSearchSheet: View {
     @State private var inserting: BrollSearch.Result.ID?
     @State private var hovered: BrollSearch.Result.ID?
     @State private var error: String?
-    /// Whether a Pixabay key is saved (read once when the sheet opens).
-    @State private var hasKey = BrollSearch.key != nil
+    /// Whether a Pixabay or Coverr key is saved (read once when the sheet opens).
+    @State private var hasKey = BrollSearch.hasAnyKey
     @State private var keyDraft = ""
     @FocusState private var fieldFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -43,8 +43,10 @@ struct BrollSearchSheet: View {
                 Text("Insert B-roll at \(Self.clock(time))").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 if searching { ProgressView().controlSize(.small) }
-                // Pixabay asks apps to show where the clips come from.
+                // Pixabay and Coverr ask apps to show where the clips come from.
                 Link("Videos from Pixabay", destination: URL(string: "https://pixabay.com/videos/")!)
+                    .font(.system(size: 11))
+                Link("Videos by Coverr", destination: URL(string: "https://coverr.co")!)
                     .font(.system(size: 11))
             }
             if hasKey { searchArea } else { keyArea }
@@ -76,7 +78,7 @@ struct BrollSearchSheet: View {
     /// The first time: where to get a free key, and a box to paste it in.
     private var keyArea: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("B-roll comes from Pixabay, which needs a free API key.")
+            Text("B-roll comes from Pixabay (and Coverr, if you add its key in Settings ▸ API Keys), which need a free API key.")
                 .font(.system(size: 13))
             Text("1. Sign up or log in at pixabay.com, then open the API page: your key is shown there (in the \"key\" parameter).\n2. Copy the key and paste it here. It's kept in your Keychain, like the Anthropic key.")
                 .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
@@ -157,7 +159,7 @@ struct BrollSearchSheet: View {
                         if inserting == result.id { ProgressView().controlSize(.small) }
                     }
                 Text(result.credit.title).font(.system(size: 11.5)).lineLimit(1)
-                Text(result.credit.creator ?? "Pixabay")
+                Text(result.credit.creator.map { "\($0) · \(result.source.name)" } ?? result.source.name)
                     .font(.system(size: 10.5)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
             }
             .contentShape(Rectangle())
@@ -166,7 +168,7 @@ struct BrollSearchSheet: View {
         .onHover { inside in
             if inside { hovered = result.id } else if hovered == result.id { hovered = nil }
         }
-        .help("\(result.credit.title), filmed by \(result.credit.creator ?? "a Pixabay member"). Click to insert.")
+        .help("\(result.credit.title), from \(result.source.name)\(result.credit.creator.map { ", filmed by \($0)" } ?? ""). Click to insert.")
     }
 
     private func saveKey() {
@@ -211,6 +213,7 @@ struct BrollSearchSheet: View {
         Task {
             do {
                 try await session.insertBroll(result, at: time)
+                if result.source == .coverr { Task { await CoverrSearch.reportUse(result.sourceID) } }
                 dismiss()
             } catch {
                 self.error = "Couldn't download that clip: \(error.localizedDescription) Try another one."

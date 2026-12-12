@@ -124,6 +124,43 @@ import EditorCore
         #expect(session.timelineCutsAndGaps.cuts.count == before)
     }
 
+    /// Right-click on an orange cut line in the timeline: Restore finds that cut (and only
+    /// near the line), and puts the words back.
+    @Test func theCutUnderARightClickCanBeRestored() throws {
+        let session = sampleSession()
+        let kept = session.resolved.keptWords
+        let removed = [kept[3], kept[4]]
+        let before = session.timelineCutsAndGaps.cuts      // the sample already has some cuts
+        session.perform(.deleteWords(session.videoID, from: kept[3], through: kept[4]), label: "Delete")
+        let line = try #require(session.timelineCutsAndGaps.cuts.first { t in !before.contains { abs($0 - t) < 0.001 } })
+        let near = { (t: Double) in
+            TimelineData.cutMarker(near: t, tolerance: 0.05, resolved: session.resolved, tokens: session.scriptTokens)
+        }
+        #expect(near(line + 1) == nil)
+        let cut = try #require(near(line + 0.03))
+        session.restore(cut)
+        #expect(session.timelineCutsAndGaps.cuts.count == before.count)
+        #expect(removed.allSatisfy { session.resolved.keptWords.contains($0) })
+    }
+
+    /// Double-click a word, empty the box: the word is cut (it used to stay, unchanged).
+    @Test func emptyingAWordsCorrectionCutsIt() throws {
+        let session = sampleSession()
+        let word = session.resolved.keptWords[5]
+        session.cutWord(word)
+        #expect(!session.resolved.keptWords.contains(word))
+        #expect(session.editor.undoLabel == "Cut words")
+    }
+
+    /// Select All picks every word the transcript shows, so the whole video can be subtitled.
+    @Test func selectAllSelectsEveryWord() throws {
+        let session = sampleSession()
+        let kept = session.resolved.keptWords
+        session.selectAllWords()
+        #expect(session.selection == .words(from: kept.first!, through: kept.last!))
+        #expect(session.canAddCaptions)
+    }
+
     @Test func anotherVideosLengthFollowsItsEdits() throws {
         let session = sampleSession()
         let main = session.videoID

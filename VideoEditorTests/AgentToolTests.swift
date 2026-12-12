@@ -232,6 +232,18 @@ import EditorCore
         #expect(await refusal(session, "add_media", ["file": "/no/such/file.png"])?.contains("No library file") == true)
     }
 
+    /// add_broll refuses what it can't do before searching (it needs words and a stretch inside
+    /// the video), and changes nothing. (Searching and placing need Pixabay: checked live.)
+    @Test func brollIsRefusedWithoutWordsOrAStretch() async throws {
+        let session = sampleSession()
+        let before = session.video
+        #expect(await refusal(session, "add_broll", ["query": " ", "start": 1.0, "end": 4.0])?.contains("Say what the clip should show") == true)
+        #expect(await refusal(session, "add_broll", ["query": "snow", "start": 3.0, "end": 3.5])?.contains("at least 1 s") == true)
+        #expect(await refusal(session, "add_broll", ["query": "snow", "start": 9999.0, "end": 10003.0])?.contains("inside the video") == true)
+        #expect(session.video == before)
+        #expect(AgentTools.tool("add_broll")?.status(["query": "snowy street"]) == "Finding B-roll of snowy street…")
+    }
+
     /// A 4×4 red PNG.
     func tinyPNG() throws -> Data {
         let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8,

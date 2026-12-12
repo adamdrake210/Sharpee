@@ -131,7 +131,7 @@ directly from a terminal may not open a window):
 frame rate, from the original files, through the same compositor as the preview, plus an
 optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
 the jobs indicator; Cancel in the Export popover). Captions are drawn into the video; if any
-captions are English subtitles, a `<name>.en.srt` is written too. Titles, videos and images
+captions are English or Czech subtitles, a `<name>.en.srt` / `<name>.cs.srt` is written too. Titles, videos and images
 on layers are exported too.
 
 **Loudness (AUD-006):** the meter in the toolbar shows how loud the edit is (integrated LUFS,
@@ -533,18 +533,25 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 ## B-roll search (⇧⌘B)
 - **Right-click the scene row ▸ Insert B-roll…** (at the clicked spot), or **Edit Video ▸
   Insert B-roll…** / **⇧⌘B** (at the playhead). Search stock video from
-  [Pixabay](https://pixabay.com/videos/), e.g. "baby crying": a grid of clips with their length;
+  [Pixabay](https://pixabay.com/videos/) and [Coverr](https://coverr.co) together (whichever have a
+  key; the best of each first), e.g. "baby crying": a grid of clips with their length;
   **hover a clip to play it** (muted).
 - Click one: it's downloaded into the project (`media/<title>.mp4`, the smallest version that's
   at least 1080p) and goes onto a **Video overlays** layer at that spot, **filling the frame**
   as a cut-away, with **its sound off** so your speech carries on. It lasts until the end of
   the sentence (2–15 s), never longer than the clip. In a Short, upright clips are listed first.
-- Pixabay clips are free to use in monetised videos and need no credit; the inspector still
+- Pixabay and Coverr clips are free to use in monetised videos and need no credit; the inspector still
   shows who filmed it and links to its page.
 - **The first time**, the sheet asks for a free **Pixabay API key** (log in at
   [pixabay.com/api/docs](https://pixabay.com/api/docs/), where your key is shown); it's kept in
   the Keychain. **Change Key…** in the sheet, or **Settings ▸ API Keys**, replaces it. Pixabay allows 100 searches a minute.
   Only the search words go to Pixabay. (Pexels was the first choice, but it has paused new keys.)
+- **Coverr** is a second source: add its free key in **Settings ▸ API Keys** (sign in at
+  [coverr.co](https://coverr.co/developers), Profile ▸ API, create an application). 50 searches
+  an hour. AI-made Coverr clips are left out.
+- **When the AI adds B-roll** (`add_broll`), Claude looks at a still from each of up to 8
+  candidates (both sources) next to what you say there, and picks the one that fits, or none:
+  about a cent per cut-away, and only the chosen clip is downloaded.
 
 ## Music and sound effects search
 - **Right-click the scene row ▸ Insert Music… / Insert Sound Effect…** (at the clicked spot),
@@ -564,7 +571,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 
 ## API keys (Settings ▸ API Keys)
 - **Settings (⌘,) ▸ API Keys** lists every key the app uses: **Anthropic** (command bar, New
-  Short with AI, subtitle translation) and **Pixabay** (B-roll search). Each shows whether a key
+  Short with AI, subtitle translation, choosing B-roll), **Pixabay** and **Coverr** (B-roll search). Each shows whether a key
   is saved (with its last four characters, to tell keys apart), a box to paste a new one, a
   **Remove** button and a link to where to get one. Keys are kept in the login Keychain, never
   in a project or the app's preferences. Image search (Openverse) needs no key.
@@ -617,6 +624,19 @@ pauses while you type and carries on when you press Return.
 - The ⌘K assistant and agents over MCP are told which skills exist (name + use when) and read
   the right one with `read_skill` before that kind of edit; New Short with AI always reads a
   Shorts skill first if there is one. Your skill wins over the built-in advice.
+- **Edit Whole Video with AI** (project name menu ▸ Edit Whole Video with AI ▸ a skill): Claude
+  makes a copy of the open video and edits all of it the way the skill says, as a template. The
+  "Talking-head monologue" skill does a "Coming up…" hook of three moments, the IntroCombo, light
+  tidying (only false starts and repeats; fillers and pauses mostly kept), captions on the punchy
+  lines and two or three stock B-roll cut-aways. Your version stays as it is; the copy is one undo step. An 8-minute video took
+  about 5 minutes and $0.43. The AI can find B-roll itself (`add_broll`) when there's a Pixabay or Coverr key.
+- **Update Skill from My Changes…** (project name menu): after the AI's edit, fix the copy by hand
+  (restore cuts, delete B-roll, restyle captions…), then open this on the copy. It lists what you
+  changed since the AI finished (words put back or cut, with where in the video; zooms; titles,
+  captions, images and clips deleted, added, replaced or changed), you can add a note ("ums are
+  fine in a monologue"), and Claude rewrites the skill from the patterns in it. You see what it
+  changed and the new skill (editable) before Save Skill. About $0.06. The AI's version is rebuilt
+  from the project's edit log, so it works for videos edited before this existed too.
 - Settings has three tabs: **General** (library, vocabulary, zoom, loudness), **AI** (editing
   skills, agent API) and **API Keys** (see below).
 
@@ -707,8 +727,8 @@ Both show in the preview and the export.
 - **Captions on a selection:** select words in the transcript and press **C** (or right-click
   ▸ Add Captions, or Edit Video ▸ Add Captions to Selection). **Caption Whole Video** does the
   lot (for Shorts).
-- **English subtitles:** right-click ▸ Add English Subtitles (⌥⌘C), or Edit Video ▸ English
-  Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
+- **English or Czech subtitles:** right-click ▸ Add English Subtitles (⌥⌘C) / Add Czech
+  Subtitles, or Edit Video ▸ English (or Czech) Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
   add your Anthropic API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences
   that changed since the last translation are sent again.
 - Caption text always comes from the transcript, so corrections and cuts show up straight away.

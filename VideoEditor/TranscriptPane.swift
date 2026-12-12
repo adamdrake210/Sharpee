@@ -49,6 +49,10 @@ struct TranscriptHeader: View {
             }
             WordsFromMenu(session: session, compact: width < 560)
             Spacer(minLength: 4)
+            HeaderButton(title: "Select All", symbol: "selection.pin.in.out", compact: width < 400) {
+                session.selectAllWords()
+            }
+            .help("Select every word (⌘A), e.g. to add subtitles to the whole video")
             HeaderButton(title: "Pauses…", symbol: "pause", compact: width < 400) {
                 showPauses = true
             }

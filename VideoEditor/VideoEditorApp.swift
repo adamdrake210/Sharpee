@@ -178,9 +178,13 @@ struct EditorCommands: Commands {
             Button("Add English Subtitles to Selection") { session.addCaptionsToSelection(translateTo: .en) }
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(!session.canAddCaptions)
+            Button("Add Czech Subtitles to Selection") { session.addCaptionsToSelection(translateTo: .cs) }
+                .disabled(!session.canAddCaptions)
             Button("Caption Whole Video") { session.addCaptionsToWholeVideo() }
                 .disabled(!session.hasWords)
             Button("English Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .en) }
+                .disabled(!session.hasWords)
+            Button("Czech Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .cs) }
                 .disabled(!session.hasWords)
             Divider()
             // Over the selected words, or at the playhead.

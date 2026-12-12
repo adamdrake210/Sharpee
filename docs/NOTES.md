@@ -456,3 +456,91 @@ Running log of surprises and decisions made while building. Newest at the bottom
   Image rounds a crop out to whole pixels, so the window's size jumped a pixel from frame to
   frame. Now the picture is zoomed and moved with a transform (fractions of a pixel) and
   cropped to its own fixed extent, edges clamped first so nothing see-through blends in.
+
+## Editing templates: a skill applied to a whole video (2026-12-10)
+- A template is a skill (Markdown in the Skills folder) written as ordered steps. **Edit Whole
+  Video with AI** runs the ⌘K assistant on it with effort "medium" and up to 60 rounds (25 is
+  enough for a command, not for ~35 cuts + captions + B-roll + hook). It always duplicates the
+  video first, so Adam's version stays as it is.
+- Step order matters and the skill says so: tidy (cuts, pauses) first, re-read the transcript
+  (times change), captions and B-roll next (they anchor to words, so they move with later
+  inserts), then the hook at 0 and the intro after it.
+- Trial on "Are Accents a problem" (8:14, mostly English): 34 tool calls in about 5 minutes,
+  $0.43. Claude rejected two B-roll clips by their tags (a bird, a coffee machine) and tried
+  again. Those downloads stay in `media/` after delete_items (about 10 MB each): unused files
+  aren't cleaned up yet.
+- Adam's first verdict: too clipped, especially near the end; in a monologue the "um"s are
+  fine. The skill now keeps fillers, cuts only false starts and repeats (about 10 at most),
+  leaves the last third alone and only shortens pauses over 1.2 s (to 0.6).
+- Undoing one AI cut: right-click the orange cut line on the timeline ▸ Restore "…" (the
+  transcript already had this on hover). `TimelineData.cutMarker(near:)` finds the cut within
+  6 pt of the click.
+- `add_broll` picks the clip itself (`BrollSearch.pick`: most relevant in the frame's shape
+  that's long enough) because the AI can't see the clips; it gets the tags back to judge them.
+- Live-test gotcha: after `switchVideo`, a seek straight away is lost (the player is rebuilt);
+  `-testSeek` waits 3 s after `-testVideo`.
+
+## Czech subtitles for English videos (2026-12-11)
+- The model, translator and inspector already took Czech as a target (`Language.cs`); only the
+  menus and export were English-only. Added the menu items, and export now writes one
+  `<name>.<lang>.srt` per language (`Subtitles.translatedFiles`). The translation prompt no
+  longer says the speaker talks "mostly in Czech".
+- Checked live on the trial copy of "Are Accents a problem": a ~17 s stretch translated for
+  $0.006. A long sentence spread over several spoken cues is split into pieces too
+  ("accent really is." → "přízvuk doopravdy je."), as for English.
+
+## B-roll: Coverr, and Claude choosing by looking (2026-12-11)
+- Pexels has paused new API keys, so the second source is Coverr (free key, 50 requests an
+  hour). Its video addresses are signed and expire after about a day: use them straight away,
+  never store them. Its terms ask for a "Videos by Coverr" link in the app (the B-roll sheet
+  and Settings show one) and a `PATCH /videos/:id/stats/downloads` for each clip used. Its
+  docs disagree on whether a key is self-serve (Profile ▸ API) or by emailing them; the pricing
+  page lists API access from the $5/month Basic plan.
+- Tested live with Adam's key (2026-12-12). The real API differs from the docs: `duration` is
+  text ("24.858167"), so the first version failed on every answer, unnoticed because Pixabay's
+  clips still filled the sheet (a source that fails is skipped quietly). The video addresses
+  aren't signed: `cdn.coverr.co/videos/<slug>/1080p.mp4`, 1080p, no watermark. A HEAD request
+  to them is redirected to the home page, but a GET serves the file. Premium clips are left out
+  of a free key's search by Coverr itself.
+- Picking by tags alone chose a bird for a phone shot. Now add_broll sends Claude a still of
+  up to 8 candidates (in the frame's shape, long enough), shrunk to 384 px with ImageIO (about
+  200 tokens each), plus the words spoken over the stretch and 2 s either side. Claude answers
+  with a number, or 0 for none. Only the chosen clip is downloaded, so rejected clips no longer
+  pile up in `media/`. Tried on the trial copy: "person studying language book" got a woman
+  studying in daylight, "people chatting cafe" a real café. About 5 s each.
+- Tests: `StubServer` (a URLProtocol in BrollChooserTests) answers for Pixabay, Coverr, the
+  stills and Claude, so add_broll is tested end to end up to the refusal.
+
+## App icon (2026-12-12)
+
+- The brand files live in `docs/Sharpee-Brand/` (master SVG, PNGs, a ready `.appiconset`). The
+  app had no asset catalog, so `VideoEditor/Assets.xcassets` now holds a copy of
+  `AppIcon.appiconset`, and the app target sets `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon`
+  (Debug and Release, not the test target). Xcode then writes `AppIcon.icns` + `Assets.car` and
+  the `CFBundleIcon*` keys itself.
+- macOS 26 takes the old-style PNG icon (rounded square on Apple's 824/1024 grid) without
+  boxing it in grey, and adds its own glass shine to the white S. An Icon Composer `.icon`
+  file would give control over that effect; not needed so far.
+- If the Dock shows the old blank icon after a rebuild: `killall Dock`.
+
+## Update Skill from My Changes (2026-12-12)
+- Nothing is saved when an AI run ends. The AI's version is rebuilt from `log/operations.jsonl`:
+  the AI's `addVideo` of the copy, then the run's later edits replayed on the current project
+  (transcripts and sources only grow, so old edits still apply; a step that doesn't is skipped).
+  So it works on copies made before this feature, e.g. the C1 Plan Short.
+- Run ids weren't in the log: `applyAsRun` logged each call as a fresh transaction without one,
+  and the first call's id was set only after `onApply` had fired. Fixed; older logs fall back to
+  "the same AI's edits that follow straight on, no one else's in between, < 10 min apart".
+- Undo isn't logged, so an AI step the AI undid itself (its `undo` tool) is still replayed. Rare;
+  logging undos would fix it.
+- Changes are compared by state, not by replaying Adam's edits: words by kept/cut (grouped into
+  runs, with 5 words of context and the place in the video), zooms per word, items by id. Items
+  are compared by anchor, not time, so a restored cut doesn't make every later title look
+  "moved". A deleted item plus the same kind added over the same stretch is one "replaced" line
+  (captions remade in another style showed as two lines on the C1 Short).
+- Not compared yet: colour, blur, transitions, scene volume, Ken Burns, markers.
+- The skill comes from the copy's name ("… · skill"); a renamed copy (the C1 Short) falls back to
+  the first skill, so check the picker.
+- Live on the C1 Plan Short: 7 changes, Claude's rewrite of "Shorts editing" made general rules
+  (caption placement, check captions, title length) and left out the one-off title wording; $0.062.
+

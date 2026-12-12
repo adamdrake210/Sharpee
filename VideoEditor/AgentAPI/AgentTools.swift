@@ -131,6 +131,13 @@ enum AgentTools {
                               "volume": number("Sound level 0–2 (1 = 100%) for a video or sound")],
                  required: ["file"],
                  status: { "Adding \($0["file"] as? String ?? "media")…" }),
+            Tool(name: "add_broll",
+                 description: "Finds a free stock video clip (Pixabay and Coverr, no credit needed) showing what you describe and puts it over the video as a cut-away from start to end: it fills the frame with its own sound off, so the speech carries on underneath. Use it over a sentence about something viewers could see (a place, an object, people doing something). Describe the shot in 2–5 plain English words (e.g. \"snowy village street\", \"people chatting in a cafe\"). The app looks at stills of the candidates, picks the one that fits what's said there and returns why; if none fits it refuses, and you can try other words or skip that cut-away.",
+                 properties: ["query": string("What the shot should show, 2–5 English words"),
+                              "start": number("When it starts, seconds"),
+                              "end": number("When it ends, seconds (keep cut-aways short: 3–6 s)")],
+                 required: ["query", "start", "end"],
+                 status: { "Finding B-roll of \($0["query"] as? String ?? "something")…" }),
             Tool(name: "add_title",
                  description: "Adds a title (text over the video, a lower third by default) for a stretch of time. Titles also become YouTube chapters.",
                  properties: ["text": string("The title's text (\\n for a new line)"),
@@ -312,6 +319,7 @@ enum AgentTools {
             }
             return "# \(skill.name)\n\(skill.body)"
         case "add_media": return try await addMedia(args, session: s)
+        case "add_broll": return try await addBroll(args, session: s)
         case "add_title": return try addTitle(args, session: s)
         case "update_item": return try updateItem(args, session: s)
         case "delete_items":
@@ -561,6 +569,66 @@ enum AgentTools {
         s.perform(ops, label: "Add \(source.name)")
         return ["id": item.id.uuid.uuidString, "start": round(start), "end": round(end),
                 "x": round(transform.x), "y": round(transform.y), "scale": round(transform.scale)]
+    }
+
+    private static func addBroll(_ args: [String: Any], session s: EditorSession) async throws -> Any {
+        guard let query = (args["query"] as? String)?.trimmingCharacters(in: .whitespaces), !query.isEmpty else {
+            throw Failure("Say what the clip should show, e.g. \"snowy street\".")
+        }
+        let duration = s.resolved.duration
+        guard let start = double(args["start"]), let end = double(args["end"]), start >= 0, start < duration else {
+            throw Failure("Give start and end in seconds, inside the video (0–\(round(duration)) s).")
+        }
+        let length = min(end, duration) - start
+        guard length >= 1 else { throw Failure("A cut-away needs at least 1 s (end after start).") }
+        guard BrollSearch.hasAnyKey else {
+            throw Failure("There's no Pixabay or Coverr key, so B-roll can't be searched. Adam can add one in Settings ▸ API Keys.")
+        }
+        let portrait = s.wantsPortraitBroll
+        let results: [BrollSearch.Result]
+        do { results = try await s.pausingAgent { try await BrollSearch.search(query, portrait: portrait) } }
+        catch { throw Failure("B-roll search failed: \(error.localizedDescription)") }
+
+        // Claude looks at a still of each candidate and picks (or turns them all down). Without
+        // an Anthropic key (an outside agent over MCP), the most relevant long-enough clip.
+        var clip: BrollSearch.Result?
+        var why: String?
+        let candidates = BrollChooser.candidates(results, seconds: length, portrait: portrait)
+        if let anthropic = AssistantClient.testURL != nil ? "test" : APIKeyStore.key, !candidates.isEmpty {
+            let stills = await s.pausingAgent { await BrollChooser.stills(for: candidates) }
+            let shown = zip(candidates, stills).compactMap { c, still in still.map { (c, $0) } }
+            if !shown.isEmpty {
+                let said = s.spokenText(around: TimeRange(start, start + length))
+                let sent = shown.map { c, still in
+                    BrollChooser.Candidate(still: still, about: "\(c.credit.title) (\(c.source.name), \(Int(c.duration)) s)")
+                }
+                let choice: BrollChooser.Choice
+                do {
+                    choice = try await s.pausingAgent {
+                        try await BrollChooser(apiKey: anthropic).choose(sent, shot: query, said: said, portrait: portrait)
+                    }
+                } catch { throw Failure("Couldn't look at the clips: \(error.localizedDescription)") }
+                s.assistant.addCost(choice.cost)
+                guard let n = choice.index else {
+                    throw Failure("\(shown.count == 1 ? "The only clip for \"\(query)\" didn't fit" : "None of the \(shown.count) clips for \"\(query)\" fit") (\(choice.reason)). Try other words, or skip this cut-away.")
+                }
+                clip = shown[n - 1].0
+                why = choice.reason
+            }
+        }
+        if clip == nil { clip = BrollSearch.pick(results, seconds: length, portrait: portrait) }
+        guard let clip else { throw Failure("No clips found for \"\(query)\". Try other words.") }
+
+        let before = Set(s.video.layers.flatMap(\.items).map(\.id))
+        do { try await s.insertBroll(clip, at: start, length: length) }
+        catch { throw Failure("Couldn't download the clip: \(error.localizedDescription)") }
+        guard let item = s.video.layers.flatMap(\.items).first(where: { !before.contains($0.id) }),
+              let span = s.resolved.itemTimes[item.id] else { throw Failure("Couldn't add the clip.") }
+        if clip.source == .coverr { Task { await CoverrSearch.reportUse(clip.sourceID) } }
+        var out: [String: Any] = ["id": item.id.uuid.uuidString, "start": round(span.start), "end": round(span.end),
+                                  "clip": clip.credit.title, "source": clip.source.name, "clip_seconds": round(clip.duration)]
+        if let why { out["why"] = why }
+        return out
     }
 
     private static func addTitle(_ args: [String: Any], session s: EditorSession) throws -> Any {

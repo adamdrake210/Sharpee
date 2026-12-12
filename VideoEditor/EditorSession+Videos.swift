@@ -112,6 +112,7 @@ struct VideoPrompts: ViewModifier {
             }
             .onChange(of: session.renamingVideo) { if session.renamingVideo { name = session.video.name } }
             .sheet(isPresented: $session.shortBriefShown) { ShortBriefSheet(session: session) }
+            .sheet(isPresented: $session.updatingSkill) { SkillFeedbackSheet(session: session) }
             .confirmationDialog("Delete \"\(session.video.name)\"?", isPresented: $session.deletingVideo) {
                 Button("Delete Video", role: .destructive) { session.deleteVideo(session.videoID) }
                 Button("Cancel", role: .cancel) {}
@@ -142,6 +143,34 @@ extension EditorSession {
             """
         commandBarShown = true
         assistant.start(instruction, session: self)
+    }
+
+    /// Edits the whole open video the way one of Adam's skills says (an editing template,
+    /// AI-001, e.g. "Talking-head monologue"): on a copy, so his version stays as it is. Progress
+    /// shows in the command bar; the edit is one undo step.
+    func editWithSkill(_ skill: String) {
+        let instruction = """
+            Edit the whole video "\(video.name)" following the user's skill "\(skill)". First call duplicate_video \
+            with the name "\(video.name) · \(skill)" so the user's version stays as it is, then read_skill "\(skill)" \
+            and do every step it describes on the copy, in order. Read the whole transcript before choosing \
+            anything. When a step can't be done (e.g. a combo or key is missing), skip it and carry on. \
+            Finish with get_overview to check, then say briefly what you did at which times, and what \
+            you skipped and why.
+            """
+        commandBarShown = true
+        assistant.start(instruction, session: self, effort: "medium", maxRounds: AssistantRun.maxRoundsForWholeVideo)
+    }
+
+    /// Update Skill from My Changes (AI-006): the open video as the AI's "Edit Whole Video with
+    /// AI" run left it (rebuilt from the audit log), and what Adam has changed since. nil when no
+    /// AI run made this video.
+    func skillFeedback() -> (edit: SkillFeedback.AIEdit, changes: [String])? {
+        // The log on disk covers earlier sessions too; without one (tests, a new project that
+        // was never saved), this session's undo history has the same edits.
+        var log = packageURL.map { ProjectStore.readLog(in: $0) } ?? []
+        if log.isEmpty { log = editor.history }
+        guard let edit = SkillFeedback.aiEdit(of: videoID, project: project, log: log) else { return nil }
+        return (edit, SkillFeedback.changes(from: edit.video, to: video, project: project))
     }
 
 }

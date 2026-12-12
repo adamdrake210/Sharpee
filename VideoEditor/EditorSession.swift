@@ -294,10 +294,9 @@ final class EditorSession {
         guard exportBlocker == nil, var exporter = makeExporter(to: url, codec: codec) else { return }
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video, resolved: resolved)) : nil
-        // English subtitles from translated captions (CAP-006: one file per language).
-        let english = Subtitles.translatedCues(project: project, video: video, language: .en)
-        let englishSRT = subtitles && !english.isEmpty ? Subtitles.srt(english) : nil
-        exportJob.start(exporter, subtitles: srt, englishSubtitles: englishSRT) { [weak self] in self?.lastError = $0 }
+        // English / Czech subtitles from translated captions (CAP-006: one file per language).
+        let translated = subtitles ? Subtitles.translatedFiles(project: project, video: video) : [:]
+        exportJob.start(exporter, subtitles: srt, translated: translated) { [weak self] in self?.lastError = $0 }
     }
 
     /// An exporter for the open video as it is now (the files, cleaned-up voices, face paths,
@@ -830,6 +829,23 @@ final class EditorSession {
         perform(.correctWord(word, text: text), label: "Correct word")
     }
 
+    /// The correction box was emptied: the word is cut, as if it had been selected and
+    /// deleted (a double-click is the usual way to pick out one word).
+    func cutWord(_ word: WordID) {
+        selection = .words(from: word, through: word)
+        deleteSelection()
+    }
+
+    /// Select All in the transcript (⌘A, or the header button): every word it shows, e.g. to
+    /// subtitle the whole video in one go.
+    func selectAllWords() {
+        let ids = scriptTokens.compactMap { token -> WordID? in
+            if case .word(let id, _, _) = token { return id } else { return nil }
+        }
+        guard let first = ids.first, let last = ids.last else { return }
+        selection = .words(from: first, through: last)
+    }
+
     func updateItem(_ item: Item, label: String) { perform(.updateItem(videoID, item), label: label) }
 
     // MARK: Renaming the project
@@ -866,6 +882,8 @@ final class EditorSession {
     var deletingVideo = false
     /// The "New Short with AI…" brief box (toolbar ▸ project name).
     var shortBriefShown = false
+    /// Update Skill from My Changes… (toolbar ▸ project name): the sheet is open.
+    var updatingSkill = false
 
     func undo() { editor.undo(); clampAfterEdit() }
     func redo() { editor.redo(); clampAfterEdit() }

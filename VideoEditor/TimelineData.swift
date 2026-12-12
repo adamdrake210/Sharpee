@@ -198,12 +198,7 @@ struct TimelineData {
         for token in tokens {
             switch token {
             case .cut(let marker):
-                // The marker sits where the piece after the removed words begins.
-                if let next = resolved.segments.first(where: {
-                    $0.segment.source == marker.source && abs($0.segment.range.start - marker.range.end) < 0.001
-                }) {
-                    cuts.append(next.timeline.start)
-                }
+                if let t = position(of: marker, resolved: resolved) { cuts.append(t) }
             case .gap(let afterWord, let duration):
                 if let w = resolved.wordTimes[afterWord] { gaps.append(TimeRange(w.end, w.end + duration)) }
             default:
@@ -211,6 +206,26 @@ struct TimelineData {
             }
         }
         return (cuts, gaps)
+    }
+
+    /// Where a cut marker sits on the timeline: where the piece after the removed words begins.
+    static func position(of marker: CutMarker, resolved: ResolvedVideo) -> Double? {
+        resolved.segments.first(where: {
+            $0.segment.source == marker.source && abs($0.segment.range.start - marker.range.end) < 0.001
+        })?.timeline.start
+    }
+
+    /// The cut marker closest to `time`, if one is within `tolerance` seconds (right-click on
+    /// the orange line in the timeline: Restore).
+    static func cutMarker(near time: Double, tolerance: Double, resolved: ResolvedVideo,
+                          tokens: [ScriptToken]) -> CutMarker? {
+        var best: (marker: CutMarker, distance: Double)?
+        for case .cut(let marker) in tokens {
+            guard let t = position(of: marker, resolved: resolved) else { continue }
+            let d = abs(t - time)
+            if d <= tolerance, d < (best?.distance ?? .infinity) { best = (marker, d) }
+        }
+        return best?.marker
     }
 
     /// The clip label as in the mockup: captions show their style, screen recordings their

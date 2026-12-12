@@ -5,7 +5,7 @@ import EditorCore
 /// Translates caption sentences with Claude (CAP-005, CAP-007).
 ///
 /// Requests go through `AssistantClient` (the Messages API). The reply is constrained to a JSON schema
-/// (`output_config.format`), so it always parses: one English sentence per numbered input
+/// (`output_config.format`), so it always parses: one translated sentence per numbered input
 /// sentence. Sentences are sent in batches with the whole stretch as context, so names and
 /// terms stay consistent.
 nonisolated struct Translator {
@@ -58,7 +58,7 @@ nonisolated struct Translator {
         let numbered = sentences.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
         let prompt = """
         These are numbered sentences from the transcript of a YouTube video, in order. The speaker \
-        talks mostly in Czech, sometimes in English. Translate each sentence into natural, spoken \
+        talks in Czech, in English, or a mix of both. Translate each sentence into natural, spoken \
         \(language.name) for subtitles: keep the meaning and the tone, keep it short enough to read, \
         and keep names as they are. The transcript comes from speech recognition, so if a word looks \
         misheard, translate what was most likely said. A sentence already in \(language.name) is \

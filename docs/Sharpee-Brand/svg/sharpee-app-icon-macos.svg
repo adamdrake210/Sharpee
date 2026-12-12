@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="10"/><feComponentTransfer><feFuncA type="linear" slope="0.30"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect x="100" y="100" width="824" height="824" rx="185" fill="#E11D2E" filter="url(#sh)"/>
+<g transform="translate(203 203) scale(6.18)"><mask id="cut528226" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><line x1="12" y1="78" x2="88" y2="22" stroke="#000" stroke-width="4"/></mask><path mask="url(#cut528226)" d="M78 22 H34 L26 30 V42 L34 50 H66 L74 58 V70 L66 78 H22" fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linejoin="miter" stroke-linecap="butt"/></g>
+</svg>

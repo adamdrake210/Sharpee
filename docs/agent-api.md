@@ -217,7 +217,7 @@ name), then edit the copy, which it opens.
 `position: "bottom_right"`, `scale: 0.15`.
 
 **Captions.** `add_captions` with `from` / `to` (seconds) or `whole_video: true`. Add
-`translate_to: "en"` for English subtitles of Czech speech (translated in the background by the app).
+`translate_to: "en"` for English subtitles of Czech speech (`"cs"` for Czech subtitles of English speech) (translated in the background by the app).
 
 **End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
 the video's `duration`.
@@ -226,6 +226,11 @@ the video's `duration`.
 `get_export` with `wait: 30` until `state` is `finished` (or `failed`, with why). A 1-minute
 Short takes about 10–20 s. Without `file` it goes to `~/Movies/<project> - <Short>.mp4`. Tell
 Adam the path.
+
+**Edit a whole video with a template.** Adam's skills can describe a whole edit (e.g.
+"Talking-head monologue": a "Coming up" hook, his intro combo, captions on the punchy lines, a
+few B-roll cut-aways). `duplicate_video` first, then `read_skill` and do its steps on the copy.
+In Sharpee it's the project menu ▸ **Edit Whole Video with AI**.
 
 **Do Adam's markers.** `list_markers` → do each `todo` one at its `time` (use `heard_there` for
 "here" / "this sentence") → `complete_marker` for every one.
@@ -392,6 +397,18 @@ Puts an image, video or sound from the library (by name, e.g. "logo512") or a fi
 | `start` | number |  | When it appears, seconds (default the playhead) |
 | `volume` | number |  | Sound level 0–2 (1 = 100%) for a video or sound |
 | `whole_video` | boolean |  | From the start to the end of the video (ignores start/end) |
+
+### `add_broll`
+
+Finds a free stock video clip (Pixabay and Coverr, no credit needed) showing what you describe and puts it over the video as a cut-away from start to end: it fills the frame with its own sound off, so the speech carries on underneath. Use it over a sentence about something viewers could see (a place, an object, people doing something). Describe the shot in 2–5 plain English words (e.g. "snowy village street", "people chatting in a cafe"). The app looks at stills of the candidates, picks the one that fits what's said there and returns why; if none fits it refuses, and you can try other words or skip that cut-away.
+
+Returns `id`, `start`, `end`, `clip` (its title or tags), `source` (Pixabay / Coverr), `clip_seconds` and `why` (the reason it was chosen). Choosing costs about a cent of Claude time (the app's Anthropic key); without that key the most relevant long-enough clip is used, unseen.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `end` | number | yes | When it ends, seconds (keep cut-aways short: 3–6 s) |
+| `query` | string | yes | What the shot should show, 2–5 English words |
+| `start` | number | yes | When it starts, seconds |
 
 ### `add_title`
 
