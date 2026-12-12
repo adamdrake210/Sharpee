@@ -8,9 +8,9 @@ import EditorCore
 @MainActor @Suite(.serialized) struct BrollChooserTests {
     static let coverrJSON = """
     {"page": 0, "pages": 1, "page_size": 20, "total": 3, "hits": [
-      {"id": "S1YbPl1NfI", "title": "Woman scrolling on her phone", "description": "", "tags": ["phone", "social media"],
+      {"id": "S1YbPl1NfI", "title": "Woman scrolling on her phone", "slug": "woman-scrolling", "description": "", "tags": ["phone", "social media"],
        "poster": "https://storage.coverr.co/p/a.jpg", "thumbnail": "https://storage.coverr.co/t/a.jpg",
-       "is_vertical": false, "is_ai_generated": false, "aspect_ratio": "16:9", "duration": 11.625,
+       "is_vertical": false, "is_ai_generated": false, "aspect_ratio": "16:9", "duration": "11.625",
        "max_width": 2048, "max_height": 1152,
        "urls": {"mp4": "https://storage.coverr.co/v/a.mp4?token=1", "mp4_preview": "https://storage.coverr.co/v/a-p.mp4?token=1",
                 "mp4_download": "https://storage.coverr.co/v/a.mp4?download=1"}},
@@ -29,6 +29,7 @@ import EditorCore
         #expect(clip.duration == 11.625 && !clip.isPortrait)
         #expect(clip.credit.title == "Woman scrolling on her phone")
         #expect(clip.credit.license == "coverr" && !clip.credit.needsCredit)
+        #expect(clip.credit.pageURL == "https://coverr.co/videos/woman-scrolling")
         #expect(clip.bestFile()?.url.absoluteString == "https://storage.coverr.co/v/a.mp4?token=1")
         #expect(clip.thumbnailURL?.lastPathComponent == "a.jpg")
         #expect(clip.previewURL?.lastPathComponent == "a-p.mp4")

@@ -6,8 +6,9 @@ import EditorCore
 /// an hour. Its terms ask apps to show "Videos by Coverr" somewhere (Settings ▸ API Keys and
 /// the B-roll sheet do) and to report each clip actually used (`reportUse`).
 ///
-/// Video addresses in Coverr's answers are signed and expire (a day or so), so they're used
-/// straight away, never stored.
+/// Video addresses come from each search, used straight away, never stored. (The CDN answers
+/// a plain GET; a HEAD request is redirected to the home page, so don't test them with HEAD.)
+/// Free keys only get the free clips: Coverr leaves premium ones out of the search itself.
 enum CoverrSearch {
     private static let keychainService = "VideoEditor.CoverrAPIKey"
 
@@ -58,10 +59,11 @@ enum CoverrSearch {
                   let w = v.max_width, let h = v.max_height, w > 0, h > 0 else { return nil }
             let title = (v.title?.isEmpty == false ? v.title : nil) ?? BrollSearch.title(fromTags: v.tags?.joined(separator: ", "))
             let credit = ImageCredit(title: title, creator: nil, license: "coverr", licenseVersion: nil,
-                                     licenseURL: "https://coverr.co/license", pageURL: "https://coverr.co",
+                                     licenseURL: "https://coverr.co/license",
+                                     pageURL: v.slug.map { "https://coverr.co/videos/\($0)" } ?? "https://coverr.co",
                                      provider: "coverr")
             return BrollSearch.Result(id: "coverr-\(v.id)", source: .coverr, sourceID: v.id,
-                                      duration: v.duration ?? 0,
+                                      duration: v.duration?.value ?? 0,
                                       thumbnailURL: (v.thumbnail ?? v.poster).flatMap(URL.init(string:)),
                                       previewURL: v.urls?.mp4_preview.flatMap(URL.init(string:)),
                                       files: [.init(url: mp4, width: Int(w), height: Int(h))], credit: credit)
@@ -83,8 +85,9 @@ enum CoverrSearch {
     private struct Raw: Decodable {
         let id: String
         let title: String?
+        let slug: String?
         let tags: [String]?
-        let duration: Double?
+        let duration: Number?          // "24.858167": Coverr sends it as text
         let thumbnail: String?
         let poster: String?
         let max_width: Double?
@@ -93,4 +96,17 @@ enum CoverrSearch {
         let urls: URLs?
     }
     private struct URLs: Decodable { let mp4: String?; let mp4_preview: String? }
+
+    /// A number that may come as a number or as text (Coverr's docs show one, its API sends the other).
+    private struct Number: Decodable {
+        let value: Double
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let d = try? c.decode(Double.self) { value = d; return }
+            guard let d = Double(try c.decode(String.self)) else {
+                throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not a number")
+            }
+            value = d
+        }
+    }
 }

@@ -490,8 +490,14 @@ Running log of surprises and decisions made while building. Newest at the bottom
   hour). Its video addresses are signed and expire after about a day: use them straight away,
   never store them. Its terms ask for a "Videos by Coverr" link in the app (the B-roll sheet
   and Settings show one) and a `PATCH /videos/:id/stats/downloads` for each clip used. Its
-  docs disagree on whether a key is self-serve (Profile ▸ API) or by emailing them. Coverr
-  isn't tested live yet (no key); its answer was read from the docs' example.
+  docs disagree on whether a key is self-serve (Profile ▸ API) or by emailing them; the pricing
+  page lists API access from the $5/month Basic plan.
+- Tested live with Adam's key (2026-12-12). The real API differs from the docs: `duration` is
+  text ("24.858167"), so the first version failed on every answer, unnoticed because Pixabay's
+  clips still filled the sheet (a source that fails is skipped quietly). The video addresses
+  aren't signed: `cdn.coverr.co/videos/<slug>/1080p.mp4`, 1080p, no watermark. A HEAD request
+  to them is redirected to the home page, but a GET serves the file. Premium clips are left out
+  of a free key's search by Coverr itself.
 - Picking by tags alone chose a bird for a phone shot. Now add_broll sends Claude a still of
   up to 8 candidates (in the frame's shape, long enough), shrunk to 384 px with ImageIO (about
   200 tokens each), plus the words spoken over the stretch and 2 s either side. Claude answers
