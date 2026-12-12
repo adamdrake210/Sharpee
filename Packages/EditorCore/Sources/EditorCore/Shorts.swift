@@ -29,8 +29,8 @@ public enum Shorts {
                 guard end - start > 0.05 else { continue }
                 var piece = placed.segment
                 piece.id = SegmentID()
-                piece.range = TimeRange(placed.segment.range.start + (start - placed.timeline.start),
-                                        placed.segment.range.start + (end - placed.timeline.start))
+                if piece.hold != nil { piece.hold = end - start }    // a freeze frame: part of its hold
+                else { piece.range = TimeRange(placed.sourceTime(forTimeline: start), placed.sourceTime(forTimeline: end)) }
                 // A piece that starts where the long-form's piece starts keeps its scene start and
                 // transition; the start of each stretch (after the first) begins a new scene.
                 let keepsStart = abs(start - placed.timeline.start) < 0.001

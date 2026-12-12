@@ -8,8 +8,10 @@ public struct ResolvedVideo: Sendable {
         public var segment: Segment
         public var index: Int
         public var timeline: TimeRange       // where it sits in the edited video
-        /// Converts a source time inside this segment to timeline time.
-        public func timelineTime(forSource t: Double) -> Double { timeline.start + (t - segment.range.start) }
+        /// Converts a source time inside this segment to timeline time (at its speed).
+        public func timelineTime(forSource t: Double) -> Double { timeline.start + (t - segment.range.start) / segment.rate }
+        /// Converts a timeline time inside this segment to the recording's time (at its speed).
+        public func sourceTime(forTimeline t: Double) -> Double { segment.range.start + (t - timeline.start) * segment.rate }
     }
 
     public let video: Video
@@ -86,8 +88,8 @@ public struct ResolvedVideo: Sendable {
         // 1. Lay segments end to end.
         var t = 0.0
         for (i, seg) in video.spine.enumerated() {
-            segments.append(PlacedSegment(segment: seg, index: i, timeline: TimeRange(t, t + seg.range.duration)))
-            t += seg.range.duration
+            segments.append(PlacedSegment(segment: seg, index: i, timeline: TimeRange(t, t + seg.length)))
+            t += seg.length
         }
         duration = t
 
@@ -97,11 +99,12 @@ public struct ResolvedVideo: Sendable {
         //    (`Transcript.indices(midpointIn:)` finds a piece's words with a binary search,
         //    so this stays quick with thousands of words and hundreds of cuts.)
         var owned: Set<WordID> = []
-        for placed in segments where placed.segment.isRepeat != true {
+        // A freeze frame has no words (it's silent; its one frame may sit in a word).
+        for placed in segments where placed.segment.isRepeat != true && placed.segment.hold == nil {
             guard let transcript = project.transcript(for: placed.segment.source) else { continue }
             for i in transcript.indices(midpointIn: placed.segment.range) { owned.insert(transcript.words[i].id) }
         }
-        for placed in segments {
+        for placed in segments where placed.segment.hold == nil {
             guard let transcript = project.transcript(for: placed.segment.source) else { continue }
             let isRepeat = placed.segment.isRepeat == true
             for i in transcript.indices(midpointIn: placed.segment.range) {
@@ -128,8 +131,12 @@ public struct ResolvedVideo: Sendable {
             let half = transition.duration / 2
             // Picture available before the incoming piece and after the outgoing one.
             let outgoingLength = project.source(outgoing.segment.source)?.duration ?? outgoing.segment.range.end
-            let before = max(0, min(half, incoming.segment.range.start, outgoing.timeline.duration / 2))
-            let after = max(0, min(half, outgoingLength - outgoing.segment.range.end, incoming.timeline.duration / 2))
+            // (Recording seconds become fewer or more video seconds at another speed; a freeze
+            // frame has no picture beyond its frame.)
+            let spareBefore = incoming.segment.hold == nil ? incoming.segment.range.start / incoming.segment.rate : 0
+            let spareAfter = outgoing.segment.hold == nil ? (outgoingLength - outgoing.segment.range.end) / outgoing.segment.rate : 0
+            let before = max(0, min(half, spareBefore, outgoing.timeline.duration / 2))
+            let after = max(0, min(half, spareAfter, incoming.timeline.duration / 2))
             guard before + after > 0.01 else { continue }
             let cut = incoming.timeline.start
             transitions.append(PlacedTransition(transition: transition, index: placed.index, cut: cut,
@@ -160,7 +167,10 @@ public struct ResolvedVideo: Sendable {
     private func locate(_ sync: [SyncSpan]) -> [LockedPiece] {
         var pieces: [LockedPiece] = []
         for span in sync {
-            for placed in segments where placed.segment.source == span.source && placed.segment.isRepeat != true {
+            // A recording made along to playback plays at normal speed, so it only follows
+            // speech that plays at normal speed (not sped up, slowed or frozen).
+            for placed in segments where placed.segment.source == span.source && placed.segment.isRepeat != true
+                && placed.segment.rate == 1 {
                 let a = max(span.sourceRange.start, placed.segment.range.start)
                 let b = min(span.sourceRange.end, placed.segment.range.end)
                 guard b - a > 0.01 else { continue }

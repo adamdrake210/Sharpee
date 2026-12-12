@@ -37,7 +37,7 @@ public enum Pauses {
         var out: [TimelinePause] = []
         for placed in resolved.segments {
             let seg = placed.segment
-            guard let transcript = project.transcript(for: seg.source), !transcript.pauses.isEmpty else { continue }
+            guard seg.hold == nil, let transcript = project.transcript(for: seg.source), !transcript.pauses.isEmpty else { continue }
             let words = transcript.words
             for p in transcript.pauses where p.overlaps(seg.range) {
                 var a = max(p.start + WordTiming.pad, seg.range.start)
@@ -72,8 +72,11 @@ public enum Pauses {
         let quiet = max(0, length - 2 * WordTiming.pad)     // quiet time to keep
         // Source ranges to remove, per segment.
         var removals: [Int: [TimeRange]] = [:]
-        for p in pauses where p.sourceRange.duration > quiet + 0.001 {
-            let keep = quiet / 2
+        for p in pauses {
+            // In recording seconds: at 2× speed, 0.3 s heard is 0.6 s of the recording.
+            let rate = video.spine.indices.contains(p.segmentIndex) ? video.spine[p.segmentIndex].rate : 1
+            guard p.sourceRange.duration > quiet * rate + 0.001 else { continue }
+            let keep = quiet * rate / 2
             removals[p.segmentIndex, default: []].append(TimeRange(p.sourceRange.start + keep, p.sourceRange.end - keep))
         }
         var spine: [Segment] = []

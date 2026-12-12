@@ -207,7 +207,8 @@ extension Recordings {
         let end = start + duration
         return resolved.segments.compactMap { placed in
             let a = max(start, placed.timeline.start), b = min(end, placed.timeline.end)
-            guard b - a > 0.01 else { return nil }
+            // Only speech at normal speed (see `ResolvedVideo.locate`).
+            guard b - a > 0.01, placed.segment.rate == 1 else { return nil }
             let from = placed.segment.range.start + (a - placed.timeline.start)
             return SyncSpan(recording: TimeRange(a - start, b - start), source: placed.segment.source,
                             sourceRange: TimeRange(from, from + (b - a)))

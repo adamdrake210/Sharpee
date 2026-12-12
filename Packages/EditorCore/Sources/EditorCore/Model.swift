@@ -289,6 +289,24 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     public var isRepeat: Bool?
     /// Colour adjustment (FX-002); nil = none. Every piece of the scene carries it.
     public var color: ColorAdjust?
+    /// Playback speed (2 = twice as fast, 0.5 = slow motion); nil = normal. The sound keeps
+    /// its pitch. Set over a stretch of the timeline, so it can cover part of a scene.
+    public var speed: Double?
+    /// A freeze frame: this piece shows one frame of the recording (at `range.start`, `range`
+    /// is one frame long) for this many seconds, silent. nil = an ordinary piece.
+    public var hold: Double?
+
+    /// Speeds offered in menus and allowed by the operation.
+    public static let speedLimits = 0.25...4.0
+
+    /// Seconds of the recording played per second of the video: 2 at double speed, tiny for a
+    /// freeze frame.
+    public var rate: Double {
+        if let hold, hold > 0 { return range.duration / hold }
+        return speed ?? 1
+    }
+    /// How long this piece lasts in the edited video (its range is in recording time).
+    public var length: Double { hold ?? range.duration / rate }
 
     /// What's left of this piece after a cut in it: a separate piece now (a new ID) that
     /// continues the same scene, so it doesn't start a scene or have a transition into it.
@@ -309,10 +327,11 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     func sameLook(as other: Segment) -> Bool {
         zoom == other.zoom && blur == other.blur && volume == other.volume && kenBurns == other.kenBurns
             && isRepeat == other.isRepeat && cropX == other.cropX && color == other.color
+            && speed == other.speed && hold == nil && other.hold == nil
     }
 
     // Older projects don't have the newer keys, so those are all optional when reading.
-    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns, cropX, isRepeat, color }
+    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns, cropX, isRepeat, color, speed, hold }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(SegmentID.self, forKey: .id)
@@ -327,6 +346,8 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
         cropX = try c.decodeIfPresent(Double.self, forKey: .cropX)
         isRepeat = try c.decodeIfPresent(Bool.self, forKey: .isRepeat)
         color = try c.decodeIfPresent(ColorAdjust.self, forKey: .color)
+        speed = try c.decodeIfPresent(Double.self, forKey: .speed)
+        hold = try c.decodeIfPresent(Double.self, forKey: .hold)
     }
 }
 

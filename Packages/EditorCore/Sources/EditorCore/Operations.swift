@@ -26,6 +26,13 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case setZoom(VideoID, SegmentID, Zoom?)                         // QUICK-006
     case setSceneZoom(VideoID, SegmentID, Zoom?)                    // QUICK-006: the whole scene containing that piece
     case setRangeZoom(VideoID, TimeRange, Zoom?)                    // QUICK-003/009: zoom only while these words play (timeline times)
+    /// Plays a stretch of the timeline faster or slower (2 = twice as fast, 0.5 = slow motion,
+    /// nil or 1 = normal), keeping the sound's pitch. The stretch gets shorter or longer;
+    /// words, captions and word-anchored items follow.
+    case setSpeed(VideoID, TimeRange, Double?)
+    /// A freeze frame: the picture at timeline time `at` held for `duration` seconds, silent,
+    /// put in there (the video gets that much longer).
+    case insertFreeze(VideoID, at: Double, duration: Double)
     case setSceneVolume(VideoID, SegmentID, Double?)
     case setSceneBlur(VideoID, SegmentID, Blur?)                    // FX-001: background blur on one scene; nil = off
     case setAllScenesBlur(VideoID, Blur?)                           // FX-001: …on every scene with a person-type recording
@@ -244,6 +251,20 @@ extension Project {
                 let resolved = ResolvedVideo(project: project, video: video)
                 guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
                 Spine.set(\.zoom, to: zoom, over: range, in: &video, resolved: resolved)
+            }
+
+        case .setSpeed(let videoID, let range, let speed):
+            try editVideo(videoID) { video, project in
+                let resolved = ResolvedVideo(project: project, video: video)
+                guard range.end > range.start, range.start < resolved.duration else { throw EditError.outsideVideo }
+                let clamped = speed.map { min(Segment.speedLimits.upperBound, max(Segment.speedLimits.lowerBound, $0)) }
+                Spine.set(\.speed, to: clamped == 1 ? nil : clamped, over: range, in: &video, resolved: resolved)
+            }
+
+        case .insertFreeze(let videoID, let time, let duration):
+            guard duration >= 0.1 else { throw EditError.nothingToCut }
+            try editVideo(videoID) { video, project in
+                try Spine.insertFreeze(in: &video, project: project, at: time, duration: duration)
             }
 
         case .setSceneCrop(let videoID, let segmentID, let x):
@@ -532,17 +553,22 @@ enum Spine {
                 let cut = cuts[i]
                 i += 1
                 // Part before the cut.
+                // (Timeline seconds are `rate` recording seconds each; a freeze frame keeps its
+                // one frame and just gets shorter.)
                 if cut.start > pieceStart {
                     var before = seg
-                    before.range.end = seg.range.start + (cut.start - pieceStart)
+                    if seg.hold != nil { before.hold = cut.start - pieceStart }
+                    else { before.range.end = seg.range.start + (cut.start - pieceStart) * seg.rate }
                     newSpine.append(before)
                 }
                 if cut.end < placed.timeline.end {
                     // Part after the cut: a separate piece now, if something before it was kept.
                     var after = cut.start > pieceStart ? seg.continuation() : seg
-                    after.range.start = seg.range.start + (max(cut.end, pieceStart) - pieceStart)
+                    let restStart = max(cut.end, pieceStart)
+                    if seg.hold != nil { after.hold = placed.timeline.end - restStart }
+                    else { after.range.start = seg.range.start + (restStart - pieceStart) * seg.rate }
                     piece = after
-                    pieceStart = max(cut.end, pieceStart)
+                    pieceStart = restStart
                 } else {
                     // The rest of the piece is gone. If it began a scene, keep a zero-length
                     // marker so `tidy` passes the scene start on to whatever comes next.
@@ -566,7 +592,7 @@ enum Spine {
         var out: [Segment] = []
         var pending: Segment?
         for var seg in spine {
-            if seg.range.duration <= 0.0005 {
+            if seg.range.duration <= 0.0005 || (seg.hold ?? 1) < 0.02 {
                 if seg.startsScene, pending == nil { pending = seg }
                 continue
             }
@@ -585,19 +611,20 @@ enum Spine {
     /// Puts a cut stretch of a source back (clicking a cut marker). It goes next to the segment
     /// of the same source that ends where it starts, and the pieces join up again.
     static func restore(in video: inout Video, source: SourceID, range: TimeRange) {
-        if let i = video.spine.firstIndex(where: { $0.source == source && abs($0.range.end - range.start) < 0.001 }) {
+        // (A freeze frame is never extended: its one frame isn't the stretch around it.)
+        if let i = video.spine.firstIndex(where: { $0.source == source && $0.hold == nil && abs($0.range.end - range.start) < 0.001 }) {
             video.spine[i].range.end = range.end
             // If the following piece continues straight on, merge it back in (undoing the split
             // the cut made), as long as it looks the same.
             let j = i + 1
             // A scene boundary (EDIT-007) stays, though.
             if j < video.spine.count, video.spine[j].source == source, !video.spine[j].startsScene,
-               abs(video.spine[j].range.start - range.end) < 0.001,
+               abs(video.spine[j].range.start - range.end) < 0.001, video.spine[j].hold == nil,
                video.spine[j].sameLook(as: video.spine[i]) {
                 video.spine[i].range.end = video.spine[j].range.end
                 video.spine.remove(at: j)
             }
-        } else if let j = video.spine.firstIndex(where: { $0.source == source && abs($0.range.start - range.end) < 0.001 }) {
+        } else if let j = video.spine.firstIndex(where: { $0.source == source && $0.hold == nil && abs($0.range.start - range.end) < 0.001 }) {
             video.spine[j].range.start = range.start
         } else {
             // Nothing adjacent: insert before the first later piece of the same source, or at the end.
@@ -624,10 +651,58 @@ enum Spine {
         second.id = SegmentID()
         second.startsScene = true
         second.transition = nil
-        let sourceTime = placed.segment.range.start + (time - placed.timeline.start)
-        first.range.end = sourceTime
-        second.range.start = sourceTime
+        if placed.segment.hold != nil {
+            // A freeze frame: two shorter holds of the same frame.
+            first.hold = time - placed.timeline.start
+            second.hold = placed.timeline.end - time
+        } else {
+            let sourceTime = placed.sourceTime(forTimeline: time)
+            first.range.end = sourceTime
+            second.range.start = sourceTime
+        }
         video.spine.replaceSubrange(placed.index...placed.index, with: [first, second])
+    }
+
+    /// Puts a freeze frame in at `time`: the frame showing there, held for `duration` seconds,
+    /// as part of the same scene (same zoom, colour, blur…). The piece is split there; at a
+    /// piece's start the freeze goes before it, at the very end after it.
+    static func insertFreeze(in video: inout Video, project: Project, at time: Double, duration: Double) throws {
+        let resolved = ResolvedVideo(project: project, video: video)
+        guard time >= 0, time <= resolved.duration + 0.001,
+              let placed = resolved.segments.first(where: { $0.timeline.contains(time) }) ?? resolved.segments.last
+        else { throw EditError.outsideVideo }
+        var seg = placed.segment
+        guard seg.hold == nil else {
+            // On a freeze frame already: make it longer instead.
+            video.spine[placed.index].hold = (seg.hold ?? 0) + duration
+            makeRoom(in: &video, at: time, length: duration)
+            return
+        }
+        let frame = 1 / max(1, project.source(seg.source)?.fps ?? 30)
+        // The frame shown at `time` (the last whole frame when it's the very end).
+        let at = min(placed.sourceTime(forTimeline: min(time, placed.timeline.end)), seg.range.end - frame)
+        var freeze = seg.continuation()
+        freeze.range = TimeRange(max(seg.range.start, at), max(seg.range.start, at) + frame)
+        freeze.hold = duration
+        freeze.speed = nil
+        var pieces: [Segment]
+        if time - placed.timeline.start < 0.02 {
+            // At the piece's start: the freeze takes over its scene start and transition.
+            freeze.startsScene = seg.startsScene
+            freeze.transition = seg.transition
+            seg.startsScene = false
+            seg.transition = nil
+            pieces = [freeze, seg]
+        } else if placed.timeline.end - time < 0.02 {
+            pieces = [seg, freeze]
+        } else {
+            var first = seg, second = seg.continuation()
+            first.range.end = placed.sourceTime(forTimeline: time)
+            second.range.start = first.range.end
+            pieces = [first, freeze, second]
+        }
+        video.spine.replaceSubrange(placed.index...placed.index, with: pieces)
+        makeRoom(in: &video, at: time, length: duration)
     }
 
     /// Puts a blank scene in at `time` (EDIT-008): on a scene boundary it goes between the two
@@ -644,7 +719,7 @@ enum Spine {
     /// layers moves later to make room (`makeRoom`).
     static func insertScene(in video: inout Video, project: Project, segment: Segment, at time: Double) throws {
         try putScene(in: &video, project: project, segment: segment, at: time)
-        makeRoom(in: &video, at: time, length: segment.range.duration)
+        makeRoom(in: &video, at: time, length: segment.length)
     }
 
     /// Items and markers attached to words already move with the speech when a scene is put in
@@ -700,7 +775,7 @@ enum Spine {
                              transitionOut: Transition?) throws {
         let first = pieces[0]
         try putScene(in: &video, project: project, segment: first, at: time)
-        makeRoom(in: &video, at: time, length: pieces.reduce(0) { $0 + $1.range.duration })
+        makeRoom(in: &video, at: time, length: pieces.reduce(0) { $0 + $1.length })
         guard let i = video.spine.firstIndex(where: { $0.id == first.id }) else { throw EditError.unknownSegment }
         video.spine[i].transition = i > 0 ? first.transition : nil
         video.spine.insert(contentsOf: pieces.dropFirst(), at: i + 1)
@@ -731,15 +806,22 @@ enum Spine {
             let a = range.start - t.start < 0.04 ? t.start : range.start
             let b = t.end - range.end < 0.04 ? t.end : range.end
             guard a < t.end, b > t.start, b > a else { spine.append(seg); continue }
+            // A freeze frame isn't split: it takes the setting whole (except a speed: it has none).
+            if seg.hold != nil {
+                if (setting as AnyKeyPath) != (\Segment.speed as AnyKeyPath) { seg[keyPath: setting] = value }
+                spine.append(seg)
+                continue
+            }
+            // (Timeline seconds are `rate` recording seconds each.)
             if a > t.start {                                 // before the stretch: unchanged
                 var before = seg
-                before.range.end = seg.range.start + (a - t.start)
+                before.range.end = seg.range.start + (a - t.start) * seg.rate
                 spine.append(before)
                 seg = seg.continuation()
                 seg.range.start = before.range.end
             }
             var inside = seg
-            inside.range.end = seg.range.start + (b - max(a, t.start))
+            inside.range.end = seg.range.start + (b - max(a, t.start)) * seg.rate
             inside[keyPath: setting] = value
             spine.append(inside)
             if b < t.end {                                   // after the stretch: unchanged

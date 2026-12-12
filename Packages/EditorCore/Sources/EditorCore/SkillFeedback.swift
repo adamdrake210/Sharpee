@@ -248,7 +248,7 @@ public enum SkillFeedback {
     /// Kept words, and whether each is zoomed in this version.
     private static func zoomedWords(_ r: ResolvedVideo, project: Project) -> [WordID: Bool] {
         var zoomed: [WordID: Bool] = [:]
-        for placed in r.segments {
+        for placed in r.segments where placed.segment.hold == nil {
             guard let t = project.transcript(for: placed.segment.source) else { continue }
             for i in t.indices(midpointIn: placed.segment.range) where r.wordTimes[t.words[i].id] != nil {
                 zoomed[t.words[i].id] = placed.segment.zoom != nil

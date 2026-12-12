@@ -12,8 +12,8 @@ public enum Clips {
             guard end - start > 0.05 else { continue }
             var piece = placed.segment
             piece.id = SegmentID()
-            piece.range = TimeRange(placed.segment.range.start + (start - placed.timeline.start),
-                                    placed.segment.range.start + (end - placed.timeline.start))
+            if piece.hold != nil { piece.hold = end - start }    // a freeze frame: part of its hold
+            else { piece.range = TimeRange(placed.sourceTime(forTimeline: start), placed.sourceTime(forTimeline: end)) }
             let keepsStart = abs(start - placed.timeline.start) < 0.001 && !pieces.isEmpty
             piece.startsScene = pieces.isEmpty || (keepsStart && resolved.video.startsScene(placed.index))
             if pieces.isEmpty || !keepsStart { piece.transition = nil }

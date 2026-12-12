@@ -71,6 +71,8 @@ public enum Script {
             }
             // Same recording, but something was cut between the two pieces. (Not around copied
             // moments, e.g. a teaser: jumping between them isn't a cut.)
+            // (A freeze frame isn't a jump either: it holds a frame and the recording carries on.)
+            if seg.hold != nil { continue }
             if let prev = previousSegment, prev.source == source, prev.isRepeat != true, seg.isRepeat != true,
                seg.range.start > prev.range.end + 0.001 {
                 let removed = TimeRange(prev.range.end, seg.range.start)
