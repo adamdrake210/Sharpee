@@ -120,6 +120,8 @@ final class PlaybackEngine {
             let item = AVPlayerItem(asset: composition)
             item.videoComposition = videoComposition
             item.audioMix = audioMix
+            // Sped-up or slowed stretches (scaled in the composition) keep the voice's pitch.
+            item.audioTimePitchAlgorithm = .spectral
             problem = nil
             watchEnd(of: item)
             watchStatus(of: item)

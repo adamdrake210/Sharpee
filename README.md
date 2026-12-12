@@ -207,6 +207,23 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   (also Edit Video ▸ Mute Selection, ⇧⌘M). Nothing is cut and no new scene starts; the
   timeline dims the waveform there and shows "Muted" or the level. 100% puts it back.
 - **A whole scene:** the scene inspector's Audio slider (see Scene properties).
+
+## Speed and freeze frames
+
+- **Faster or slower:** select words in the transcript, or drag out a stretch on the scene row,
+  then right-click ▸ **Selection Speed** ▸ 0.5× (slow motion), 1.25×, 1.5×, 2×, 3× or 4×
+  (also Edit Video ▸ Selection Speed). The voice keeps its pitch. The stretch gets shorter
+  (or longer) and everything after it moves up; words, captions and titles on words follow.
+  The timeline marks it with a blue "2×" band. Normal Speed puts it back. Good for long
+  screen recordings or a slow bit.
+- **Freeze frame:** right-click the scene row ▸ **Freeze Frame Here** ▸ 1 / 2 / 3 / 5 s (or in
+  the transcript, at the start of the selected words; or Edit Video ▸ Freeze Frame at
+  Playhead). The picture holds still, silent, for that long, and the rest moves later. The
+  timeline shows "Freeze 2.0 s"; select it and press Delete to take it out (or cut part of it
+  to make it shorter). On a freeze, another freeze makes it longer.
+- Agents: `set_speed` and `freeze_frame`.
+- A screen recording made along to playback (Record Screen over This) only shows where the
+  speech plays at normal speed.
 - **Trimming sounds, music and videos on layers:** drag either end of the item. Dragging the
   **start** to the right cuts off the beginning of the file (the rest stays where it was);
   dragging it back brings it back, up to the file's start. The end can't go past the file's end.

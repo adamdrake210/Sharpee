@@ -114,6 +114,7 @@ nonisolated struct Exporter {
                 AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false,
             ])
             a.audioMix = audioMix                 // scene volumes
+            a.audioTimePitchAlgorithm = .spectral // sped-up or slowed stretches keep the voice's pitch
             // Samples we change must be our own copies.
             a.alwaysCopiesSampleData = normalizer != nil
             reader.add(a)

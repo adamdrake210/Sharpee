@@ -109,10 +109,13 @@ nonisolated enum CompositionBuilder {
             // doesn't make it zoom in again.
             // A vertical Short's crop: set by hand for the scene, or following the face.
             var crop: SegmentInstruction.Picture.Crop?
+            // Recording time = composition time × rate + offset (rate 2 at double speed).
+            let rate = placed.segment.rate
+            let offset = placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds * rate
             if placed.segment.cropX != nil || resolved.video.followsFace {
                 crop = .init(fixed: placed.segment.cropX,
                              track: resolved.video.followsFace ? faces[placed.segment.source] : nil,
-                             sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds)
+                             sourceOffset: offset, sourceRate: rate)
             }
             return SegmentInstruction.Picture(trackID: trackID, zoom: placed.segment.zoom,
                                               orientation: file?.orientation ?? .up, segmentStart: time(resolved.zoomStart(of: placed.index)),
@@ -121,7 +124,7 @@ nonisolated enum CompositionBuilder {
                                               crop: crop, fitsOddShape: file?.isScreen ?? false,
                                               blur: placed.segment.blur?.radius,
                                               masks: placed.segment.blur == nil ? nil : masks[placed.segment.source],
-                                              sourceOffset: placed.segment.range.start + (file?.pictureDelay ?? 0) - start.seconds,
+                                              sourceOffset: offset, sourceRate: rate,
                                               color: placed.segment.color)
         }
 
@@ -158,28 +161,44 @@ nonisolated enum CompositionBuilder {
             // Times as CMTime with a fine timescale. The same values are used for the tracks
             // and the instructions, so the instructions tile the timeline exactly.
             let start = time(seg.range.start)
-            let duration = time(seg.range.duration)
+            // How long it plays (`duration`, timeline) and how much of the recording that is
+            // (`sourceDuration`): different at another speed or for a freeze frame.
+            let duration = time(seg.length)
+            let sourceDuration = time(seg.range.duration)
+            let rate = seg.rate
             guard duration > .zero else { continue }
             let file = sources[seg.source]
             let end = cursor + duration
 
             // insertTimeRange doesn't copy anything; it records "this part of the timeline
-            // comes from that part of the file".
-            let range = CMTimeRange(start: start, duration: duration)
-            let sound = voices[seg.source] ?? file?.audio
+            // comes from that part of the file". At another speed the inserted stretch is then
+            // scaled to its new length (scaleTimeRange); the player and the exporter keep the
+            // sound's pitch (`audioTimePitchAlgorithm`). A freeze frame is silent.
+            let sound = seg.hold == nil ? voices[seg.source] ?? file?.audio : nil
             let audio = try sceneAudioTrack(for: sound)
             audio.volumes?.set(seg.volume ?? 1, over: CMTimeRange(start: cursor, duration: duration))
-            if let sound { try audio.track.insertTimeRange(range, of: sound, at: cursor) }
-            else { try Silence.fill(CMTimeRange(start: cursor, duration: duration), in: audio.track) }  // a photo, a blank scene
+            if let sound {
+                try audio.track.insertTimeRange(CMTimeRange(start: start, duration: sourceDuration), of: sound, at: cursor)
+                if rate != 1 { audio.track.scaleTimeRange(CMTimeRange(start: cursor, duration: sourceDuration), toDuration: duration) }
+            } else {
+                try Silence.fill(CMTimeRange(start: cursor, duration: duration), in: audio.track)  // a photo, a blank scene, a freeze
+            }
 
             // The picture: shifted by any fades (its first part belongs to the previous fade,
-            // and it runs on past its end into the next one).
+            // and it runs on past its end into the next one). The fades are timeline times;
+            // × rate gives the recording's.
             let fadeIn = into[placed.index].map { time($0.window.end - $0.cut) } ?? .zero
             let fadeOutBefore = outOf[placed.index].map { time($0.cut - $0.window.start) } ?? .zero
             let fadeOutAfter = outOf[placed.index].map { time($0.window.end - $0.cut) } ?? .zero
-            let pictureRange = CMTimeRange(start: start + fadeIn, end: start + duration + fadeOutAfter)
-            if let file, file.video != nil { try insertPicture(pictureRange, of: file, into: videoTrack, at: cursor + fadeIn) }
-            else { videoTrack.insertEmptyTimeRange(CMTimeRange(start: cursor + fadeIn, duration: pictureRange.duration)) }
+            let shown = CMTimeRange(start: cursor + fadeIn, end: end + fadeOutAfter)    // on the timeline
+            let pictureRange = CMTimeRange(start: start + time(fadeIn.seconds * rate),
+                                           end: start + sourceDuration + time(fadeOutAfter.seconds * rate))
+            if let file, file.video != nil {
+                try insertPicture(pictureRange, of: file, into: videoTrack, at: shown.start)
+                if rate != 1 { videoTrack.scaleTimeRange(CMTimeRange(start: shown.start, duration: pictureRange.duration), toDuration: shown.duration) }
+            } else {
+                videoTrack.insertEmptyTimeRange(shown)
+            }
 
             let main = picture(placed, track: videoTrack, start: cursor)
             let plain = CMTimeRange(start: cursor + fadeIn, end: end - fadeOutBefore)
@@ -196,10 +215,13 @@ nonisolated enum CompositionBuilder {
                         blendTrack.insertEmptyTimeRange(CMTimeRange(start: blendTrackEnd, end: window.start))
                     }
                     // The incoming scene, starting `fadeOutBefore` early.
-                    let incomingStart = time(incoming.segment.range.start) - fadeOutBefore
+                    let inRate = incoming.segment.rate
+                    let incomingStart = time(incoming.segment.range.start) - time(fadeOutBefore.seconds * inRate)
                     if let file = sources[incoming.segment.source], file.video != nil {
-                        try insertPicture(CMTimeRange(start: incomingStart, duration: window.duration),
+                        let wanted = time(window.duration.seconds * inRate)
+                        try insertPicture(CMTimeRange(start: incomingStart, duration: wanted),
                                           of: file, into: blendTrack, at: window.start)
+                        if inRate != 1 { blendTrack.scaleTimeRange(CMTimeRange(start: window.start, duration: wanted), toDuration: window.duration) }
                     } else {
                         blendTrack.insertEmptyTimeRange(window)
                     }
@@ -300,7 +322,7 @@ nonisolated enum CompositionBuilder {
         // Where the picture ends: the scenes' lengths, rounded and added up exactly as `build`
         // lays them down.
         let pictureEnd = resolved.segments.reduce(CMTime.zero) { end, placed in
-            let d = time(placed.segment.range.duration)
+            let d = time(placed.segment.length)
             return d > .zero ? end + d : end
         }
 

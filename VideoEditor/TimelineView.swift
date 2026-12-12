@@ -618,7 +618,7 @@ final class TimelineView: NSView {
                 return
             }
             if case .items = session.selection { session.selection = .none }
-            if let (segment, atStart) = clipEdge(at: p) {
+            if let (segment, atStart) = clipEdge(at: p), segment.segment.hold == nil {   // (a freeze frame has no edges to trim)
                 // Grab a clip edge to trim it.
                 let duration = session.project.source(segment.segment.source)?.duration ?? segment.segment.range.end
                 dragMode = .trim(Trim(segment: segment, atStart: atStart, sourceDuration: duration,
@@ -682,15 +682,17 @@ final class TimelineView: NSView {
             let seg = trim.segment
             if trim.atStart {
                 // Moving the start edge right trims material away; left brings earlier material back.
-                let start = min(max(0, seg.segment.range.start + (t - seg.timeline.start)), seg.segment.range.end - 0.05)
+                // (At another speed, a timeline second is `rate` seconds of the recording.)
+                let start = min(max(0, seg.sourceTime(forTimeline: t)), seg.segment.range.end - 0.05)
                 trim.newRange = TimeRange(start, seg.segment.range.end)
-                let edge = seg.timeline.start + (start - seg.segment.range.start)
+                let edge = seg.timelineTime(forSource: start)
                 trimPreview = (edge, TimeRange(min(edge, seg.timeline.start), max(edge, seg.timeline.start)),
                                start < seg.segment.range.start)
             } else {
-                let end = max(min(trim.sourceDuration, seg.segment.range.end + (t - seg.timeline.end)), seg.segment.range.start + 0.05)
+                let end = max(min(trim.sourceDuration, seg.segment.range.end + (t - seg.timeline.end) * seg.segment.rate),
+                              seg.segment.range.start + 0.05)
                 trim.newRange = TimeRange(seg.segment.range.start, end)
-                let edge = seg.timeline.end + (end - seg.segment.range.end)
+                let edge = seg.timeline.end + (end - seg.segment.range.end) / seg.segment.rate
                 trimPreview = (edge, TimeRange(min(edge, seg.timeline.end), max(edge, seg.timeline.end)),
                                end > seg.segment.range.end)
             }

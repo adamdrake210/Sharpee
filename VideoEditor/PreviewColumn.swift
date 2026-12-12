@@ -122,7 +122,7 @@ struct PreviewCanvas: View {
                       let source = session.project.source(placed.segment.source), source.pixelHeight > 0 else { return }
                 // The recording's picture is as tall as the frame, so this many points wide.
                 let pictureWidth = canvas.height * CGFloat(source.pixelWidth) / CGFloat(source.pixelHeight)
-                let sourceTime = placed.segment.range.start + (session.playhead - placed.timeline.start)
+                let sourceTime = placed.sourceTime(forTimeline: session.playhead)
                 let now = placed.segment.cropX
                     ?? (session.video.followsFace ? session.faceTracks[source.id]?.x(at: sourceTime) : nil) ?? 0.5
                 let x = now - Double(value.translation.width / pictureWidth)

@@ -222,6 +222,21 @@ struct EditorCommands: Commands {
                 }
             }
             .disabled(!session.canSetSelectionVolume)
+            // Speed changes: the selected words or stretch faster or slower.
+            Menu("Selection Speed") {
+                ForEach(EditorSession.speedChoices, id: \.speed) { choice in
+                    Button(choice.name) { session.setSpeed(choice.speed) }
+                }
+                Divider()
+                Button("Normal Speed") { session.setSpeed(nil) }
+            }
+            .disabled(session.selectedTimeRange == nil)
+            Menu("Freeze Frame at Playhead") {
+                ForEach(EditorSession.freezeChoices, id: \.self) { seconds in
+                    Button("\(Int(seconds)) s") { session.insertFreeze(seconds: seconds) }
+                }
+            }
+            .disabled(session.resolved.segments.isEmpty)
             Button("Even Out Scene Loudness") { session.evenOutScenes() }
                 .disabled(session.levellingScenes || session.resolved.sceneStarts.isEmpty)
             // Z is handled by the transcript and timeline views, like T and C.

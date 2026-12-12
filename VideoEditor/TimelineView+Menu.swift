@@ -42,8 +42,10 @@ extension TimelineView {
         // Right-clicking inside a dragged-out stretch: its sound level first (AUD-001).
         if case .range(let r) = session.selection, r.contains(time(for: p.x)) {
             addVolumeItems(to: menu, target: self, action: #selector(volumeFromMenu(_:)))
+            addSpeedItems(to: menu, target: self, action: #selector(speedFromMenu(_:)))
             menu.addItem(.separator())
         }
+        addFreezeItems(to: menu, at: time(for: p.x), target: self, action: #selector(freezeFromMenu(_:)))
         let delete = NSMenuItem(title: "Delete Scene", action: #selector(deleteSceneFromMenu(_:)), keyEquivalent: "")
         delete.representedObject = time(for: p.x)
         menu.addItem(delete)
@@ -205,6 +207,14 @@ extension TimelineView {
         guard let v = sender.representedObject as? Double else { return }
         session.setSelectionVolume(v)
     }
+    @objc func speedFromMenu(_ sender: NSMenuItem) {
+        if let v = sender.representedObject as? Double { session.setSpeed(v) }
+    }
+    @objc func freezeFromMenu(_ sender: NSMenuItem) {
+        guard let v = sender.representedObject as? [Double], v.count == 2 else { return }
+        session.seek(to: v[0])
+        session.insertFreeze(seconds: v[1])
+    }
 
     @objc func zoomFromMenu(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? ZoomChoice else { return }
@@ -237,6 +247,40 @@ extension TimelineView {
     let volume = NSMenuItem(title: "Selection Volume", action: nil, keyEquivalent: "")
     volume.submenu = sub
     menu.addItem(volume)
+}
+
+/// "Selection Speed ▸ 0.5×… 4×, Normal Speed" (speed changes): each item's
+/// representedObject is the speed (1 = normal).
+@MainActor func addSpeedItems(to menu: NSMenu, target: AnyObject, action: Selector) {
+    let sub = NSMenu()
+    for choice in EditorSession.speedChoices {
+        let item = NSMenuItem(title: choice.name, action: action, keyEquivalent: "")
+        item.representedObject = choice.speed
+        item.target = target
+        sub.addItem(item)
+    }
+    sub.addItem(.separator())
+    let normal = NSMenuItem(title: "Normal Speed", action: action, keyEquivalent: "")
+    normal.representedObject = 1.0
+    normal.target = target
+    sub.addItem(normal)
+    let speed = NSMenuItem(title: "Selection Speed", action: nil, keyEquivalent: "")
+    speed.submenu = sub
+    menu.addItem(speed)
+}
+
+/// "Freeze Frame Here ▸ 1 s… 5 s": each item's representedObject is [time, seconds].
+@MainActor func addFreezeItems(to menu: NSMenu, at time: Double, target: AnyObject, action: Selector) {
+    let sub = NSMenu()
+    for seconds in EditorSession.freezeChoices {
+        let item = NSMenuItem(title: "\(Int(seconds)) s", action: action, keyEquivalent: "")
+        item.representedObject = [time, seconds]
+        item.target = target
+        sub.addItem(item)
+    }
+    let freeze = NSMenuItem(title: "Freeze Frame Here", action: nil, keyEquivalent: "")
+    freeze.submenu = sub
+    menu.addItem(freeze)
 }
 
 /// What a Zoom menu item does.

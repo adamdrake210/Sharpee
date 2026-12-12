@@ -142,6 +142,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 ## Audio
 
 - **Selection volume / mute** — select words or a timeline stretch, right-click ▸ Mute Selection (⇧⌘M) or Selection Volume 25–200%; no cut [AUD-001]. `VideoEditor/EditorSession+Volume.swift`
+- **Speed and freeze frames** — selection right-click (transcript, timeline) or Edit Video ▸ Selection Speed 0.5–4× (pitch kept), Freeze Frame Here / at Playhead 1–5 s (silent hold); timeline bands "2×" / "Freeze 2.0 s"; agents: set_speed, freeze_frame. `EditorCore/Model.swift` (`Segment.speed`, `hold`, `rate`, `length`), `EditorCore/Operations.swift` (`setSpeed`, `insertFreeze`), `VideoEditor/EditorSession+Speed.swift`, `VideoEditor/Media/CompositionBuilder.swift`
 - **Scene volume** — scene inspector Audio slider 0–200% and mute [AUD-001]. `VideoEditor/SceneInspector.swift`, `VideoEditor/EditorSession+Scenes.swift`
 - **Layer item volume** — Volume slider and mute for sounds, music and videos on layers [AUD-001]. `VideoEditor/MediaInspector.swift`, `VideoEditor/EditorSession+Volume.swift`
 - **Boost above 100%** — up to 200% via an audio tap with soft peak limiting; louder stretches tinted blue [AUD-001]. `VideoEditor/Media/GainTap.swift`

@@ -34,9 +34,13 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         /// Background blur (FX-001): its strength (pixels of a 1080p picture), or nil for none.
         var blur: Double? = nil
         /// The recording's prepared outlines for the blur (nil until they're made), and how to
-        /// turn composition time into time in the recording (add this).
+        /// turn composition time into time in the recording: × `sourceRate` (2 at double speed;
+        /// 1 normally), plus `sourceOffset`.
         var masks: MaskStore? = nil
         var sourceOffset: Double = 0
+        var sourceRate: Double = 1
+        /// The recording's time at composition time `time`.
+        func sourceTime(_ time: CMTime) -> Double { time.seconds * sourceRate + sourceOffset }
         /// Colour adjustment (FX-002), or nil for none.
         var color: ColorAdjust? = nil
 
@@ -44,16 +48,17 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
             /// Set by hand: the point of the picture kept in the middle (0…1 across).
             var fixed: Double?
             /// Else the face path of the recording, and how to turn composition time into
-            /// recording time (recording time = composition time + `sourceOffset`).
+            /// recording time (composition time × `sourceRate` + `sourceOffset`).
             var track: FaceTrack?
             var sourceOffset: Double
+            var sourceRate: Double = 1
         }
 
         /// Which point of the picture (0…1 across) stays in the middle of the frame at a moment.
         func cropX(at time: CMTime) -> Double? {
             guard let crop else { return nil }
             if let fixed = crop.fixed { return fixed }
-            return crop.track?.x(at: time.seconds + crop.sourceOffset)
+            return crop.track?.x(at: time.seconds * crop.sourceRate + crop.sourceOffset)
         }
 
         /// How to frame the picture at a moment: the zoom, and with Ken Burns, which part of

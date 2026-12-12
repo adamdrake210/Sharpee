@@ -544,3 +544,27 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Live on the C1 Plan Short: 7 changes, Claude's rewrite of "Shorts editing" made general rules
   (caption placement, check captions, title length) and left out the one-off title wording; $0.062.
 
+## Speed changes and freeze frames (2026-12-12)
+- `Segment.speed` (nil = 1) and `Segment.hold` (a freeze frame: `range` is one frame, shown for
+  `hold` seconds, silent). Everything goes through `Segment.rate` (recording seconds per
+  timeline second; for a hold, frame ÷ hold) and `Segment.length` (timeline seconds), and
+  `PlacedSegment.timelineTime(forSource:)` / `sourceTime(forTimeline:)`. Every place that
+  did `range.start + (t - timeline.start)` now uses those (cuts, split, range settings,
+  Shorts, clips, pauses, timeline trim/waveform/filmstrip, face crop, blur masks).
+- Composition: insert the recording's stretch, then `scaleTimeRange` it to its timeline
+  length (audio and video). `audioTimePitchAlgorithm = .spectral` on the AVPlayerItem, the
+  export's AVAssetReaderAudioMixOutput and the loudness check keeps the voice's pitch.
+  Measured on an export: median voice pitch 110 Hz at 2× against 105–115 Hz at 1×.
+- A freeze frame is a scaled one-frame insert (like "Fix sync"'s hold) with silence; a
+  measured export had identical frames over the 3 s and RMS exactly 0.
+- Compositor lookups into the recording (blur masks, face path) were "composition time +
+  offset"; now "× sourceRate + offset".
+- Freeze frames have no words (the resolver skips them), are never merged with neighbours
+  (`sameLook` is false for holds) and never extended by Restore. Cutting part of one makes
+  its hold shorter; cutting the middle leaves two holds of the same frame. A freeze on a
+  freeze makes it longer. A speed change leaves holds alone.
+- Speech-locked screen recordings (REC-010) play at 1×, so they only follow speech at normal
+  speed; sped-up stretches of the scene drop them there.
+- Not done: a custom speed (only the menu's choices; agents can give any 0.25–4), speed
+  ramps, freeze in the transcript (it shows as part of the pause), a freeze-length control.
+

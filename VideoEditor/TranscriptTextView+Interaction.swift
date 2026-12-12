@@ -368,6 +368,11 @@ extension TranscriptTextView {
         menu.addItem(.separator())
         // The sound of the selected words (AUD-001): muted or quieter, nothing cut.
         addVolumeItems(to: menu, target: self, action: #selector(volumeFromMenu(_:)))
+        // Faster or slower, or the picture held still where the selection starts.
+        addSpeedItems(to: menu, target: self, action: #selector(speedFromMenu(_:)))
+        if let start = session.selectedTimeRange?.start {
+            addFreezeItems(to: menu, at: start, target: self, action: #selector(freezeFromMenu(_:)))
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
         for item in menu.items { item.target = self }
@@ -382,6 +387,14 @@ extension TranscriptTextView {
     }
     @objc func volumeFromMenu(_ sender: NSMenuItem) {
         if let v = sender.representedObject as? Double { session.setSelectionVolume(v) }
+    }
+    @objc func speedFromMenu(_ sender: NSMenuItem) {
+        if let v = sender.representedObject as? Double { session.setSpeed(v) }
+    }
+    @objc func freezeFromMenu(_ sender: NSMenuItem) {
+        guard let v = sender.representedObject as? [Double], v.count == 2 else { return }
+        session.seek(to: v[0])
+        session.insertFreeze(seconds: v[1])
     }
     @objc func addEnglishFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .en) }
     @objc func addCzechFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .cs) }

@@ -77,7 +77,7 @@ extension EditorSession {
         if let x = segment.cropX { return x }
         guard video.followsFace, let track = faceTracks[segment.source] else { return 0.5 }
         if let placed = scenePiece(at: playhead), sceneStart(of: placed.segment.id) == segment.id {
-            return track.x(at: placed.segment.range.start + (playhead - placed.timeline.start))
+            return track.x(at: placed.sourceTime(forTimeline: playhead))
         }
         return track.x(at: segment.range.start)
     }

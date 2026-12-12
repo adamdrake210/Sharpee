@@ -267,6 +267,7 @@ extension TimelineView {
                 film.fill()
             } else {
                 drawFilmstrip(run, in: film, runStart: x0)
+                drawSpeeds(over: film, run: run)
             }
             Theme.spineTrack.setFill()
             NSRect(x: r.minX, y: film.maxY, width: r.width, height: m.wordsHeight + m.waveformHeight).fill()
@@ -353,6 +354,23 @@ extension TimelineView {
         drawTransitionButtons(in: row)
     }
 
+    /// Sped-up, slowed and frozen stretches: a tinted band along the bottom of the picture
+    /// with "2×" or "Freeze 2.0 s".
+    private func drawSpeeds(over film: NSRect, run: TimelineData.SpineRun) {
+        for s in data.speeds where s.time.overlaps(run.time) {
+            let x0 = max(film.minX, x(for: s.time.start)), x1 = min(film.maxX, x(for: s.time.end))
+            guard x1 > x0 else { continue }
+            let band = NSRect(x: x0, y: film.maxY - 16, width: x1 - x0, height: 16)
+            Theme.accent.withAlphaComponent(0.75).setFill()
+            band.fill(using: .sourceOver)
+            let font = NSFont.systemFont(ofSize: 10, weight: .semibold)
+            let size = (s.label as NSString).size(withAttributes: [.font: font])
+            if size.width + 8 < band.width {
+                drawText(s.label, x: max(band.minX, x(for: s.time.start)) + 4, midY: band.midY, font: font, color: .white)
+            }
+        }
+    }
+
     /// Quieter or muted stretches (AUD-001): the waveform is dimmed there, with the level.
     private func drawVolumes(over wave: NSRect, run: TimelineData.SpineRun) {
         for v in data.volumes where v.time.overlaps(run.time) {
@@ -377,7 +395,7 @@ extension TimelineView {
         guard let seg = run.segments.first(where: { $0.timeline.contains(t) }) ?? run.segments.last.flatMap({
             t >= $0.timeline.start && t <= $0.timeline.end ? $0 : nil
         }) else { return nil }
-        return seg.segment.range.start + (t - seg.timeline.start)
+        return seg.sourceTime(forTimeline: t)
     }
 
     /// A row of 16:9 frames from the recording. Tiles are laid out from the start of the run
@@ -445,10 +463,13 @@ extension TimelineView {
             while segIndex < run.segments.count - 1 && run.segments[segIndex].timeline.end <= t { segIndex += 1 }
             let seg = run.segments[segIndex]
             guard seg.timeline.contains(t) || (segIndex == run.segments.count - 1 && t < run.time.end) else { continue }
-            let sourceTime = seg.segment.range.start + (t - seg.timeline.start)
+            // A freeze frame is silent.
+            if seg.segment.hold != nil { continue }
+            let sourceTime = seg.sourceTime(forTimeline: t)
             let level: Double
             if let waveform {
-                level = 0.04 + 0.96 * waveform.level(from: sourceTime, to: sourceTime + secondsPerBar)
+                // One bar covers more of the recording when it's sped up.
+                level = 0.04 + 0.96 * waveform.level(from: sourceTime, to: sourceTime + secondsPerBar * seg.segment.rate)
             } else if let words {
                 let loud = Self.speechLevel(at: sourceTime, words: words)
                 level = 0.08 + loud * (0.35 + 0.6 * Self.noise(sourceTime, seed: seed)) + 0.06 * Self.noise(sourceTime * 3.1, seed: seed &+ 7)

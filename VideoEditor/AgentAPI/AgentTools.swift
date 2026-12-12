@@ -208,6 +208,20 @@ enum AgentTools {
                               "from": number("Start, seconds"), "to": number("End, seconds"),
                               "amount": number("Zoom amount, 1–2 (default the user's usual zoom, e.g. 1.11; 1 = none)")],
                  status: { _ in "Zooming…" }),
+            Tool(name: "set_speed",
+                 description: "Plays a stretch faster or slower: a run of words (numbers from get_transcript, inclusive) or a stretch of time. speed 2 = twice as fast (e.g. a long screen recording or a dull bit), 0.5 = slow motion, 1 = back to normal. The voice keeps its pitch. The stretch gets shorter or longer and everything after it moves; words, captions and word-anchored items follow.",
+                 properties: ["from_word": ["type": "integer", "description": "First word"],
+                              "to_word": ["type": "integer", "description": "Last word"],
+                              "from": number("Start, seconds"), "to": number("End, seconds"),
+                              "speed": number("0.25–4 (1 = normal)")],
+                 required: ["speed"],
+                 status: { _ in "Changing speed…" }),
+            Tool(name: "freeze_frame",
+                 description: "Freezes the picture: the frame at `time` is held still for `seconds`, silent, and everything after it moves later by that much (e.g. to point at something on screen, or a pause for a title). Delete it with cut (from/to) like any other stretch.",
+                 properties: ["time": number("Where, seconds on the timeline"),
+                              "seconds": number("How long to hold it, 0.1–30 (default 2)")],
+                 required: ["time"],
+                 status: { _ in "Freezing a frame…" }),
             Tool(name: "save_to_library",
                  description: "Saves a stretch of the open video into the user's media library as a clip, rendered as it looks (cuts, zoom, colour, titles, captions, music), so it can be added to any project with add_media, e.g. an intro made once. A run of words (numbers from get_transcript, inclusive) or a stretch of time. It renders in the background; the clip shows up in list_library when it's done.",
                  properties: ["from_word": ["type": "integer", "description": "First word"],
@@ -332,6 +346,25 @@ enum AgentTools {
         case "set_scene": return try await setScene(args, session: s)
         case "zoom": return try zoomStretch(args, session: s)
         case "save_to_library": return try saveToLibrary(args, session: s)
+        case "set_speed":
+            guard let speed = double(args["speed"]), Segment.speedLimits.contains(speed) else {
+                throw Failure("Give a speed from 0.25 to 4 (1 = normal).")
+            }
+            let range = try stretch(args, session: s)
+            let before = s.resolved.duration
+            s.perform(.setSpeed(s.videoID, range, speed == 1 ? nil : speed),
+                      label: speed == 1 ? "Normal speed" : "Speed \(EditorSession.speedName(speed))")
+            return ["from": round(range.start), "speed": speed,
+                    "duration": round(s.resolved.duration), "change_seconds": round(s.resolved.duration - before)]
+        case "freeze_frame":
+            guard let t = double(args["time"]), t >= 0, t <= s.resolved.duration else {
+                throw Failure("Give a time inside the video (0–\(round(s.resolved.duration)) s).")
+            }
+            let seconds = double(args["seconds"]) ?? 2
+            guard (0.1...30).contains(seconds) else { throw Failure("Hold it for 0.1 to 30 seconds.") }
+            s.seek(to: t)
+            s.insertFreeze(seconds: seconds)
+            return ["from": round(t), "to": round(t + seconds), "duration": round(s.resolved.duration)]
         case "shorten_pauses":
             guard let over = double(args["longer_than"]), let to = double(args["to"]), over >= 0, to >= 0, to <= over else {
                 throw Failure("Give longer_than and to in seconds, with to ≤ longer_than.")

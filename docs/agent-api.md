@@ -266,7 +266,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, get_script, set_script, seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom, set_speed, freeze_frame | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, get_script, set_script, seek, undo |
 
 ### `get_overview`
 
@@ -512,6 +512,29 @@ Zooms in only while a stretch plays, e.g. one sentence for emphasis: a run of wo
 | `from_word` | integer |  | First word |
 | `to` | number |  | End, seconds |
 | `to_word` | integer |  | Last word |
+
+### `set_speed`
+
+Plays a stretch faster or slower: a run of words (numbers from get_transcript, inclusive) or a stretch of time. speed 2 = twice as fast (e.g. a long screen recording or a dull bit), 0.5 = slow motion, 1 = back to normal. The voice keeps its pitch. The stretch gets shorter or longer and everything after it moves; words, captions and word-anchored items follow.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `from` | number |  | Start, seconds |
+| `from_word` | integer |  | First word |
+| `speed` | number | yes | 0.25–4 (1 = normal) |
+| `to` | number |  | End, seconds |
+| `to_word` | integer |  | Last word |
+
+Returns `from`, `speed`, the new `duration` and `change_seconds` (negative = shorter).
+
+### `freeze_frame`
+
+Freezes the picture: the frame at `time` is held still for `seconds`, silent, and everything after it moves later by that much (e.g. to point at something on screen, or a pause for a title). Delete it with cut (from/to) like any other stretch.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `seconds` | number |  | How long to hold it, 0.1–30 (default 2) |
+| `time` | number | yes | Where, seconds on the timeline |
 
 ### `save_to_library`
 

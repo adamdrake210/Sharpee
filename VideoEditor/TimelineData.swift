@@ -80,6 +80,8 @@ struct TimelineData {
     var zooms: [(time: TimeRange, amount: Double)] = []
     /// Stretches of the recording's sound at another level (muted, 50%…), merged.
     var volumes: [(time: TimeRange, level: Double)] = []
+    /// Sped-up, slowed and frozen stretches, with their label ("2×", "Freeze 2.0 s").
+    var speeds: [(time: TimeRange, label: String)] = []
     /// Kept words on the timeline, in play order, for the words strip under the filmstrip.
     var words: [(time: TimeRange, text: String)] = []
     /// Word ranges in *source* time per recording, sorted. Drives the fake waveform.
@@ -166,6 +168,16 @@ struct TimelineData {
                     volumes.append((placed.timeline, v))
                 }
             }
+            if let hold = placed.segment.hold {
+                speeds.append((placed.timeline, String(format: "Freeze %.1f s", hold)))
+            } else if let speed = placed.segment.speed {
+                let label = "\(speed.formatted(.number.precision(.fractionLength(0...2))))×"
+                if let last = speeds.last, last.label == label, abs(last.time.end - placed.timeline.start) < 0.001 {
+                    speeds[speeds.count - 1].time = TimeRange(last.time.start, placed.timeline.end)
+                } else {
+                    speeds.append((placed.timeline, label))
+                }
+            }
             if let z = placed.segment.zoom {
                 // One marker per zoomed scene: a piece that carries on the same scene extends it.
                 if !video.startsScene(placed.index), placed.index > 0, let last = zooms.last,
@@ -211,7 +223,7 @@ struct TimelineData {
     /// Where a cut marker sits on the timeline: where the piece after the removed words begins.
     static func position(of marker: CutMarker, resolved: ResolvedVideo) -> Double? {
         resolved.segments.first(where: {
-            $0.segment.source == marker.source && abs($0.segment.range.start - marker.range.end) < 0.001
+            $0.segment.source == marker.source && $0.segment.hold == nil && abs($0.segment.range.start - marker.range.end) < 0.001
         })?.timeline.start
     }
 

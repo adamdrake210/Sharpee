@@ -113,7 +113,7 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 // so Vision's mask lines up with it.
                 if let radius = p.blur, radius > 0 {
                     // The prepared outline if it's been made, otherwise found live.
-                    if let mask = p.masks?.mask(at: time.seconds + p.sourceOffset) {
+                    if let mask = p.masks?.mask(at: p.sourceTime(time)) {
                         image = PersonSegmenter.blend(image, mask: PersonSegmenter.fit(mask, to: image.extent), radius: radius)
                     } else {
                         image = segmenter.blurBackground(image, frame: frame, track: p.trackID, radius: radius)

@@ -23,6 +23,7 @@ nonisolated enum LoudnessCheck {
         let reader = try AVAssetReader(asset: composition)
         let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: settings)
         output.audioMix = audioMix
+        output.audioTimePitchAlgorithm = .spectral      // as the player and the export (speed changes)
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? CancellationError() }
         while let sample = output.copyNextSampleBuffer() {
