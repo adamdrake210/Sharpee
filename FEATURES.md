@@ -229,6 +229,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 ## Editing skills
 
 - **Editing skills** — Markdown instructions (name, use when, body) in `~/Library/Application Support/VideoEditor/Skills`; Settings ▸ AI: New Skill, Edit, delete, Show in Finder, Reload; starter "Shorts editing" skill [AI-001, partial]. `EditorCore/Skill.swift`, `VideoEditor/AgentAPI/SkillStore.swift`, `VideoEditor/SkillsSettings.swift`
+- **Update Skill from My Changes** — project name menu: the AI's version of a copy rebuilt from the audit log, your changes since listed, Claude rewrites the skill (shown, editable, then saved) [AI-006]. `EditorCore/SkillFeedback.swift`, `VideoEditor/AgentAPI/SkillUpdater.swift`, `VideoEditor/SkillFeedbackSheet.swift`
 - **Skills for the AI** — the command bar and agents see the skill list and read one with read_skill; New Short with AI reads a Shorts skill first. `VideoEditor/AgentAPI/Assistant.swift`, `VideoEditor/AgentAPI/AgentTools.swift`
 
 ## Settings

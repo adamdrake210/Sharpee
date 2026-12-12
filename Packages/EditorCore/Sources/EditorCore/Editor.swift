@@ -55,9 +55,15 @@ public final class Editor {
     /// Applies operations as one transaction. If any of them fails, nothing changes.
     @discardableResult
     public func apply(_ ops: [EditOperation], label: String, origin: Origin = .user) throws -> Transaction {
+        try apply(ops, label: label, origin: origin, run: nil)
+    }
+
+    /// `run`: the agent run it starts (kept on the transaction and in the audit log line, so the
+    /// log can tell which edits one AI run made; `SkillFeedback` reads it).
+    private func apply(_ ops: [EditOperation], label: String, origin: Origin, run: UUID?) throws -> Transaction {
         var draft = project
         for op in ops { try draft.apply(op) }
-        let tx = Transaction(label: label, origin: origin, ops: ops, timestamp: Date())
+        let tx = Transaction(label: label, origin: origin, ops: ops, timestamp: Date(), runID: run)
         undoStack.append((tx, project))
         history.append(tx)
         if undoStack.count > maxUndo { undoStack.removeFirst(); history.removeFirst() }
@@ -81,13 +87,7 @@ public final class Editor {
             return Date().timeIntervalSince(last.transaction.timestamp) < window
         }()
         guard sameRun, let last = undoStack.last else {
-            var tx = try apply(ops, label: label, origin: origin)
-            if let run {
-                tx.runID = run
-                undoStack[undoStack.count - 1].transaction = tx
-                history[history.count - 1] = tx
-            }
-            return tx
+            return try apply(ops, label: label, origin: origin, run: run)
         }
         var draft = project
         for op in ops { try draft.apply(op) }
@@ -104,7 +104,7 @@ public final class Editor {
         history[history.count - 1] = tx
         project = draft
         revision += 1
-        onApply?(Transaction(label: label, origin: origin, ops: ops, timestamp: tx.timestamp), draft)
+        onApply?(Transaction(label: label, origin: origin, ops: ops, timestamp: tx.timestamp, runID: tx.runID), draft)
         return tx
     }
 

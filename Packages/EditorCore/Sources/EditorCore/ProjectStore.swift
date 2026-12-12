@@ -55,4 +55,16 @@ public enum ProjectStore {
             try line.write(to: url)
         }
     }
+
+    /// The audit log, oldest first. Lines that can't be read (e.g. written by an older or newer
+    /// version) are skipped. Empty when there's no log yet.
+    public static func readLog(in package: URL) -> [Transaction] {
+        guard let data = try? Data(contentsOf: package.appending(path: "log/operations.jsonl")) else { return [] }
+        return readLog(data)
+    }
+
+    public static func readLog(_ data: Data) -> [Transaction] {
+        let d = decoder()
+        return data.split(separator: 0x0A).compactMap { try? d.decode(Transaction.self, from: Data($0)) }
+    }
 }

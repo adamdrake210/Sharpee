@@ -98,6 +98,8 @@ struct ProjectSwitcherButton: View {
                 }
             }
             .help("Claude edits a copy of this video the way one of your skills (Settings ▸ AI) says")
+            Button("Update Skill from My Changes…") { session.updatingSkill = true }
+                .help("After the AI's edit and your fixes by hand: Claude rewrites the skill so next time needs fewer fixes")
             Divider()
             Button("Duplicate Video") { session.duplicateVideo(session.videoID) }
                 .help("An exact copy of this video in the project, to try another edit and compare")

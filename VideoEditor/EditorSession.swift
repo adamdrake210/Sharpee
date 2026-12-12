@@ -882,6 +882,8 @@ final class EditorSession {
     var deletingVideo = false
     /// The "New Short with AI…" brief box (toolbar ▸ project name).
     var shortBriefShown = false
+    /// Update Skill from My Changes… (toolbar ▸ project name): the sheet is open.
+    var updatingSkill = false
 
     func undo() { editor.undo(); clampAfterEdit() }
     func redo() { editor.redo(); clampAfterEdit() }

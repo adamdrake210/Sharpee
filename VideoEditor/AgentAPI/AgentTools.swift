@@ -610,7 +610,7 @@ enum AgentTools {
                 } catch { throw Failure("Couldn't look at the clips: \(error.localizedDescription)") }
                 s.assistant.addCost(choice.cost)
                 guard let n = choice.index else {
-                    throw Failure("\(shown.count == 1 ? "The only clip" : "None of the \(shown.count) clips") for \"\(query)\" didn't fit (\(choice.reason)). Try other words, or skip this cut-away.")
+                    throw Failure("\(shown.count == 1 ? "The only clip for \"\(query)\" didn't fit" : "None of the \(shown.count) clips for \"\(query)\" fit") (\(choice.reason)). Try other words, or skip this cut-away.")
                 }
                 clip = shown[n - 1].0
                 why = choice.reason

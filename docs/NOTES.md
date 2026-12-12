@@ -518,3 +518,25 @@ Running log of surprises and decisions made while building. Newest at the bottom
   boxing it in grey, and adds its own glass shine to the white S. An Icon Composer `.icon`
   file would give control over that effect; not needed so far.
 - If the Dock shows the old blank icon after a rebuild: `killall Dock`.
+
+## Update Skill from My Changes (2026-12-12)
+- Nothing is saved when an AI run ends. The AI's version is rebuilt from `log/operations.jsonl`:
+  the AI's `addVideo` of the copy, then the run's later edits replayed on the current project
+  (transcripts and sources only grow, so old edits still apply; a step that doesn't is skipped).
+  So it works on copies made before this feature, e.g. the C1 Plan Short.
+- Run ids weren't in the log: `applyAsRun` logged each call as a fresh transaction without one,
+  and the first call's id was set only after `onApply` had fired. Fixed; older logs fall back to
+  "the same AI's edits that follow straight on, no one else's in between, < 10 min apart".
+- Undo isn't logged, so an AI step the AI undid itself (its `undo` tool) is still replayed. Rare;
+  logging undos would fix it.
+- Changes are compared by state, not by replaying Adam's edits: words by kept/cut (grouped into
+  runs, with 5 words of context and the place in the video), zooms per word, items by id. Items
+  are compared by anchor, not time, so a restored cut doesn't make every later title look
+  "moved". A deleted item plus the same kind added over the same stretch is one "replaced" line
+  (captions remade in another style showed as two lines on the C1 Short).
+- Not compared yet: colour, blur, transitions, scene volume, Ken Burns, markers.
+- The skill comes from the copy's name ("… · skill"); a renamed copy (the C1 Short) falls back to
+  the first skill, so check the picker.
+- Live on the C1 Plan Short: 7 changes, Claude's rewrite of "Shorts editing" made general rules
+  (caption placement, check captions, title length) and left out the one-off title wording; $0.062.
+

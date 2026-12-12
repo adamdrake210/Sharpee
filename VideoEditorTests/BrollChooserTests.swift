@@ -94,7 +94,7 @@ import EditorCore
         let session = sampleSession()
         let before = session.video
         let refusal = try #require(await refusal(session, "add_broll", ["query": "phone scrolling", "start": 1.0, "end": 4.0]))
-        #expect(refusal.contains("None of the 2 clips for \"phone scrolling\" didn't fit") && refusal.contains("None of them shows a phone"), "\(refusal) \(StubServer.requests.map(\.path))")
+        #expect(refusal.contains("None of the 2 clips for \"phone scrolling\" fit") && refusal.contains("None of them shows a phone"), "\(refusal) \(StubServer.requests.map(\.path))")
         #expect(session.video == before)
         let paths = StubServer.requests.map(\.path)
         #expect(paths.contains("/pixabay") && paths.contains("/coverr/videos") && paths.contains("/claude"))

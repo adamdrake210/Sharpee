@@ -112,6 +112,7 @@ struct VideoPrompts: ViewModifier {
             }
             .onChange(of: session.renamingVideo) { if session.renamingVideo { name = session.video.name } }
             .sheet(isPresented: $session.shortBriefShown) { ShortBriefSheet(session: session) }
+            .sheet(isPresented: $session.updatingSkill) { SkillFeedbackSheet(session: session) }
             .confirmationDialog("Delete \"\(session.video.name)\"?", isPresented: $session.deletingVideo) {
                 Button("Delete Video", role: .destructive) { session.deleteVideo(session.videoID) }
                 Button("Cancel", role: .cancel) {}
@@ -158,6 +159,18 @@ extension EditorSession {
             """
         commandBarShown = true
         assistant.start(instruction, session: self, effort: "medium", maxRounds: AssistantRun.maxRoundsForWholeVideo)
+    }
+
+    /// Update Skill from My Changes (AI-006): the open video as the AI's "Edit Whole Video with
+    /// AI" run left it (rebuilt from the audit log), and what Adam has changed since. nil when no
+    /// AI run made this video.
+    func skillFeedback() -> (edit: SkillFeedback.AIEdit, changes: [String])? {
+        // The log on disk covers earlier sessions too; without one (tests, a new project that
+        // was never saved), this session's undo history has the same edits.
+        var log = packageURL.map { ProjectStore.readLog(in: $0) } ?? []
+        if log.isEmpty { log = editor.history }
+        guard let edit = SkillFeedback.aiEdit(of: videoID, project: project, log: log) else { return nil }
+        return (edit, SkillFeedback.changes(from: edit.video, to: video, project: project))
     }
 
 }

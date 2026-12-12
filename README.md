@@ -630,6 +630,13 @@ pauses while you type and carries on when you press Return.
   tidying (only false starts and repeats; fillers and pauses mostly kept), captions on the punchy
   lines and two or three stock B-roll cut-aways. Your version stays as it is; the copy is one undo step. An 8-minute video took
   about 5 minutes and $0.43. The AI can find B-roll itself (`add_broll`) when there's a Pixabay or Coverr key.
+- **Update Skill from My Changes…** (project name menu): after the AI's edit, fix the copy by hand
+  (restore cuts, delete B-roll, restyle captions…), then open this on the copy. It lists what you
+  changed since the AI finished (words put back or cut, with where in the video; zooms; titles,
+  captions, images and clips deleted, added, replaced or changed), you can add a note ("ums are
+  fine in a monologue"), and Claude rewrites the skill from the patterns in it. You see what it
+  changed and the new skill (editable) before Save Skill. About $0.06. The AI's version is rebuilt
+  from the project's edit log, so it works for videos edited before this existed too.
 - Settings has three tabs: **General** (library, vocabulary, zoom, loudness), **AI** (editing
   skills, agent API) and **API Keys** (see below).
 

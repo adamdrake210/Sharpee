@@ -525,6 +525,13 @@ enum LaunchOptions {
             }
             app.session.seek(to: defaults.double(forKey: "testSeek"))
         }
+        // -testUpdateSkill show|ask (after -testSeek 0 -testVideo "name"): opens Update Skill from My
+        // Changes for the open video; "ask" also asks Claude straight away (uses the real API key).
+        if defaults.string(forKey: "testUpdateSkill") != nil {
+            for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+            try? await Task.sleep(for: .seconds(4))   // after -testSeek has switched videos
+            app.session.updatingSkill = true
+        }
         // -testEditWithSkill "Talking-head monologue" [-testAssistantLog file.txt]: edits the open video
         // with that skill, as Edit Whole Video with AI does (uses the real API key: it costs), and
         // writes the steps, Claude's answer, any error and the cost to the file when it's done.
