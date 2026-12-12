@@ -506,3 +506,15 @@ Running log of surprises and decisions made while building. Newest at the bottom
   studying in daylight, "people chatting cafe" a real café. About 5 s each.
 - Tests: `StubServer` (a URLProtocol in BrollChooserTests) answers for Pixabay, Coverr, the
   stills and Claude, so add_broll is tested end to end up to the refusal.
+
+## App icon (2026-12-12)
+
+- The brand files live in `docs/Sharpee-Brand/` (master SVG, PNGs, a ready `.appiconset`). The
+  app had no asset catalog, so `VideoEditor/Assets.xcassets` now holds a copy of
+  `AppIcon.appiconset`, and the app target sets `ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon`
+  (Debug and Release, not the test target). Xcode then writes `AppIcon.icns` + `Assets.car` and
+  the `CFBundleIcon*` keys itself.
+- macOS 26 takes the old-style PNG icon (rounded square on Apple's 824/1024 grid) without
+  boxing it in grey, and adds its own glass shine to the white S. An Icon Composer `.icon`
+  file would give control over that effect; not needed so far.
+- If the Dock shows the old blank icon after a rebuild: `killall Dock`.
