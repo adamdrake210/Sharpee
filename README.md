@@ -1,4 +1,9 @@
-# Sharpee
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/Sharpee-Brand/svg/sharpee-lockup-dark.svg">
+    <img src="docs/Sharpee-Brand/svg/sharpee-lockup-light.svg" alt="Sharpee" width="420">
+  </picture>
+</p>
 
 Sharpee is a personal, Descript-style video editor for macOS: edit a talking-head video by editing its
 transcript, with titles, captions, zooms, background blur, screen recording over playback and
