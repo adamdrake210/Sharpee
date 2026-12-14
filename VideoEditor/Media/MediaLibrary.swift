@@ -51,7 +51,8 @@ final class MediaLibrary {
 
     // MARK: The folder
 
-    static var folder: URL {
+    /// (`nonisolated`: it only reads a setting, and finding moved files asks for it off the main thread.)
+    nonisolated static var folder: URL {
         if let path = UserDefaults.app.string(forKey: "libraryFolder") {
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         }
@@ -105,6 +106,7 @@ final class MediaLibrary {
             found.append(Entry(url: url, kind: kind, isEmpty: values.fileSize == 0))
         }
         entries = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        LibraryIndex.forget()      // the folder changed: list it again on the next search
         for e in entries where thumbnails[e.url] == nil && details[e.url] == nil && !e.isEmpty { load(e) }
     }
 
@@ -208,5 +210,50 @@ final class MediaLibrary {
     static func duration(_ s: Double) -> String {
         let total = Int(s.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// Finds a file in the library folder by its name, for a project or combo whose file was moved
+/// (e.g. the library moved to another drive, or a file went into a subfolder): the saved path
+/// no longer exists, and a bookmark can't follow a file that was copied to another drive.
+/// The folder is listed once and kept; it's listed again when the library sees a change, or
+/// when a search misses and the list is a few seconds old (a subfolder's changes aren't watched).
+nonisolated enum LibraryIndex {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var byName: [String: URL]?   // lowercased file name → file
+    nonisolated(unsafe) private static var listedFolder: URL?
+    nonisolated(unsafe) private static var listedAt = Date.distantPast
+
+    /// The library file with this file name (any case), or nil. With the same name in two
+    /// places, the one nearest the top of the library wins.
+    static func file(named name: String) -> URL? {
+        let key = name.lowercased()
+        lock.lock(); defer { lock.unlock() }
+        let folder = MediaLibrary.folder.standardizedFileURL
+        let stale = byName == nil || listedFolder != folder
+        if stale || (byName?[key] == nil && Date().timeIntervalSince(listedAt) > 3) { list(folder) }
+        guard let url = byName?[key], FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+
+    /// Lists the folder again on the next search.
+    static func forget() {
+        lock.lock(); byName = nil; lock.unlock()
+    }
+
+    /// (The caller holds the lock.)
+    private static func list(_ folder: URL) {
+        var found: [String: URL] = [:]
+        let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
+                                                    options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        while let url = walker?.nextObject() as? URL {
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else { continue }
+            let key = url.lastPathComponent.lowercased()
+            if let other = found[key], other.pathComponents.count <= url.pathComponents.count { continue }
+            found[key] = url
+        }
+        byName = found
+        listedFolder = folder
+        listedAt = Date()
     }
 }

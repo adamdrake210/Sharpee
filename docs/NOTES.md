@@ -580,3 +580,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Not done: a custom speed (only the menu's choices; agents can give any 0.25–4), speed
   ramps, freeze in the transcript (it shows as part of the pause), a freeze-length control.
 
+
+## Library moved to a drive: files found again by name (2026-12-14)
+- After the library was copied to the Kingston SSD, projects and combos still pointed at
+  `~/Movies/VideoEditor/Library`. Bookmarks don't help: they follow a file moved on the same
+  volume, not a copy on another one. Projects and the `Combos` default were relinked by hand.
+- The intro combo still failed in a new project: it had been inserted there before the combo was
+  relinked, and `Fragment.pasteOperations` reuses the project's own copy of a source with the
+  same id, old path and all. So fixing the combo alone never reaches projects that used it.
+- Fix: `MediaFiles.url` falls back to `LibraryIndex.file(named:)`, a file of the same name
+  anywhere in the library folder (case-insensitive; with duplicates, the one nearest the top).
+  The project keeps its old path; it's found again each time it's opened. The index is listed
+  once, again after the library watcher sees a change, or on a miss when it's over 3 s old
+  (subfolders aren't watched).
+- Only the library is searched, so a camera clip that moved elsewhere is still "missing".

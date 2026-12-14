@@ -70,7 +70,9 @@ enum MediaFiles {
                 if let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
                    FileManager.default.fileExists(atPath: url.path) { return url }
             }
-            return FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil
+            if FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+            // Moved: a file of the same name in the library (it moved drives, or into a subfolder).
+            return LibraryIndex.file(named: (path as NSString).lastPathComponent)
         case .collected(let relative), .recorded(let relative):
             guard let package else { return nil }
             let url = package.appending(path: relative)

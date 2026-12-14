@@ -173,6 +173,10 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   title's In/Out from its inspector with **Save to Library**.
 - Empty files (0 bytes: a copy or download that never finished) are refused when adding, and
   shown in the sidebar with an orange "Empty file" warning.
+- **Moving or sorting library files is safe.** If a project or combo can't find a file where
+  it was, Sharpee looks for a file with the same name anywhere in the library folder (subfolders
+  too) and uses that. So the library can move to another drive (change the folder in Settings)
+  and files can go into subfolders without anything going missing.
   A marker shows where it will land. Files dragged straight from Finder work the same way.
 - **Green screen:** videos and images on a green background (all four corners green) get the
   green removed automatically. The inspector has the on/off switch, a strength slider, size,
