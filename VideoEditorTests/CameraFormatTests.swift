@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreMedia
 import Testing
@@ -47,6 +48,35 @@ struct CameraFormatTests {
         let active = CMVideoFormatDescriptionGetDimensions(camera.activeFormat.formatDescription)
         #expect(active.width == choices[best].size.width && active.height == choices[best].size.height,
                 "\(camera.localizedName): \(active.width)×\(active.height)")
+    }
+
+    /// Regression (crash 2026-12-13): the recorder's preview made its own layer on the session
+    /// from the view, on the main thread, while the camera was starting on the capture queue.
+    /// The layer now comes with the capture, already on its session, before anything starts.
+    @Test func thePreviewIsOnTheSessionBeforeItStarts() {
+        let capture = CameraCapture()
+        #expect(capture.previewLayer.session === capture.session)
+        #expect(!capture.session.isRunning)
+    }
+
+    /// Regression (crash 2026-12-13): reopening the recorder after a take makes a new capture
+    /// and shows its preview at once, while the camera starts. Shows the preview at different
+    /// moments during the start, as the recorder does.
+    @Test(.enabled(if: AVCaptureDevice.default(for: .video) != nil && AVCaptureDevice.authorizationStatus(for: .video) == .authorized))
+    @MainActor func showingThePreviewWhileStartingDoesntClash() async throws {
+        let id = try #require(AVCaptureDevice.default(for: .video)).uniqueID
+        for delay in [0.0, 0.01, 0.03, 0.1, 0.3] {
+            let capture = CameraCapture()
+            async let started: Void = capture.start(camera: id, microphone: nil)
+            if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
+            let view = NSView()
+            view.layer = capture.previewLayer
+            view.wantsLayer = true
+            try await started
+            #expect(capture.session.isRunning)
+            capture.stop()
+            try await Task.sleep(for: .seconds(0.3))
+        }
     }
 
     /// Regression: opening the recorder could start the camera twice at once; the second set-up

@@ -45,7 +45,7 @@ struct RecorderPanel: View {
         ZStack {
             Rectangle().fill(.black)
             if recorder.mode.usesCamera, let capture = recorder.capture {
-                CameraPreview(session: capture.session)
+                CameraPreview(layer: capture.previewLayer)
             } else if recorder.mode == .screenOnly {
                 VStack(spacing: 6) {
                     Image(systemName: "display").font(.system(size: 40))
@@ -402,21 +402,20 @@ extension RecorderPanel {
     }
 }
 
-/// The live camera picture.
+/// The live camera picture. Shows the capture's own preview layer, made with the session
+/// (see `CameraCapture.previewLayer`): the view never touches the session itself.
 struct CameraPreview: NSViewRepresentable {
-    let session: AVCaptureSession
+    let layer: AVCaptureVideoPreviewLayer
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspect
-        view.layer = layer
+        view.layer = layer      // a layer-hosting view: set the layer first, then wantsLayer
         view.wantsLayer = true
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        (view.layer as? AVCaptureVideoPreviewLayer)?.session = session
+        if view.layer !== layer { view.layer = layer }
     }
 }
 

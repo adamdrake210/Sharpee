@@ -438,6 +438,18 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - `AVCaptureSession.Preset.inputPriority` is iOS only; on the Mac, holding the camera's lock
   until the session runs is what keeps the chosen format.
 
+## The same crash again, from the preview (2026-12-14)
+- Adam's recording session on 12-13 crashed several times, mostly when reopening the recorder
+  after a take to record onto the end. Crash report: the same exception in `startRunning` on
+  the capture queue, while the main thread was in `AVCaptureVideoPreviewLayer(session:)`
+  (`CameraPreview.makeNSView`), which adds the layer to the session and commits a configuration.
+- Why after a take: closing a take drops `recorder.capture`; reopening makes a new one and
+  publishes it before starting it, so SwiftUI builds the preview exactly while it starts.
+- Fix: `CameraCapture` makes its `previewLayer` in `init`, together with the session, before
+  anything can start it; `CameraPreview` only hosts that layer and never touches the session.
+- Only one `.ips` report was on disk for several crashes. `showingThePreviewWhileStartingDoesntClash`
+  runs with any camera (the built-in one is enough), but it's a race, so a pass isn't proof.
+
 ## Renaming takes (2026-12-09)
 - A take is its files ("Take 3 camera.mov"): the file name is how the Takes list groups them,
   how a source finds its file (`.recorded(relativePath:)`), and how new takes are numbered. So a

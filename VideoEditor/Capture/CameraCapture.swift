@@ -6,7 +6,12 @@ import EditorCore
 /// recording. Picks the camera's best format up to 4K at 30 fps (REC-007).
 nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
                                        AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
-    let session = AVCaptureSession()
+    let session: AVCaptureSession
+    /// The live picture for the recorder. Made here, together with the session, before anything
+    /// can start it: attaching a preview layer changes the session, and doing that from the view
+    /// (on the main thread) while `startRunning` was going on `queue` crashed ("Collection was
+    /// mutated while being enumerated"), most often when reopening the recorder after a take.
+    let previewLayer: AVCaptureVideoPreviewLayer
     private let queue = DispatchQueue(label: "VideoEditor.CameraCapture")
     private let videoOut = AVCaptureVideoDataOutput()
     private let audioOut = AVCaptureAudioDataOutput()
@@ -38,6 +43,14 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     private var checkSound: [SyncCheck.Level] = []
     private var checkMotion: [SyncCheck.Level] = []
     private var lastLuma: [UInt8] = []
+
+    override init() {
+        let session = AVCaptureSession()
+        self.session = session
+        previewLayer = AVCaptureVideoPreviewLayer(session: session)
+        previewLayer.videoGravity = .resizeAspect
+        super.init()
+    }
 
     enum Failure: LocalizedError {
         case noCamera, cantUse(String)
