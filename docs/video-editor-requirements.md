@@ -127,7 +127,7 @@ _Proposed by Claude, confirmed by Adam on 2026-11-24 (were PROP-001 to PROP-004)
 ### Audio (`AUD`)
 - **AUD-001** — Simple audio controls: volume/gain per clip and overall.
 - **AUD-002** — A one-click **"Studio Sound"** style enhancement (noise removal, voice clean-up) like Descript's, run **locally**.
-- **AUD-003** — A **compressor** on the voice track, with a sensible default voice preset, so speech sits in an even range.
+- **AUD-003** — A **compressor** on the voice track, with a sensible default voice preset, so speech sits in an even range. Also **Lift quiet voices**: a transcript-guided leveller that brings a much quieter second voice (a phone speaker) up to the main one.
 - **AUD-005** — **Level the sound across the whole video:** one action evens out loudness between clips and segments (quiet and loud parts of the recording, intro music, sound effects), so nothing jumps out and nothing gets lost. It is easy to adjust afterwards with per-clip gain (AUD-001).
 - **AUD-006** — **Loud enough for YouTube:** a one-click **"Make YouTube-ready"** loudness target, applied on export (and previewable). It brings the whole mix to YouTube's playback loudness, around **-14 LUFS integrated** with a **true-peak limit of about -1 dBTP**, so the video is neither quieter than other videos nor clipped. A **loudness meter** shows the current level against the target. The target is editable in settings.
 - **AUD-007** — **Music fades and ducking:** sounds and music on layers can fade in and out, and music can **turn down automatically while Adam speaks** ("lower under speech"), coming back up in pauses. _(Added 2026-11-28, Claude's proposal.)_

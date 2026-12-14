@@ -335,6 +335,13 @@ struct VoiceSection: View {
             }))
             .font(.system(size: 12))
             .help("A compressor: quiet words come up, loud ones go down")
+            Toggle("Lift quiet voices", isOn: Binding(get: { cleanup.lift }, set: { on in
+                var c = cleanup
+                c.lift = on
+                session.setVoiceCleanup(source.id, c)
+            }))
+            .font(.system(size: 12))
+            .help("Turns up words much quieter than your voice (e.g. ChatGPT on a phone speaker) to match it, using the transcript. Pauses stay as they are.")
             if let p = session.cleaningVoice[source.id] {
                 HStack(spacing: 6) {
                     ProgressView(value: p).controlSize(.small)

@@ -6,7 +6,8 @@ import EditorCore
 /// Studio Sound and the voice compressor (AUD-002/003). Makes a cleaned copy of a recording's
 /// sound once, in the background, using Apple's built-in Audio Units:
 ///
-///   original sound → Sound Isolation (removes background noise and echo, keeps the voice;
+///   original sound → (Lift quiet voices: quiet words turned up, from the transcript, `Leveller`)
+///   → Sound Isolation (removes background noise and echo, keeps the voice;
 ///   the same engine as the Mic Mode "Voice Isolation" setting) → high-pass at 80 Hz (rumble,
 ///   wind) → Dynamics Processor (compressor: evens out quiet and loud words) → Peak Limiter.
 ///
@@ -55,7 +56,8 @@ nonisolated enum VoiceProcessor {
 
     /// Makes the cleaned copy of `mediaURL`'s sound at `output`. `progress` gets 0…1.
     @concurrent
-    static func render(mediaURL: URL, cleanup: VoiceCleanup, to output: URL,
+    /// `words`: the recording's transcribed word times, for Lift quiet voices.
+    static func render(mediaURL: URL, cleanup: VoiceCleanup, words: [TimeRange] = [], to output: URL,
                        progress: @escaping @Sendable (Double) -> Void) async throws {
         let fm = FileManager.default
         try fm.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -63,12 +65,24 @@ nonisolated enum VoiceProcessor {
         let decoded = output.deletingPathExtension().appendingPathExtension("decoding.caf")
         let processed = output.deletingPathExtension().appendingPathExtension("processed.caf")
         let partial = output.deletingPathExtension().appendingPathExtension("partial.caf")
-        defer { for f in [decoded, processed, partial] { try? fm.removeItem(at: f) } }
+        let lifted = output.deletingPathExtension().appendingPathExtension("lifted.caf")
+        defer { for f in [decoded, lifted, processed, partial] { try? fm.removeItem(at: f) } }
         let loudest = try await decode(mediaURL, to: decoded) { progress($0 * 0.3) }
         try Task.checkCancellation()
 
+        // 1b. Lift quiet voices: quiet words turned up before the other effects, so Studio Sound
+        // and the compressor work on the evened-out sound and the limiter catches any peak.
+        var effectsInput = decoded
+        if cleanup.lift {
+            let plan = Leveller.plan(words: words, rms: try readings(decoded))
+            if !plan.isEmpty {
+                try applyGain(plan, from: decoded, to: lifted)
+                effectsInput = lifted
+            }
+        }
+
         // 2. Run it through the effects, faster than real time ("offline" rendering).
-        let input = try AVAudioFile(forReading: decoded)
+        let input = try AVAudioFile(forReading: effectsInput)
         let format = input.processingFormat
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
@@ -131,7 +145,7 @@ nonisolated enum VoiceProcessor {
             }
         }
         engine.stop()
-        let delay = try measureDelay(original: decoded, processed: processed, around: loudest)
+        let delay = try measureDelay(original: effectsInput, processed: processed, around: loudest)
 
         // 3. The copy: from the measured delay on, as Apple Lossless (about a third of the size
         // of plain samples, and no encoder delay, so it lines up exactly with the picture).
@@ -200,6 +214,73 @@ nonisolated enum VoiceProcessor {
             if score > fineScore { fine = lag; fineScore = score }
         }
         return AVAudioFramePosition(fine)
+    }
+
+    /// The loudness readings of a mono file for the leveller: RMS of every `Leveller.frame`.
+    static func readings(_ url: URL) throws -> [Float] {
+        let file = try AVAudioFile(forReading: url)
+        let size = Int((Leveller.frame * file.processingFormat.sampleRate).rounded())   // 480 samples
+        guard size > 0, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(size * 100)) else {
+            throw Failure.unavailable
+        }
+        var out: [Float] = []
+        out.reserveCapacity(Int(file.length) / size + 1)
+        var pendingSum: Float = 0, pendingCount = 0      // the reading being added up
+        while file.framePosition < file.length {
+            try file.read(into: buffer)
+            let n = Int(buffer.frameLength)
+            guard n > 0 else { break }
+            let samples = buffer.floatChannelData![0]
+            // A read can return fewer samples than asked for, so a reading can span two reads:
+            // its sum carries over (counting a part-reading as a whole one would slowly move
+            // every later reading away from its time; it put a lift ~1 s off after 100 s).
+            var i = 0
+            while i < n {
+                let take = min(size - pendingCount, n - i)
+                var sum: Float = 0
+                vDSP_svesq(samples + i, 1, &sum, vDSP_Length(take))
+                pendingSum += sum
+                pendingCount += take
+                i += take
+                if pendingCount == size {
+                    out.append(sqrt(pendingSum / Float(size)))
+                    pendingSum = 0
+                    pendingCount = 0
+                }
+            }
+        }
+        if pendingCount > 0 { out.append(sqrt(pendingSum / Float(pendingCount))) }
+        return out
+    }
+
+    /// Copies a mono file, multiplied by the leveller's gain curve.
+    static func applyGain(_ plan: [Leveller.Point], from input: URL, to output: URL) throws {
+        let source = try AVAudioFile(forReading: input)
+        let format = source.processingFormat
+        let rate = format.sampleRate
+        let out = try AVAudioFile(forWriting: output, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000) else { throw Failure.unavailable }
+        let block = 48           // the gain is worked out every 1 ms and goes in a straight line between
+        var position: AVAudioFramePosition = 0
+        while source.framePosition < source.length {
+            try Task.checkCancellation()
+            try source.read(into: buffer)
+            let n = Int(buffer.frameLength)
+            guard n > 0 else { break }
+            let samples = buffer.floatChannelData![0]
+            for start in stride(from: 0, to: n, by: block) {
+                let count = min(block, n - start)
+                let t0 = Double(position + AVAudioFramePosition(start)) / rate
+                var g0 = Float(Leveller.gain(at: t0, in: plan))
+                let g1 = Float(Leveller.gain(at: t0 + Double(count) / rate, in: plan))
+                if g0 == 1 && g1 == 1 { continue }
+                var step = (g1 - g0) / Float(count)
+                // samples[i] *= g0 + i·step (Accelerate: a gain ramp in one call).
+                vDSP_vrampmul(samples + start, 1, &g0, &step, samples + start, 1, vDSP_Length(count))
+            }
+            try out.write(from: buffer)
+            position += AVAudioFramePosition(n)
+        }
     }
 
     private static func appleEffect(_ subType: OSType) -> AVAudioUnitEffect {

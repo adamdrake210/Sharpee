@@ -594,3 +594,23 @@ Running log of surprises and decisions made while building. Newest at the bottom
   once, again after the library watcher sees a change, or on a miss when it's over 3 s old
   (subfolders aren't watched).
 - Only the library is searched, so a camera clip that moved elsewhere is still "missing".
+
+## Lift quiet voices: a transcript-guided leveller (2026-12-14)
+- "ai language learning": ChatGPT on the phone speaker into the RØDE sat ~20 dB under Adam
+  (Adam -20, phone -42, room -55…-65 dB). Even out (threshold -30, +8 dB) can't close that, and a
+  compressor strong enough would squash Adam; selection volume tops out at +6 dB.
+- `Leveller` (EditorCore) measures every transcribed word (80th percentile of 10 ms RMS readings),
+  takes the median with up to two neighbours in the same stretch, finds the main voice (the level
+  70% of speech time is under) and lifts words more than 6 dB below it, up to +24 dB. Pauses
+  over 0.6 s and the main voice are untouched. `VoiceProcessor` applies the curve to the decoded
+  sound before Sound Isolation / compressor; the Peak Limiter catches lifted peaks.
+- Two bugs found on the real takes, both now tested:
+  - `readings` counted a part-filled 10 ms reading at the end of each file read as a whole one;
+    AVAudioFile reads return odd sizes, so readings drifted (3.4× too many on a 16 kHz file) and
+    a lift landed ~1 s late at 101 s. The sum now carries across reads.
+  - The neighbour median lifted a loud word among quiet ones ("…správný. Wow. Super.", Adam at
+    -19 dB among ChatGPT's -45) by 20 dB. Now whether to lift uses the louder of the word itself
+    and its neighbourhood; how much uses the neighbourhood (so a quiet stretch lifts evenly).
+- Measured on Takes 1–4: gap 18–22 dB → 0–3 dB lift only, 0–1 dB with Even out; room in pauses
+  unchanged or quieter. Phrases where both talk at once end up in between (-19…-23 dB), as expected.
+- The copy's cache key doesn't include the transcript: re-transcribing needs the switch off and on.

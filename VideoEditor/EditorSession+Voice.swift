@@ -1,7 +1,7 @@
 import Foundation
 import EditorCore
 
-/// Studio Sound and the voice compressor (AUD-002/003), set per recording in the scene
+/// Studio Sound, the voice compressor and Lift quiet voices (AUD-002/003), set per recording in the scene
 /// inspector. Switching them on makes a cleaned copy of the recording's sound in the
 /// background (a "job"); until it's ready, the recording plays its own sound.
 extension EditorSession {
@@ -10,6 +10,7 @@ extension EditorSession {
         let old = project.source(source)?.voice ?? VoiceCleanup()
         let label: String = {
             if cleanup.compress != old.compress { return cleanup.compress ? "Even out voice" : "Don't even out voice" }
+            if cleanup.lift != old.lift { return cleanup.lift ? "Lift quiet voices" : "Don't lift quiet voices" }
             if (cleanup.studioSound > 0) != (old.studioSound > 0) { return cleanup.studioSound > 0 ? "Studio Sound" : "Studio Sound off" }
             return "Studio Sound strength"
         }()
@@ -28,10 +29,11 @@ extension EditorSession {
             let output = VoiceProcessor.cacheURL(package: packageURL, source: source.id, cleanup: cleanup)
             guard !FileManager.default.fileExists(atPath: output.path), !failedVoiceCopies.contains(output) else { continue }
             let id = source.id
+            let words = project.transcript(for: id)?.words.map(\.range) ?? []   // for Lift quiet voices
             cleaningVoice[id] = 0
             startJob { [weak self] in
                 do {
-                    try await VoiceProcessor.render(mediaURL: media, cleanup: cleanup, to: output) { p in
+                    try await VoiceProcessor.render(mediaURL: media, cleanup: cleanup, words: words, to: output) { p in
                         Task { @MainActor in if self?.cleaningVoice[id] != nil { self?.cleaningVoice[id] = p } }
                     }
                 } catch {

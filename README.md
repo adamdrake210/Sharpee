@@ -726,8 +726,14 @@ undoable.
   muted). One undoable edit. Test: two halves 8.2 LU apart → 0.2 LU.
 - **Voice ▸ Studio Sound** (AUD-002): removes background noise and room echo and keeps your
   voice, with a strength (default 90%; less keeps a little of the room). **Even out loud and
-  quiet words** (AUD-003) is a gentle compressor that also keeps pauses quiet. Both belong to
-  the recording, so they apply to every scene cut from it. Switching them on makes a cleaned
+  quiet words** (AUD-003) is a gentle compressor that also keeps pauses quiet. **Lift quiet
+  voices** is for a conversation on one microphone where the other voice is much quieter (e.g.
+  ChatGPT on a phone speaker next to the RØDE): using the transcript, it turns up each word
+  that's well below your voice (more than 6 dB, up to +24 dB) to match it, carrying the lift
+  across short gaps so it doesn't pump; pauses between sentences and your own words stay as they
+  are. On Adam's takes it closed an 18–22 dB gap to 0–3 dB (0–1 dB with Even out on too, which is
+  the best combination). Re-transcribing doesn't remake the copy: switch it off and on. All three
+  belong to the recording, so they apply to every scene cut from it. Switching them on makes a cleaned
   copy of the recording's sound in the background (Jobs shows "Studio Sound"; about a second
   per minute of sound, plus decoding), kept in the package's `cache/voice` (about 2 MB per
   minute); until it's ready the recording plays its own sound, and export waits for it.

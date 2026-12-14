@@ -100,20 +100,32 @@ public struct VoiceCleanup: Codable, Sendable, Hashable {
     public var studioSound: Double
     /// Compressor: evens out quiet and loud words.
     public var compress: Bool
+    /// Leveller: lifts quiet speech (another voice on a phone speaker, someone further from the
+    /// microphone) up to the main voice, word by word, using the transcript (`Leveller`).
+    public var lift: Bool
 
-    public init(studioSound: Double = 0, compress: Bool = false) {
-        self.studioSound = studioSound; self.compress = compress
+    public init(studioSound: Double = 0, compress: Bool = false, lift: Bool = false) {
+        self.studioSound = studioSound; self.compress = compress; self.lift = lift
+    }
+
+    // (Written by hand so projects saved before `lift` existed still open: missing = off.)
+    private enum CodingKeys: String, CodingKey { case studioSound, compress, lift }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        studioSound = try c.decode(Double.self, forKey: .studioSound)
+        compress = try c.decode(Bool.self, forKey: .compress)
+        lift = try c.decodeIfPresent(Bool.self, forKey: .lift) ?? false
     }
 
     /// Studio Sound's usual strength when switched on.
     public static let defaultStrength = 0.9
 
     /// Whether anything is switched on.
-    public var isOn: Bool { studioSound > 0.001 || compress }
+    public var isOn: Bool { studioSound > 0.001 || compress || lift }
 
-    /// Names the cleaned copy, so each combination of settings has its own file, e.g. "s90-c".
+    /// Names the cleaned copy, so each combination of settings has its own file, e.g. "s90-c-l".
     public var cacheKey: String {
-        "s\(Int((max(0, min(1, studioSound)) * 100).rounded()))" + (compress ? "-c" : "")
+        "s\(Int((max(0, min(1, studioSound)) * 100).rounded()))" + (compress ? "-c" : "") + (lift ? "-l" : "")
     }
 }
 
