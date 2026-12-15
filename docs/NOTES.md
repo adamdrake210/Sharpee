@@ -675,3 +675,22 @@ moves to the drive once edited. A project is one folder, so "move the files" = m
   yes, the sandbox wouldn't let us open it, so playback listed it as missing.
 - `MediaFiles.url(for:)` now ignores a bookmark that resolves into `.Trash` / `.Trashes`, so the
   path check and the library fallback get their turn.
+
+## A take that kept recording after it was stopped (2026-12-13, fixed 2026-12-15)
+
+"ai language learning" was 16.6 GB: Take 2.mov was 34 min long, but the take was stopped and
+placed at 10:04 (the log: Record "Take 2" at 11:20). Its file carried on recording through
+Takes 3, 4 and 5 (same scenes; the phone's clock reads 11:33 in both) until about 11:44. A
+finished `RecordingWriter` refuses pictures, so another camera capture must have kept feeding
+a writer that never finished. The exact trigger wasn't found; every way in is now closed:
+
+- `Recorder.open` does nothing while a take is running or counting down (it used to set the
+  phase back to previewing mid-take, so Stop did nothing and the next Record started anew).
+- `record()` sets the countdown at once, so two presses can't start two countdowns.
+- `begin()` finishes any take still open before starting another.
+- `CameraCapture.stop()` lets go of its writer.
+- One writer per file: a writer claims its file when it starts and refuses if it exists or
+  another writer has it.
+- `AppState.canLeaveProject` refuses while recording.
+- Take 2 was cut back to its first 10:06 (passthrough copy, no re-encode); the full file went
+  to the Bin.

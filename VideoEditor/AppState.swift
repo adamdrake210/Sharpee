@@ -63,6 +63,11 @@ final class AppState {
     /// False (with an alert saying why) when the open project can't be left yet: while it's
     /// exporting, since opening another project would stop the export.
     func canLeaveProject() -> Bool {
+        // A take running in a project that's left would carry on recording in the background.
+        guard !session.recorder.isRecording else {
+            session.lastError = "You're recording. Stop the take first (⇧⌘R), then open another project."
+            return false
+        }
         guard !session.exportJob.isRunning else {
             session.lastError = "An export is running. Wait for it to finish (or cancel it in Jobs) before opening another project."
             return false
