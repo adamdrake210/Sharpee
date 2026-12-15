@@ -44,6 +44,10 @@ struct HomeView: View {
         .toolbar { toolbar }
         .navigationTitle("Projects")
         .onAppear { index.refresh() }
+        // After a move, and when the drive is plugged in or pulled out, look again.
+        .onChange(of: app.moving == nil) { _, done in if done { index.refresh() } }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in index.refresh() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in index.refresh() }
         // Videos dropped here start a new project.
         .dropDestination(for: URL.self) { urls, _ in
             let media = urls.filter { url in
@@ -174,6 +178,10 @@ struct HomeView: View {
                 Text(project.modified.map { $0.formatted(.relative(presentation: .named)) } ?? "–")
             }
             .width(120)
+            TableColumn("Where", value: \.place.rawValue) { project in
+                PlaceBadge(project: project)
+            }
+            .width(130)
             TableColumn("Location", value: \.location) { project in
                 Text(project.location).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1).truncationMode(.middle)
             }
@@ -219,7 +227,17 @@ struct HomeView: View {
         Button("Rename…") { newName = project.name; renaming = project }.disabled(project.offline)
         Button("Duplicate") { act { try index.duplicate(project) } }.disabled(project.offline)
         Divider()
-        if project.offline || !project.url.path.hasPrefix(AppState.projectsFolder.path) {
+        // Record and edit on the Mac; move it to the drive when it's done.
+        if project.place != .drive {
+            Button("Move to Drive") { app.moveProject(at: project.url, to: .drive) }
+                .disabled(project.offline || app.moving != nil)
+        }
+        if project.place != .computer {
+            Button("Move to Computer") { app.moveProject(at: project.url, to: .computer) }
+                .disabled(project.offline || app.moving != nil)
+        }
+        Divider()
+        if project.offline || project.place == .elsewhere {
             Button("Remove from List") { index.forget(project) }
         }
         Button("Move to Trash…") { trashing = project }.disabled(project.offline)
@@ -293,7 +311,10 @@ struct ProjectCard<Actions: View>: View {
                         .opacity(hovering ? 1 : 0)
                         .help("Rename, duplicate, show in Finder…")
                 }
-                Text(subtitle).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
+                HStack(spacing: 6) {
+                    PlaceBadge(project: project)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
+                }
             }
         }
         .opacity(project.offline ? 0.5 : 1)
@@ -324,6 +345,24 @@ struct ProjectThumbnail: View {
             }
         }
         .clipped()
+    }
+}
+
+/// Where the project's files are: "Computer · 2.3 GB" or "Drive · 9.6 GB".
+struct PlaceBadge: View {
+    let project: ProjectSummary
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: project.place.symbol).font(.system(size: 9))
+            Text([project.place.label, project.sizeText].compactMap { $0 }.joined(separator: " · "))
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(Color(project.place == .drive ? Theme.accent : Theme.secondaryLabel))
+        .padding(.horizontal, 5).padding(.vertical, 1)
+        .background(Capsule().fill(Color(Theme.fieldFill)))
+        .fixedSize()
+        .help(project.place == .drive ? "On the drive: \(project.location)" : project.location)
     }
 }
 

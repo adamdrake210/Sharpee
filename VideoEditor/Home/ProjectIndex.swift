@@ -18,6 +18,12 @@ nonisolated struct ProjectSummary: Identifiable, Hashable, Sendable {
     var offline = false
     /// A small picture of it, once made (`cache/home-thumbnail.jpg` in the project).
     var thumbnail: URL?
+    /// On this Mac, on the drive, or somewhere else.
+    var place: ProjectPlace = .elsewhere
+    /// Bytes on disk (recordings and all); nil while offline.
+    var size: Int64?
+    /// "2.3 GB".
+    var sizeText: String? { size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } }
     /// Where it is, e.g. "~/Movies/VideoEditor".
     var location: String { (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
 
@@ -54,11 +60,15 @@ final class ProjectIndex {
     func refresh() {
         task?.cancel()
         loading = true
-        let folder = AppState.projectsFolder
+        let folders = Folders(computer: ProjectPlaces.computerFolder,
+                              drive: ProjectPlaces.driveConnected ? ProjectPlaces.driveFolder : nil,
+                              knownOnDrive: ProjectPlaces.knownDriveProjects)
         let recents = Self.recents
         task = Task { [weak self] in
-            let found = await Self.scan(folder: folder, recents: recents)
+            let (found, onDrive) = await Self.scan(folders, recents: recents)
             guard !Task.isCancelled else { return }
+            // Remembered, so they're still listed (offline) when the drive is unplugged.
+            if folders.drive != nil { ProjectPlaces.knownDriveProjects = onDrive }
             self?.projects = found
             self?.loading = false
             // Thumbnails last: they need the media files.
@@ -78,22 +88,36 @@ final class ProjectIndex {
 
     // MARK: Reading (in the background)
 
+    /// Where to look: the projects folder on the Mac, the one on the drive (nil when it's
+    /// unplugged or not set), and the projects last seen on the drive.
+    nonisolated struct Folders: Sendable {
+        let computer: URL
+        let drive: URL?
+        let knownOnDrive: [String]
+    }
+
+    /// The projects, and the paths of those now on the drive.
     @concurrent
-    private static func scan(folder: URL, recents: [String]) async -> [ProjectSummary] {
+    private static func scan(_ folders: Folders, recents: [String]) async -> ([ProjectSummary], [String]) {
         let fm = FileManager.default
-        var urls: [URL] = []
-        if let items = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
-            urls = items.filter { $0.pathExtension == ProjectStore.fileExtension }
+        func projects(in folder: URL?) -> [URL] {
+            guard let folder, let items = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return [] }
+            return items.filter { $0.pathExtension == ProjectStore.fileExtension }
         }
-        for path in recents where !urls.contains(where: { $0.standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path }) {
+        let onDrive = projects(in: folders.drive)
+        var urls = projects(in: folders.computer) + onDrive
+        // Unplugged: the drive's projects as last seen (offline). Then projects opened from elsewhere.
+        let others = (folders.drive == nil ? folders.knownOnDrive : []) + recents
+        for path in others where !urls.contains(where: { $0.standardizedFileURL.path == URL(fileURLWithPath: path).standardizedFileURL.path }) {
             urls.append(URL(fileURLWithPath: path))
         }
-        return urls.map { url in
+        let summaries = urls.map { url in
             let name = url.deletingPathExtension().lastPathComponent
-            guard fm.fileExists(atPath: url.path) else { return ProjectSummary(url: url, name: name, offline: true) }
+            let place = ProjectPlaces.place(of: url)
+            guard fm.fileExists(atPath: url.path) else { return ProjectSummary(url: url, name: name, offline: true, place: place) }
             let json = url.appending(path: "project.json")
             let modified = (try? fm.attributesOfItem(atPath: json.path))?[.modificationDate] as? Date
-            var summary = ProjectSummary(url: url, name: name, modified: modified)
+            var summary = ProjectSummary(url: url, name: name, modified: modified, place: place, size: ProjectPlaces.size(of: url))
             if let project = try? ProjectStore.load(from: url), let video = project.videos.first {
                 summary.duration = ResolvedVideo(project: project, video: video).duration
             }
@@ -101,6 +125,7 @@ final class ProjectIndex {
             if fm.fileExists(atPath: thumb.path) { summary.thumbnail = thumb }
             return summary
         }
+        return (summaries, onDrive.map(\.path))
     }
 
     /// A frame from the start of the project's video (its first recording, a second or two
@@ -154,6 +179,7 @@ final class ProjectIndex {
     /// Takes a project from somewhere else off the list (the folder isn't touched).
     func forget(_ project: ProjectSummary) {
         Self.recents = Self.recents.filter { $0 != project.url.path }
+        ProjectPlaces.knownDriveProjects = ProjectPlaces.knownDriveProjects.filter { $0 != project.url.path }
         projects.removeAll { $0.url == project.url }
     }
 }

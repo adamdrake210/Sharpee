@@ -629,3 +629,41 @@ Running log of surprises and decisions made while building. Newest at the bottom
   but the joined ends have no 3 pt inset, so the takes touch instead of showing a gap.
 - Joining several: boundaries are joined last-first in one perform, so earlier ids stay valid.
 
+
+## Freezes in the preview were holes in the recording (2026-12-15)
+
+"ai language learning" froze for half a second at 0:18 every time. It wasn't playback: Take 1
+had **no pictures** for 0.47 s there (found by sorting the file's picture times; HEVC gives
+them in decode order, so unsorted they look full of gaps). It had 11 such holes, 7 s in all;
+the takes recorded straight onto the Kingston (through the Dell monitor's USB) lost 1–7 s
+each, older takes on the Mac's disk ~0–1 s. `RecordingWriter` threw a picture away whenever
+`isReadyForMoreMediaData` was false, silently, and the camera's own drops weren't counted.
+
+- Pictures now wait (up to 12) while the writer is busy, and are written in order once it
+  takes them. Not more: the camera has only a few picture buffers, and holding them makes it
+  drop pictures itself (`captureOutput(_:didDrop:)`, now counted too).
+- Holes are measured from the pictures actually written (more than 2.5 frames apart), so the
+  warning covers every cause. Camera files only: a screen sends a picture only when it changes.
+- Tests must feed pictures at camera pace (33 ms apart): pushed all at once, the encoder takes
+  a few and the rest are dropped, which is the behaviour being fixed.
+- `-testPlayFrames 14,8,file` (PlaybackProbe) lists where the preview's picture stalls; it
+  showed the decoder keeps up even across three cuts in 60 ms of 4K HEVC.
+
+## Projects on the Mac or the drive (2026-12-15)
+
+Adam records away from the drive, so recordings always go onto the Mac, and a whole project
+moves to the drive once edited. A project is one folder, so "move the files" = move the folder.
+
+- The move copies file by file in 8 MB pieces (progress), into "<name>.moving" (not a
+  `.vedproj`, so Home never lists a half copy), checks each file's size, renames, and only then
+  trashes the original. Under tests the original is deleted instead (not the real Bin).
+- An open project closes while it moves (its players hold the files) and reopens from the new
+  place; its undo history starts afresh.
+- Moving to the Mac also copies in referenced files that are on another volume
+  (`setSourceLocation` → `.collected`, one step in the project's log), so it plays unplugged.
+- Drive projects seen last time are remembered (`DriveProjects`), so Home still lists them
+  (Offline) when the drive is unplugged.
+- A project that's on the drive records into `<computer folder>/.Recording/<project id>/`;
+  the take moves in when it stops. Leftovers (a crash mid-take) are moved in when the project
+  opens, where the "a recording didn't finish" question finds them.
+- The library moved back to the Mac (projects find it by name, see "library relink").

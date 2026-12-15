@@ -7,6 +7,7 @@ import EditorCore
 /// API Keys: the Anthropic and Pixabay keys (kept in the Keychain).
 struct SettingsView: View {
     @State private var libraryPath = (MediaLibrary.folder.path as NSString).abbreviatingWithTildeInPath
+    @State private var drivePath = UserDefaults.app.string(forKey: ProjectPlaces.driveFolderKey) ?? ""
     @State private var zoom = EditorSession.defaultZoom
     @State private var loudness = EditorSession.loudnessTarget
 
@@ -16,6 +17,30 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: $tab) {
             Form {
+            Section {
+                LabeledContent("On this Mac") {
+                    Text((ProjectPlaces.computerFolder.path as NSString).abbreviatingWithTildeInPath)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+                HStack {
+                    Text("On the drive")
+                    Spacer()
+                    Text(drivePath.isEmpty ? "None" : drivePath).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(drivePath.isEmpty ? .secondary : .primary)
+                    Button("Choose…", action: chooseDriveFolder)
+                    if !drivePath.isEmpty {
+                        Button("Clear") {
+                            UserDefaults.app.removeObject(forKey: ProjectPlaces.driveFolderKey)
+                            drivePath = ""
+                        }
+                    }
+                }
+            } header: {
+                Text("Projects")
+            } footer: {
+                Text("New projects and recordings go on this Mac. On the home screen, right-click a project ▸ Move to Drive when you've finished editing it (or File ▸ Move Project to Drive), and Move to Computer to work on it again.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
             Section {
                 HStack {
                     Text(libraryPath).lineLimit(1).truncationMode(.middle)
@@ -84,6 +109,19 @@ struct SettingsView: View {
                 .tag("keys")
         }
         .frame(width: 620, height: 640)
+    }
+
+    private func chooseDriveFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = ProjectPlaces.driveFolder ?? URL(fileURLWithPath: "/Volumes")
+        panel.message = "Choose (or make) the folder on your external drive that finished projects move to."
+        panel.prompt = "Use Folder"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        UserDefaults.app.set(url.path, forKey: ProjectPlaces.driveFolderKey)
+        drivePath = url.path
     }
 
     private func chooseLibrary() {

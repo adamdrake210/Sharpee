@@ -27,6 +27,7 @@ struct VideoEditorApp: App {
                 .frame(minWidth: 1200, minHeight: 760)
                 .environment(app)
                 .modifier(NewProjectPrompt(app: app))
+                .modifier(ProjectMovePrompt(app: app))
                 // A click on a project link (sharpee://open?...) opens that project in this
                 // window rather than a new one.
                 .onOpenURL { app.openLink($0.absoluteString) }
@@ -141,6 +142,12 @@ struct FileCommands: Commands {
             // A sharpee:// link to this project and video, e.g. to give an AI agent.
             Button("Copy Project Link") { app.copyProjectLink() }
                 .disabled(!app.hasRealProject || app.showingHome)
+            Divider()
+            // Record and edit on the Mac; move it to the drive when it's done.
+            Button("Move Project to Drive") { app.moveOpenProject(to: .drive) }
+                .disabled(!app.hasRealProject || app.showingHome || app.openProjectPlace == .drive || app.moving != nil)
+            Button("Move Project to Computer") { app.moveOpenProject(to: .computer) }
+                .disabled(!app.hasRealProject || app.showingHome || app.openProjectPlace == .computer || app.moving != nil)
         }
     }
 }

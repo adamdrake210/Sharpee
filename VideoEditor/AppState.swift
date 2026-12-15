@@ -15,6 +15,11 @@ final class AppState {
     var showingHome = false
     /// The "New Project" name prompt is showing.
     var namingNewProject = false
+    /// A project being moved between this Mac and the drive (the progress sheet shows it).
+    var moving: ProjectMove?
+    @ObservationIgnored var moveTask: Task<Void, Never>?
+    /// Why the last move didn't happen (an alert over the home screen or the editor).
+    var moveError: String?
 
     /// New projects go here by default (design doc §3.1; a setting later, PROJ-004).
     /// (`-projectsFolder <path>` overrides it, for testing.)
@@ -26,7 +31,7 @@ final class AppState {
 
     /// True when the app was started to run its unit tests (VideoEditorTests): then it opens
     /// nothing and starts no agent server, so the tests can't touch real projects.
-    static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    nonisolated static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     init() {
         if Self.isRunningTests { session = EditorSession.sample(); return }

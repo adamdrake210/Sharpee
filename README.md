@@ -67,8 +67,18 @@ directly from a terminal may not open a window):
   name. Click (list: double-click) to open; hover a card for its **⋯** menu. **New Project** (⌘N) asks for a name and opens a new,
   empty project (then drop videos in, Add Video… ⌘I, or record); its arrow, or File ▸ New
   Project from Video… (⌥⌘N), or dropping videos onto the home screen, starts one from recordings; **Open Other…** opens one from anywhere. Right-click:
-  Show in Finder, Copy Link, Rename…, Duplicate, Move to Trash… (asks first; recordings it only refers
-  to are untouched).
+  Show in Finder, Copy Link, Rename…, Duplicate, Move to Drive / Move to Computer, Move to
+  Trash… (asks first; recordings it only refers to are untouched).
+- **On this Mac or on the drive:** new projects, and every recording, go on the Mac
+  (`~/Movies/VideoEditor`). Set the projects folder on your external drive in Settings ▸
+  General ▸ Projects. When a video is edited, Home ▸ right-click ▸ **Move to Drive** (or File ▸
+  **Move Project to Drive**) moves the whole project there; **Move to Computer** brings it back
+  to work on it again (and copies in any files it used straight from the drive, so it works
+  unplugged). A progress sheet shows the copy; the original goes to the Bin only once every
+  file arrived whole. An open project closes while it moves and opens again from its new place.
+  Every project on Home shows where it is and its size ("Computer · 2.3 GB", "Drive · 9.6 GB");
+  the list view has a **Where** column. Drive projects stay listed, **Offline**, while the
+  drive is unplugged.
 - **Project links:** File ▸ **Copy Project Link** copies a `sharpee://open?…` link to the
   open project and video (Home ▸ right-click ▸ **Copy Link** for any project). Give it to an AI
   agent ("make a Short from this project": its `open_project` tool opens it), or click it to
@@ -356,6 +366,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   to the last couple of seconds; opening the project then offers to add it. A warning shows
   when the disk is getting full, and recording stops by itself (keeping what's recorded) when
   it's nearly full.
+- **Always onto the Mac:** a project on an external drive records its takes into a folder on
+  the Mac (`~/Movies/VideoEditor/.Recording/`), and each take moves into the project when it
+  stops, so a slow drive (or one plugged in through a monitor) can't cost pictures.
+- **Missing picture warning:** pictures that arrive while the disk or encoder is busy wait
+  instead of being thrown away. If a take still ends up with holes (the picture would hold
+  still for a moment while the sound carries on), a message after the take says how much is
+  missing, in how many places, and whether the disk or the camera was too slow.
 - **Record ▾ ▸ Screen & Camera… / Screen only…** record a display (pick which) at its native
   Retina resolution, with the pointer, leaving out this app's windows. Screen & Camera records
   the screen and the camera (with the microphone) as **two files that start at the same moment**

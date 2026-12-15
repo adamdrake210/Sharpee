@@ -360,6 +360,12 @@ enum LaunchOptions {
             UserDefaults.app.set(mode, forKey: "HomeViewMode")
             app.goHome()
         }
+        // -testMoveProject drive|computer [-driveProjectsFolder path]: moves the open project
+        // there (the progress sheet shows), then it opens again from its new place.
+        if let place = defaults.string(forKey: "testMoveProject").flatMap(ProjectPlace.init(rawValue:)) {
+            try? await Task.sleep(for: .seconds(2))
+            app.moveOpenProject(to: place)
+        }
     }
 
     /// Devices, recording (test pattern, no camera or microphone) and the sync check.
