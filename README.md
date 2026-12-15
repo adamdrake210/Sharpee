@@ -192,7 +192,8 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 - **Join Scenes:** ⇧-click two or more scenes on the scene row, right-click ▸ **Join Scenes**
   (any scenes between them join too). Right-click a single scene for **Join with Previous
   Scene**. Different takes join as well: they touch on the timeline with no gap or
-  transition, and the later take takes on the scene's zoom, blur, colour and sound level.
+  transition. Each take keeps its own settings; a scene setting changed afterwards (zoom,
+  blur, colour, sound level…) covers the whole joined scene.
 - The round **hourglass button** between two scenes ("Edit transition") opens a popover:
   **None**, **Crossfade** or **Cross zoom**, the length (0.1–2 s, default 0.5 s), and
   **Join Scenes** to remove the boundary. With a transition the button is filled, shows the

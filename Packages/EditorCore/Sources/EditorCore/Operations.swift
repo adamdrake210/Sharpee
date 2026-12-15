@@ -863,16 +863,11 @@ enum Spine {
     static func join(in video: inout Video, at index: Int) {
         video.spine[index].startsScene = false
         video.spine[index].transition = nil
-        // A different recording: it carries on the scene before it, and takes on that
-        // scene's look (zoom, blur, colour, sound level…), as one scene has one set of settings.
+        // A different recording: it carries on the scene before it. Each take keeps its own
+        // settings (copying them could mute a take joined to a muted intro); a scene setting
+        // changed afterwards applies to the whole joined scene.
         if video.spine[index].source != video.spine[index - 1].source {
             video.spine[index].joinsScene = true
-            let look = video.spine[index - 1]
-            for j in video.scene(containing: index) where j >= index {
-                video.spine[j].zoom = look.zoom; video.spine[j].blur = look.blur
-                video.spine[j].volume = look.volume; video.spine[j].color = look.color
-                video.spine[j].cropX = look.cropX; video.spine[j].kenBurns = look.kenBurns
-            }
             return
         }
         let i = index - 1

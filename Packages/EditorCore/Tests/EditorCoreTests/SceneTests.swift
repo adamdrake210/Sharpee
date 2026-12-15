@@ -68,7 +68,7 @@ import Testing
 
     @Test func scenesFromDifferentTakesJoin() throws {
         var (p, vid) = try twoTakes()
-        try p.apply(.setZoom(vid, p.videos[0].spine[0].id, Zoom(amount: 1.3)))
+        try p.apply(.setSceneVolume(vid, p.videos[0].spine[0].id, 0))    // e.g. a muted intro
         try p.apply(.setTransition(vid, p.videos[0].spine[1].id, Transition(kind: .crossZoom)))
         #expect(p.videos[0].startsScene(1))
         try p.apply(.joinScenes(vid, p.videos[0].spine[1].id))
@@ -77,8 +77,11 @@ import Testing
         #expect(!v.startsScene(1))                           // …in one scene
         #expect(v.scene(containing: 0) == 0..<2)
         #expect(v.spine[1].transition == nil)
-        #expect(v.spine[1].zoom?.amount == 1.3)              // one scene, one look
+        #expect(v.spine[1].volume == nil)                    // the take keeps its own sound
         #expect(ResolvedVideo(project: p, video: v).transitions.isEmpty)
+        // A scene setting from now on covers both takes.
+        try p.apply(.setSceneZoom(vid, v.spine[1].id, Zoom(amount: 1.3)))
+        #expect(p.videos[0].spine.map { $0.zoom?.amount } == [1.3, 1.3])
     }
 
     @Test func splittingAJoinedTakeApartStartsASceneAgain() throws {

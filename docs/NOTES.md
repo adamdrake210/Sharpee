@@ -623,8 +623,8 @@ Running log of surprises and decisions made while building. Newest at the bottom
   Setting `startsScene = true` (a split) clears it (`didSet`), so every place that makes a
   boundary already undoes a join. `continuation()` clears it; freeze frames and replaceScene
   pass it on; `tidy` hands it to the next piece of the same take when a cut drops the piece.
-- Joining takes copies the earlier scene's look (zoom, blur, volume, colour, crop, Ken Burns)
-  onto the later take, since one scene has one set of settings. Voice settings stay per take.
+- Joining takes doesn't copy settings across: each take keeps its own (copying would mute a
+  take joined to a muted intro combo scene). A scene setting changed afterwards covers both.
 - The timeline still draws one run per take (filmstrip and waveform come from `run.source`),
   but the joined ends have no 3 pt inset, so the takes touch instead of showing a gap.
 - Joining several: boundaries are joined last-first in one perform, so earlier ids stay valid.
