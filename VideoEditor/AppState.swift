@@ -18,7 +18,7 @@ final class AppState {
 
     /// New projects go here by default (design doc §3.1; a setting later, PROJ-004).
     /// (`-projectsFolder <path>` overrides it, for testing.)
-    static var projectsFolder: URL {
+    nonisolated static var projectsFolder: URL {
         UserDefaults.app.string(forKey: "projectsFolder").map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) }
             ?? URL.moviesDirectory.appending(path: "VideoEditor")
     }

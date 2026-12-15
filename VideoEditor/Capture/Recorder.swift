@@ -505,6 +505,31 @@ final class Recorder {
         let wrote = writers
         writers = []
         showEditor()
+        // The camera's file: did any picture go missing? (Not the screen's: a screen only
+        // sends a picture when something on it changes, so holes there are normal.)
+        let cameraFile: RecordingWriter? = switch mode {
+        case .camera: wrote.first
+        case .screenAndCamera: wrote.count > 1 ? wrote[1] : nil
+        default: nil
+        }
+        if let cameraFile, finished.contains(cameraFile.url),
+           let notice = Self.missingPictureNotice(cameraFile.pictureReport, take: cameraFile.url.deletingPathExtension().lastPathComponent) {
+            session?.notice = notice
+        }
+        // Recorded on the Mac for a project on a drive: the files go into the project now.
+        if let recordings = session?.recordingsFolder, let first = finished.first ?? computerSoundFile,
+           first.deletingLastPathComponent().standardizedFileURL.path != recordings.standardizedFileURL.path {
+            do {
+                let moved = try await RecordingStaging.moveIntoProject(finished + [computerSoundFile].compactMap { $0 }, recordings: recordings)
+                finished = Array(moved.prefix(finished.count))
+                if computerSoundFile != nil { computerSoundFile = moved.last }
+            } catch {
+                problem = "The take is saved on this Mac, but couldn't be moved into the project: \(error.localizedDescription)"
+                phase = testSources.isEmpty ? .previewing : .idle
+                testSources = []
+                return
+            }
+        }
         if let session, finished.count == wrote.count, mode == .voice, overPlayback == nil, let url = finished.first {
             await session.placeVoiceover(url, at: startTime, footage: footageSound.volume)
         } else if let session, finished.count == wrote.count, let over = overPlayback, let url = finished.first {
@@ -521,15 +546,40 @@ final class Recorder {
         testSources = []
     }
 
-    /// "recordings/Take 3" in the open project (".mov" and " screen"/" camera" added per file).
-    private func newTakeName() -> TakeName? {
-        guard let package = session?.packageURL else { return nil }
-        let folder = package.appending(path: "recordings")
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var n = 1
-        while (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.contains(where: { $0.hasPrefix("Take \(n).") || $0.hasPrefix("Take \(n) ") }) == true {
-            n += 1
+    /// The warning after a take whose camera picture has holes (nil when it's whole, or the
+    /// holes add up to less than a third of a second).
+    nonisolated static func missingPictureNotice(_ report: RecordingWriter.PictureReport, take: String) -> (title: String, text: String)? {
+        guard report.missing >= 0.3 else { return nil }
+        let seconds = String(format: "%.1f", report.missing)
+        let places = report.gaps == 1 ? "one place" : "\(report.gaps) places"
+        var why: [String] = []
+        if report.writerDropped > 0 {
+            why.append("\(report.writerDropped) pictures were dropped because the disk or the encoder couldn't keep up.")
         }
+        if report.cameraDropped > 0 {
+            why.append("The camera dropped \(report.cameraDropped) pictures itself.")
+        }
+        if why.isEmpty {
+            why.append("The camera sent no picture for a moment (its cable, a USB hub or the camera itself).")
+        }
+        return ("\(take) is missing \(seconds) s of picture",
+                "In \(places) the picture holds still while the sound carries on. " + why.joined(separator: " ")
+                + " Plugging the camera straight into the Mac (not through a hub or a monitor) usually helps.")
+    }
+
+    /// "recordings/Take 3" in the open project (".mov" and " screen"/" camera" added per file).
+    /// A project that isn't on this Mac (an external drive) records into a folder on the Mac
+    /// instead; the files move into the project when the take stops (RecordingStaging).
+    private func newTakeName() -> TakeName? {
+        guard let session, let package = session.packageURL else { return nil }
+        let recordings = package.appending(path: "recordings")
+        let staging = RecordingStaging.isOnComputer(package) ? nil
+            : RecordingStaging.folder(for: session.project.id, computerFolder: AppState.projectsFolder)
+        let folder = staging ?? recordings
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let taken = [recordings, folder].flatMap { (try? FileManager.default.contentsOfDirectory(atPath: $0.path)) ?? [] }
+        var n = 1
+        while taken.contains(where: { $0.hasPrefix("Take \(n).") || $0.hasPrefix("Take \(n) ") }) { n += 1 }
         return TakeName(folder: folder, name: "Take \(n)")
     }
 

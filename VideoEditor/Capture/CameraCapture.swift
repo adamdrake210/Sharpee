@@ -175,6 +175,12 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         if video { writer.appendVideo(sample) } else { writer.appendAudio(sample) }
     }
 
+    /// The camera threw a picture away (it came too late, or every picture buffer was in use):
+    /// counted, so the take can say why its picture holds still in places.
+    func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if output === videoOut { writer?.cameraDroppedPicture() }
+    }
+
     // MARK: Sync check (clap in front of the camera)
 
     /// Starts collecting sound levels and picture movement.

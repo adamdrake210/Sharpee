@@ -24,6 +24,36 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     let audioOnly: Bool
     private(set) var failure: Error?
 
+    /// How much picture the file is missing: stretches where no picture arrived from the
+    /// camera, or arrived while the writer was still busy with earlier ones. The video holds
+    /// still there while the sound carries on.
+    struct PictureReport: Equatable, Sendable {
+        /// Holes of more than about two frames.
+        var gaps = 0
+        /// Seconds of picture missing in them, in total.
+        var missing = 0.0
+        /// Pictures thrown away because the writer (the disk or the encoder) couldn't keep up.
+        var writerDropped = 0
+        /// Pictures the camera itself said it dropped (`captureOutput(_:didDrop:)`).
+        var cameraDropped = 0
+    }
+    private var report = PictureReport()
+    /// The file time of the last picture written, and how long a picture lasts.
+    private var lastPicture: Double?
+    private var frameTime = 1.0 / 30
+    /// Samples waiting while the writer is busy (in order). A short hiccup of the disk or the
+    /// encoder used to throw these away: now they wait and are written once it catches up.
+    /// Kept short: the camera only has a few picture buffers, and holding them all would make
+    /// it drop pictures instead.
+    private var waiting: [(sample: CMSampleBuffer, video: Bool)] = []
+    static let maxWaiting = 12
+
+    /// What's missing from the pictures so far.
+    var pictureReport: PictureReport { queue.sync { report } }
+
+    /// The camera dropped a picture (late, or out of buffers).
+    func cameraDroppedPicture() { queue.async { if self.writer != nil, !self.finished { self.report.cameraDropped += 1 } } }
+
     /// `sharedStart` (host-clock seconds): the file's time 0 for a take recorded as several
     /// files at once (screen + camera, REC-006), so they all line up; nil: the first picture.
     /// `audioOnly`: an `.m4a` of sound alone (it needs a `sharedStart` to line up).
@@ -62,9 +92,38 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
             clock.begin(at: time)
         }
         guard let writer, writer.status == .writing, let fileTime = clock.fileTime(for: time),
-              let input = video ? videoIn : audioIn, input.isReadyForMoreMediaData,
               let retimed = Self.retime(sample, to: fileTime) else { return }
-        if !input.append(retimed) { failure = writer.error }
+        guard (video ? videoIn : audioIn) != nil else { return }
+        waiting.append((retimed, video))
+        flushWaiting()
+        // Still busy and too many waiting: the oldest pictures go (sound is tiny, so it waits).
+        while waiting.filter(\.video).count > Self.maxWaiting, let i = waiting.firstIndex(where: \.video) {
+            waiting.remove(at: i)
+            report.writerDropped += 1
+        }
+    }
+
+    /// Writes the waiting samples, in order, for as long as the writer takes them.
+    private func flushWaiting() {
+        guard let writer else { return }
+        while let next = waiting.first {
+            guard let input = next.video ? videoIn : audioIn else { waiting.removeFirst(); continue }
+            guard input.isReadyForMoreMediaData else { return }
+            waiting.removeFirst()
+            if next.video { notePicture(at: CMSampleBufferGetPresentationTimeStamp(next.sample).seconds, sample: next.sample) }
+            if !input.append(next.sample) { failure = writer.error; waiting = []; return }
+        }
+    }
+
+    /// Notes a picture going into the file, counting any hole before it.
+    private func notePicture(at time: Double, sample: CMSampleBuffer) {
+        let duration = CMSampleBufferGetDuration(sample).seconds
+        if duration.isFinite, duration > 0.001, duration < 0.2 { frameTime = duration }
+        if let last = lastPicture, time - last > frameTime * 2.5 {
+            report.gaps += 1
+            report.missing += time - last - frameTime
+        }
+        lastPicture = max(lastPicture ?? time, time)
     }
 
     /// Makes the writer once the first picture shows the size.
@@ -135,8 +194,16 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
 
     /// Ends the file. Returns false if nothing was recorded (no picture, or for a sound file no sound, arrived).
     func finish() async -> Bool {
+        // Anything still waiting is written first (for up to 2 s while the writer catches up).
+        for _ in 0..<100 {
+            let left: Bool = queue.sync { flushWaiting(); return !waiting.isEmpty && failure == nil }
+            guard left else { break }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         let writer: AVAssetWriter? = queue.sync {
             finished = true
+            report.writerDropped += waiting.filter(\.video).count
+            waiting = []
             videoIn?.markAsFinished()
             audioIn?.markAsFinished()
             return self.writer

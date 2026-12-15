@@ -130,6 +130,10 @@ final class EditorSession {
     private func findUnplacedRecordings() {
         guard let packageURL else { return }
         let folder = packageURL.appending(path: "recordings")
+        // A take recorded onto the Mac for this project (it's on a drive) that never moved in.
+        if !AppState.isRunningTests {
+            RecordingStaging.collectLeftovers(for: project.id, computerFolder: AppState.projectsFolder, recordings: folder)
+        }
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         unplacedRecordings = Self.interruptedTakes(files, sources: project.sources, folder: folder)
     }
