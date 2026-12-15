@@ -213,6 +213,7 @@ final class EditorSession {
         loadWaveforms()
         prepareVoiceCopies()
         startNextTranscription()
+        translateChangedSubtitles()
     }
 
     // MARK: Background jobs
@@ -252,6 +253,10 @@ final class EditorSession {
     /// What the last translation cost, e.g. shown in the caption inspector (NFR-007).
     var lastTranslationCost: Double?
     @ObservationIgnored var translationTasks: [ItemID: Task<Void, Never>] = [:]
+    /// Sentences already sent for translation automatically, per subtitles item, so one that
+    /// comes back untranslated isn't sent again and again (Translate in the inspector still can).
+    @ObservationIgnored var autoTranslated: [ItemID: Set<String>] = [:]
+    @ObservationIgnored var autoTranslateTask: Task<Void, Never>?
     /// A caption style being adjusted in the inspector (a slider mid-drag, a colour being
     /// picked): the preview shows it at once; it's saved as an edit when the change settles.
     var captionStyleDraft: (item: ItemID, style: CaptionStyle)?
@@ -858,8 +863,10 @@ final class EditorSession {
     }
 
     /// Enter / double-click on a word: text-only correction (never cuts).
+    /// Its sentence's language is checked again from the corrected text, in the same step.
     func correct(_ word: WordID, to text: String) {
-        perform(.correctWord(word, text: text), label: "Correct word")
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        perform([.correctWord(word, text: text)] + languageOps(correcting: word, to: trimmed), label: "Correct word")
     }
 
     /// The correction box was emptied: the word is cut, as if it had been selected and

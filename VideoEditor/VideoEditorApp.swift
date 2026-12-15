@@ -174,6 +174,8 @@ struct EditorCommands: Commands {
             Button("Transcribe Again") { session.transcribeAgain() }
                 .disabled(!session.canTranscribeAgain)
             Button("Apply Vocabulary Fixes") { session.applyVocabularyFixes() }
+            Button("Detect Languages Again") { session.detectLanguagesAgain() }
+                .help("Checks again which sentences are Czech and which English (the CS / EN tags), from the corrected text. Subtitles follow.")
             Divider()
             Button("Split at Playhead") { session.splitAtPlayhead() }
             Divider()

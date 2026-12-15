@@ -163,15 +163,32 @@ nonisolated struct Transcriber {
     }
 
     /// Czech or English for one sentence, or nil when the text doesn't say clearly (short
-    /// sentences like "OK." or names). Uses Apple's NaturalLanguage framework, limited to the
-    /// two languages Adam speaks.
+    /// sentences like "OK." or "A.I.", names). Uses Apple's NaturalLanguage framework, limited
+    /// to the two languages Adam speaks.
+    ///
+    /// Each clause (split at , ; :) is recognised on its own and votes by its length, because
+    /// the recogniser weighs a few accented words heavily: "Hej Čači PT, can you speak to me
+    /// in Czech and judge my level…" came out 96% Czech as one string.
     static func sentenceLanguage(_ text: String) -> Language? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.languageConstraints = [.czech, .english]
-        recognizer.processString(text)
-        let hypotheses = recognizer.languageHypotheses(withMaximum: 2)
-        guard let (best, p) = hypotheses.max(by: { $0.value < $1.value }), p >= 0.7 else { return nil }
-        return best == .czech ? .cs : .en
+        func letters<S: StringProtocol>(_ s: S) -> Int { s.unicodeScalars.filter(CharacterSet.letters.contains).count }
+        let total = letters(text)
+        guard total > 0 else { return nil }
+        var czech = 0.0, english = 0.0
+        for clause in text.split(whereSeparator: { ",;:".contains($0) }) {
+            let n = Double(letters(clause))
+            guard n > 0 else { continue }
+            let recognizer = NLLanguageRecognizer()
+            recognizer.languageConstraints = [.czech, .english]
+            recognizer.processString(String(clause))
+            let hypotheses = recognizer.languageHypotheses(withMaximum: 2)
+            czech += n * (hypotheses[.czech] ?? 0)
+            english += n * (hypotheses[.english] ?? 0)
+        }
+        guard czech + english > 0 else { return nil }
+        let confidence = max(czech, english) / (czech + english)
+        // A word or two says little ("A.I." is 78% "Czech"), so short text must be very sure.
+        guard confidence >= (total < 6 ? 0.9 : 0.7) else { return nil }
+        return czech > english ? .cs : .en
     }
 
     // MARK: Audio

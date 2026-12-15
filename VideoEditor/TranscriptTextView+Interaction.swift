@@ -105,10 +105,22 @@ extension TranscriptTextView {
             session.selection = .gap(afterWord: afterWord)
         case .cut(let marker):
             session.restore(marker)
-        case .languageTag, .anchorChip, .timecode, .divider, .transcribing:
-            // Language override (click a tag) comes later; ignore for now.
+        case .languageTag(let language, _):
+            // Switches the stretch it labels (up to the next tag) to the other language.
+            session.switchLanguage(of: wordsLabelled(byTagAt: i), from: language)
+        case .anchorChip, .timecode, .divider, .transcribing:
             break
         }
+    }
+
+    /// The words after the language tag at box `i`, up to the next tag.
+    func wordsLabelled(byTagAt i: Int) -> [WordID] {
+        var words: [WordID] = []
+        for box in layout.boxes[(i + 1)...] {
+            if case .languageTag = box.kind { break }
+            if case .word(let id, _, _, _) = box.kind { words.append(id) }
+        }
+        return words
     }
 
     override func mouseDragged(with event: NSEvent) {

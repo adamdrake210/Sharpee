@@ -214,6 +214,33 @@ extension EditorSession {
 
     func cancelTranslation(_ id: ItemID) { translationTasks[id]?.cancel() }
 
+    /// After an edit: subtitles that were translated but now have sentences without a
+    /// translation (a corrected word, a cut inside a sentence, a sentence switched to the
+    /// other language) translate those again by themselves, a moment after the last edit.
+    /// Regression (2026-12-15): correcting "ukřímý" to "upřímný" left that sentence in Czech
+    /// in the English subtitles until Translate was pressed.
+    func translateChangedSubtitles(after delay: Duration = .seconds(1.5)) {
+        // Tests never reach Claude: only with a stand-in server.
+        guard !AppState.isRunningTests || AssistantClient.testURL != nil else { return }
+        autoTranslateTask?.cancel()
+        autoTranslateTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            for layer in video.layers {
+                for item in layer.items {
+                    guard case .captions(let c) = item.content, c.translateTo != nil, !c.translations.isEmpty,
+                          translationTasks[item.id] == nil else { continue }
+                    let tried = autoTranslated[item.id, default: []]
+                    let waiting = CaptionCues.untranslated(item: item, captions: c, resolved: resolved, project: project)
+                        .map(\.text).filter { !tried.contains($0) }
+                    guard !waiting.isEmpty else { continue }
+                    autoTranslated[item.id, default: []].formUnion(waiting)
+                    translate(item.id)
+                }
+            }
+        }
+    }
+
     /// Sentences of an item still waiting for a translation.
     func untranslatedCount(_ item: Item) -> Int {
         guard case .captions(let c) = item.content else { return 0 }

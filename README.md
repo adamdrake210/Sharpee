@@ -772,6 +772,16 @@ Both show in the preview and the export.
 
 ## Captions and translated subtitles
 
+- **Which way subtitles translate** follows the **CS / EN tags** in the transcript: Czech
+  subtitles translate the sentences tagged EN, English subtitles those tagged CS. A tag that's
+  wrong: **click it** to switch the stretch it labels (up to the next tag) to the other
+  language. Correcting a word checks its sentence's language again, and **Edit Video ▸ Detect
+  Languages Again** re-checks every sentence from the corrected text (one undo step).
+- **Changed sentences translate by themselves:** once subtitles have been translated, a
+  sentence that loses its translation (a corrected word, a cut inside it, a switched tag) is
+  sent to Claude a moment after the edit. One that comes back untranslated isn't sent again
+  automatically (use Translate in the inspector).
+
 - **Fix one subtitle by hand:** select the subtitles item, put the playhead on the sentence
   (◀ ▶ step through sentences) and type the text under **Subtitle at the playhead** in the
   inspector; Return or Save. It replaces that sentence's translation on the video and in the

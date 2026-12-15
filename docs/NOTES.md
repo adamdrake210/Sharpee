@@ -675,3 +675,20 @@ moves to the drive once edited. A project is one folder, so "move the files" = m
   yes, the sandbox wouldn't let us open it, so playback listed it as missing.
 - `MediaFiles.url(for:)` now ignores a bookmark that resolves into `.Trash` / `.Trashes`, so the
   path check and the library fallback get their turn.
+
+## Language tags and subtitles (2026-12-15)
+- "ai language learning": Czech subtitles showed an English question as spoken. whisper wrote
+  "Hej Čači PT, can you speak to me in Czech…", and Apple's NLLanguageRecognizer gave that
+  string 96% Czech (a few accented words outweigh many English ones). Adam corrected the words,
+  but tags were only ever set at transcription. Now `sentenceLanguage` recognises each clause
+  (split at , ; :) and weights by letters; text under 6 letters needs 90% ("A.I." was 78% Czech).
+  On all 343 sentences of the project only that one sentence changes.
+- A correction re-checks its sentence (same undo step); clicking a CS / EN tag switches its
+  stretch; Edit Video ▸ Detect Languages Again re-tags everything from the corrected text.
+- English subtitles showed a ChatGPT sentence in Czech: translations are keyed by the sentence
+  text, and correcting "ukřímý" → "upřímný" broke the match. `translateChangedSubtitles` (from
+  `projectChanged`, 1.5 s debounce) sends missing sentences of already-translated items; each
+  text is sent automatically once per session (`autoTranslated`), so an empty reply can't loop.
+- Tests: StubServer's statics are shared with other suites running in parallel, so the
+  auto-translate test checks the session's own record instead of counting requests.
+
