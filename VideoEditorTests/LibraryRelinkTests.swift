@@ -44,6 +44,35 @@ struct LibraryRelinkTests {
         #expect(MediaFiles.url(for: movedSource("Not there \(UUID()).mp3"), package: nil) == nil)
     }
 
+    /// Regression (2026-12-15): the library folder on the drive was deleted, and the overlay's
+    /// bookmark followed it into the drive's Trash, which Sharpee can't open, so the overlay
+    /// was "missing" though the library on the Mac has it.
+    @Test func aBookmarkIntoTheTrashUsesTheLibraryCopy() throws {
+        let name = "Like and Subscribe \(UUID()).mp4"
+        let file = try libraryFile(name)
+        defer { try? FileManager.default.removeItem(at: file) }
+        // A file whose bookmark is made, then the file goes to the Trash.
+        let gone = FileManager.default.temporaryDirectory.appending(path: name)
+        try Data("old".utf8).write(to: gone)
+        let bookmark = try gone.bookmarkData()
+        var trashed: NSURL?
+        try FileManager.default.trashItem(at: gone, resultingItemURL: &trashed)
+        defer { if let trashed { try? FileManager.default.removeItem(at: trashed as URL) } }
+        var stale = false
+        let followed = try URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        try #require(MediaFiles.isInTrash(followed))                // the bookmark did follow it
+
+        let source = SourceMedia(name: name, location: .referenced(path: gone.path, bookmark: bookmark),
+                                 kind: .camera, duration: 5, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        #expect(MediaFiles.url(for: source, package: nil)?.standardizedFileURL == file.standardizedFileURL)
+    }
+
+    @Test func trashFoldersAreRecognised() {
+        #expect(MediaFiles.isInTrash(URL(fileURLWithPath: "/Volumes/Video Studio/.Trashes/501/Sharpee Library/a.mp4")))
+        #expect(MediaFiles.isInTrash(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash/a.mp4")))
+        #expect(!MediaFiles.isInTrash(URL(fileURLWithPath: "/Volumes/Video Studio/Sharpee Library/a.mp4")))
+    }
+
     /// The exact case that broke: the project already had the combo's files under their old
     /// path, and inserting the combo again reused the project's copy (same source id).
     @Test func reinsertingAComboWithAnOldPathStillPlays() throws {

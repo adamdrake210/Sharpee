@@ -67,8 +67,10 @@ enum MediaFiles {
         case .referenced(let path, let bookmark):
             if let bookmark {
                 var stale = false
+                // A bookmark follows its file into the Trash (a deleted library folder), where
+                // it can't be opened: then the library copy below is the one to use.
                 if let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
-                   FileManager.default.fileExists(atPath: url.path) { return url }
+                   !isInTrash(url), FileManager.default.fileExists(atPath: url.path) { return url }
             }
             if FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
             // Moved: a file of the same name in the library (it moved drives, or into a subfolder).
@@ -78,5 +80,10 @@ enum MediaFiles {
             let url = package.appending(path: relative)
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
+    }
+
+    /// Whether a file is in a Trash: ~/.Trash, or a drive's .Trashes folder.
+    nonisolated static func isInTrash(_ url: URL) -> Bool {
+        url.standardizedFileURL.pathComponents.contains { $0 == ".Trash" || $0 == ".Trashes" }
     }
 }

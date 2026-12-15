@@ -667,3 +667,11 @@ moves to the drive once edited. A project is one folder, so "move the files" = m
   the take moves in when it stops. Leftovers (a crash mid-take) are moved in when the project
   opens, where the "a recording didn't finish" question finds them.
 - The library moved back to the Mac (projects find it by name, see "library relink").
+
+## Bookmarks follow files into the Trash (2026-12-15)
+- The drive's "Sharpee Library" folder was deleted (library back at ~/Movies/VideoEditor/Library).
+  Files with no bookmark fell back to the library by name, but the like-and-subscribe overlay had
+  a bookmark, and a bookmark follows its file into `/Volumes/…/.Trashes/501/`. `fileExists` said
+  yes, the sandbox wouldn't let us open it, so playback listed it as missing.
+- `MediaFiles.url(for:)` now ignores a bookmark that resolves into `.Trash` / `.Trashes`, so the
+  path check and the library fallback get their turn.
