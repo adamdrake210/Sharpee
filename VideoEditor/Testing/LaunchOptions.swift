@@ -525,6 +525,12 @@ enum LaunchOptions {
             }
             app.session.seek(to: defaults.double(forKey: "testSeek"))
         }
+        // -testPlayFrames 14,8,~/tmp/frames.txt: plays from 14 s for 8 s (three times) and
+        // writes where the picture stalled (PlaybackProbe).
+        if let spec = defaults.string(forKey: "testPlayFrames") {
+            for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+            await PlaybackProbe.run(app.session, spec: spec)
+        }
         // -testUpdateSkill show|ask (after -testSeek 0 -testVideo "name"): opens Update Skill from My
         // Changes for the open video; "ask" also asks Claude straight away (uses the real API key).
         if defaults.string(forKey: "testUpdateSkill") != nil {
