@@ -57,6 +57,56 @@ import Testing
         #expect(p.videos[0].spine[0].range == TimeRange(0, 15))
     }
 
+    /// The simple project (a.mov, 0–15 s) plus a second take, b.mov (0–4 s), after it.
+    private func twoTakes() throws -> (Project, VideoID) {
+        var (p, vid, _) = makeSimpleProject()
+        let other = SourceMedia(name: "b.mov", location: .referenced(path: "/b.mov", bookmark: nil),
+                                kind: .camera, duration: 4, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
+        try p.apply(.appendMedia(vid, other))
+        return (p, vid)
+    }
+
+    @Test func scenesFromDifferentTakesJoin() throws {
+        var (p, vid) = try twoTakes()
+        try p.apply(.setZoom(vid, p.videos[0].spine[0].id, Zoom(amount: 1.3)))
+        try p.apply(.setTransition(vid, p.videos[0].spine[1].id, Transition(kind: .crossZoom)))
+        #expect(p.videos[0].startsScene(1))
+        try p.apply(.joinScenes(vid, p.videos[0].spine[1].id))
+        let v = p.videos[0]
+        #expect(v.spine.count == 2)                          // still two takes…
+        #expect(!v.startsScene(1))                           // …in one scene
+        #expect(v.scene(containing: 0) == 0..<2)
+        #expect(v.spine[1].transition == nil)
+        #expect(v.spine[1].zoom?.amount == 1.3)              // one scene, one look
+        #expect(ResolvedVideo(project: p, video: v).transitions.isEmpty)
+    }
+
+    @Test func splittingAJoinedTakeApartStartsASceneAgain() throws {
+        var (p, vid) = try twoTakes()
+        try p.apply(.joinScenes(vid, p.videos[0].spine[1].id))
+        try p.apply(.split(vid, at: 15))                     // where take b starts
+        #expect(p.videos[0].startsScene(1))
+        #expect(!p.videos[0].spine[1].joinsScene)
+    }
+
+    @Test func cuttingTheStartOfAJoinedTakeKeepsTheJoin() throws {
+        var (p, vid) = try twoTakes()
+        try p.apply(.joinScenes(vid, p.videos[0].spine[1].id))
+        try p.apply(.deleteRange(vid, TimeRange(15, 16)))    // b's first second
+        let v = p.videos[0]
+        #expect(v.spine.count == 2)
+        #expect(v.spine[1].range.start == 1)
+        #expect(!v.startsScene(1))
+    }
+
+    @Test func projectsFromBeforeJoiningTakesStillOpen() throws {
+        let (p, _) = try twoTakes()
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p.videos[0].spine[1])) as! [String: Any]
+        json.removeValue(forKey: "joinsScene")
+        let old = try JSONDecoder().decode(Segment.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(!old.joinsScene)
+    }
+
     @Test func crossfadeIsCentredOnTheCut() throws {
         var (p, vid, words) = makeSimpleProject()
         try p.apply(.split(vid, at: 6))

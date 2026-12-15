@@ -49,6 +49,14 @@ extension TimelineView {
         let delete = NSMenuItem(title: "Delete Scene", action: #selector(deleteSceneFromMenu(_:)), keyEquivalent: "")
         delete.representedObject = time(for: p.x)
         menu.addItem(delete)
+        // Join: the ⇧-clicked scenes become one; otherwise this scene joins the one before it.
+        if !session.selectedSceneJoins.isEmpty {
+            menu.addItem(NSMenuItem(title: "Join Scenes", action: #selector(joinSelectedScenesFromMenu(_:)), keyEquivalent: ""))
+        } else if let id = session.previousSceneJoin(at: time(for: p.x)) {
+            let join = NSMenuItem(title: "Join with Previous Scene", action: #selector(joinPreviousSceneFromMenu(_:)), keyEquivalent: "")
+            join.representedObject = id
+            menu.addItem(join)
+        }
         // LIB-004: the dragged-out stretch under the click, or else the scene, into the library.
         if let stretch = session.libraryStretch(at: time(for: p.x)) {
             let save = NSMenuItem(title: stretch.isSelection ? "Save Selection to Library…" : "Save Scene to Library…",
@@ -196,6 +204,11 @@ extension TimelineView {
     @objc func restoreCutFromMenu(_ sender: NSMenuItem) {
         guard let cut = sender.representedObject as? CutMarker else { return }
         session.restore(cut)
+    }
+
+    @objc func joinSelectedScenesFromMenu(_ sender: NSMenuItem) { session.joinSelectedScenes() }
+    @objc func joinPreviousSceneFromMenu(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? SegmentID { session.joinScenes(id) }
     }
 
     @objc func deleteSceneFromMenu(_ sender: NSMenuItem) {

@@ -193,9 +193,8 @@ struct TransitionPopover: View {
     private var index: Int? { session.video.spine.firstIndex { $0.id == segment } }
     private var fade: EditorCore.Transition? { index.flatMap { session.video.spine[$0].transition } }
     private var canJoin: Bool {
-        guard let i = index, i > 0 else { return false }
-        let spine = session.video.spine
-        return spine[i].startsScene && spine[i].source == spine[i - 1].source
+        guard let i = index else { return false }
+        return session.video.startsScene(i)
     }
     /// The fade as it will actually play, if shorter than asked for.
     private var shortenedTo: Double? {
@@ -243,8 +242,7 @@ struct TransitionPopover: View {
             Divider()
             Button("Join Scenes") { onDone(); session.joinScenes(segment) }
                 .disabled(!canJoin)
-                .help(canJoin ? "Remove this split: the two scenes become one again."
-                              : "Different recordings are always separate scenes.")
+                .help("The two scenes become one: no gap, no transition, one set of scene settings.")
         }
         .padding(14)
         .frame(width: 280)

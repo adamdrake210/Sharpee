@@ -250,8 +250,9 @@ extension TimelineView {
 
         for run in data.runs where isVisible(run.time) {
             // 3 pt in from each end, so scenes are separated by a clear 6 pt gap (EDIT-007).
-            let x0 = x(for: run.time.start) + 3
-            let x1 = x(for: run.time.end) - 3
+            // Two takes joined into one scene touch, with just their borders between them.
+            let x0 = x(for: run.time.start) + (run.joinsPrevious ? 0 : 3)
+            let x1 = x(for: run.time.end) - (run.joinsNext ? 0 : 3)
             guard x1 - x0 > 1 else { continue }
             let r = NSRect(x: x0, y: top, width: x1 - x0, height: height)
             let shape = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)

@@ -314,7 +314,7 @@ extension Project {
         case .joinScenes(let videoID, let segmentID):
             try editVideo(videoID) { video, _ in
                 let i = try video.spineIndex(of: segmentID)
-                guard video.spine[i].startsScene else { throw EditError.notASceneStart }
+                guard video.startsScene(i) else { throw EditError.notASceneStart }
                 Spine.join(in: &video, at: i)
             }
 
@@ -373,6 +373,7 @@ extension Project {
                 let i = try video.spineIndex(of: segmentID)
                 // The new piece takes the old one's place, scene start and transition.
                 segment.startsScene = video.spine[i].startsScene
+                segment.joinsScene = video.spine[i].joinsScene
                 segment.transition = video.spine[i].transition
                 video.spine[i] = segment
             }
@@ -572,7 +573,7 @@ enum Spine {
                 } else {
                     // The rest of the piece is gone. If it began a scene, keep a zero-length
                     // marker so `tidy` passes the scene start on to whatever comes next.
-                    if cut.start <= pieceStart, seg.startsScene {
+                    if cut.start <= pieceStart, seg.startsScene || seg.joinsScene {
                         var marker = seg
                         marker.range.end = marker.range.start
                         newSpine.append(marker)
@@ -591,20 +592,27 @@ enum Spine {
     static func tidy(_ spine: [Segment]) -> [Segment] {
         var out: [Segment] = []
         var pending: Segment?
+        // Likewise a dropped piece that joined a scene across recordings (Join Scenes) hands
+        // the join to the next piece of the same recording.
+        var pendingJoin: Segment?
         for var seg in spine {
             if seg.range.duration <= 0.0005 || (seg.hold ?? 1) < 0.02 {
                 if seg.startsScene, pending == nil { pending = seg }
+                if seg.joinsScene, pendingJoin == nil { pendingJoin = seg }
                 continue
             }
             if let p = pending, !seg.startsScene {
                 seg.startsScene = true
                 seg.transition = p.transition
+            } else if let j = pendingJoin, !seg.startsScene, j.source == seg.source {
+                seg.joinsScene = true
             }
             pending = nil
+            pendingJoin = nil
             out.append(seg)
         }
         // The first piece never begins a scene (it's the start of the video).
-        if !out.isEmpty { out[0].startsScene = false; out[0].transition = nil }
+        if !out.isEmpty { out[0].startsScene = false; out[0].joinsScene = false; out[0].transition = nil }
         return out
     }
 
@@ -689,8 +697,10 @@ enum Spine {
         if time - placed.timeline.start < 0.02 {
             // At the piece's start: the freeze takes over its scene start and transition.
             freeze.startsScene = seg.startsScene
+            freeze.joinsScene = seg.joinsScene
             freeze.transition = seg.transition
             seg.startsScene = false
+            seg.joinsScene = false
             seg.transition = nil
             pieces = [freeze, seg]
         } else if placed.timeline.end - time < 0.02 {
@@ -853,6 +863,18 @@ enum Spine {
     static func join(in video: inout Video, at index: Int) {
         video.spine[index].startsScene = false
         video.spine[index].transition = nil
+        // A different recording: it carries on the scene before it, and takes on that
+        // scene's look (zoom, blur, colour, sound level…), as one scene has one set of settings.
+        if video.spine[index].source != video.spine[index - 1].source {
+            video.spine[index].joinsScene = true
+            let look = video.spine[index - 1]
+            for j in video.scene(containing: index) where j >= index {
+                video.spine[j].zoom = look.zoom; video.spine[j].blur = look.blur
+                video.spine[j].volume = look.volume; video.spine[j].color = look.color
+                video.spine[j].cropX = look.cropX; video.spine[j].kenBurns = look.kenBurns
+            }
+            return
+        }
         let i = index - 1
         guard i >= 0, video.spine[i].source == video.spine[index].source,
               abs(video.spine[i].range.end - video.spine[index].range.start) < 0.001,

@@ -187,11 +187,15 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 ## Scenes and transitions
 
 - **S** splits at the playhead and starts a new scene. Scenes sit on the timeline with a gap
-  between them; a new recording is always a new scene. Cutting words near a split keeps the
+  between them; a new recording starts a new scene. Cutting words near a split keeps the
   scene boundary.
+- **Join Scenes:** ⇧-click two or more scenes on the scene row, right-click ▸ **Join Scenes**
+  (any scenes between them join too). Right-click a single scene for **Join with Previous
+  Scene**. Different takes join as well: they touch on the timeline with no gap or
+  transition, and the later take takes on the scene's zoom, blur, colour and sound level.
 - The round **hourglass button** between two scenes ("Edit transition") opens a popover:
   **None**, **Crossfade** or **Cross zoom**, the length (0.1–2 s, default 0.5 s), and
-  **Join Scenes** to remove the split. With a transition the button is filled, shows the
+  **Join Scenes** to remove the boundary. With a transition the button is filled, shows the
   length, and the transition's stretch is tinted.
 - The small **+** above it ("Insert scene") puts a 3 s **blank scene** (black, silent) between
   the two scenes, to fill with titles or images. Drag its end to make it longer or shorter.

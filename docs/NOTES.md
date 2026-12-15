@@ -614,3 +614,18 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Measured on Takes 1–4: gap 18–22 dB → 0–3 dB lift only, 0–1 dB with Even out; room in pauses
   unchanged or quieter. Phrases where both talk at once end up in between (-19…-23 dB), as expected.
 - The copy's cache key doesn't include the transcript: re-transcribing needs the switch off and on.
+
+## Joining scenes across takes (2026-12-15)
+- A change of recording always started a scene (`Video.startsScene`), so Join only worked on
+  splits made with S, and only from the transition popover. Adam wanted to ⇧-click two scenes
+  and join them, which in his projects are usually different takes.
+- New `Segment.joinsScene`: the piece carries on the previous scene despite the source change.
+  Setting `startsScene = true` (a split) clears it (`didSet`), so every place that makes a
+  boundary already undoes a join. `continuation()` clears it; freeze frames and replaceScene
+  pass it on; `tidy` hands it to the next piece of the same take when a cut drops the piece.
+- Joining takes copies the earlier scene's look (zoom, blur, volume, colour, crop, Ken Burns)
+  onto the later take, since one scene has one set of settings. Voice settings stay per take.
+- The timeline still draws one run per take (filmstrip and waveform come from `run.source`),
+  but the joined ends have no 3 pt inset, so the takes touch instead of showing a gap.
+- Joining several: boundaries are joined last-first in one perform, so earlier ids stay valid.
+

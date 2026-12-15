@@ -53,6 +53,10 @@ struct TimelineData {
         let isBlank: Bool
         let time: TimeRange
         let segments: [ResolvedVideo.PlacedSegment]
+        /// Join Scenes across recordings: this run carries on the scene before it (or the next
+        /// run carries on this one), so there's no gap at that end.
+        var joinsPrevious = false
+        var joinsNext = false
     }
 
     /// Where one scene meets the next: the transition button sits here (OVL-003).
@@ -63,8 +67,6 @@ struct TimelineData {
         let transition: Transition?
         /// The fade as it will play (may be shorter than asked for; nil = no fade possible).
         let window: TimeRange?
-        /// A split made with S can be joined again; a change of recording can't.
-        let canJoin: Bool
     }
 
     var rows: [Row] = []
@@ -141,6 +143,7 @@ struct TimelineData {
         // MARK: Scenes, their boundaries, and zooms.
         var numbers: [SourceID: Int] = [:]
         var current: [ResolvedVideo.PlacedSegment] = []
+        var pendingJoin = false
         func closeRun() {
             guard let first = current.first, let last = current.last else { return }
             let source = first.segment.source
@@ -149,16 +152,24 @@ struct TimelineData {
             if numbers[source] == nil, !isBlank, project.source(source)?.kind != .image { numbers[source] = numbers.count + 1 }
             runs.append(SpineRun(source: source, name: isBlank ? "Blank scene" : project.source(source)?.name ?? "Recording",
                                  recordingNumber: numbers[source] ?? 0, isBlank: isBlank,
-                                 time: TimeRange(first.timeline.start, last.timeline.end), segments: current))
+                                 time: TimeRange(first.timeline.start, last.timeline.end), segments: current,
+                                 joinsPrevious: pendingJoin))
             current = []
+            pendingJoin = false
         }
         for placed in resolved.segments {
+            // One run per recording, so its filmstrip and waveform come from the right file;
+            // a joined scene from two takes is two runs that touch (no gap between them).
+            if !video.startsScene(placed.index), let prev = current.last, prev.segment.source != placed.segment.source {
+                closeRun()
+                runs[runs.count - 1].joinsNext = true
+                pendingJoin = true
+            }
             if video.startsScene(placed.index) {
                 closeRun()
                 boundaries.append(SceneBoundary(
                     time: placed.timeline.start, segment: placed.segment.id, transition: placed.segment.transition,
-                    window: resolved.transitions.first { $0.index == placed.index }?.window,
-                    canJoin: placed.segment.startsScene && placed.segment.source == video.spine[placed.index - 1].source))
+                    window: resolved.transitions.first { $0.index == placed.index }?.window))
             }
             current.append(placed)
             if let v = placed.segment.volume {

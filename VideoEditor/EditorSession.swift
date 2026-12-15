@@ -816,8 +816,37 @@ final class EditorSession {
         }
     }
 
-    /// Removes a split: the two scenes become one again.
+    /// Removes a split: the two scenes become one again. Scenes from different recordings
+    /// join too: the later one carries on the earlier one (no gap, no transition).
     func joinScenes(_ segment: SegmentID) { perform(.joinScenes(videoID, segment), label: "Join scenes") }
+
+    /// The scene boundaries that Join Scenes removes for the selected scenes (⇧-click two or
+    /// more on the scene row): every boundary from the first selected scene to the last, so
+    /// anything between them joins in too. Empty when fewer than two scenes are selected.
+    var selectedSceneJoins: [SegmentID] {
+        let starts = selectedSceneIDs.compactMap { id in video.spine.firstIndex { $0.id == id } }
+        guard starts.count >= 2, let first = starts.min(), let last = starts.max() else { return [] }
+        return (first + 1...last).filter { video.startsScene($0) }.map { video.spine[$0].id }
+    }
+
+    /// Join Scenes for the selection: the selected scenes (and any between them) become one,
+    /// in one undo step, and that scene stays selected.
+    func joinSelectedScenes() {
+        let joins = selectedSceneJoins
+        guard !joins.isEmpty else { return }
+        let firstScene = selectedSceneIDs.compactMap { id in video.spine.firstIndex { $0.id == id } }.min().map { video.spine[$0].id }
+        // Last boundary first: joining one never moves the pieces of the boundaries before it.
+        perform(joins.reversed().map { .joinScenes(videoID, $0) }, label: "Join scenes")
+        if let firstScene { select(items: [], scenes: [firstScene]) }
+    }
+
+    /// For right-click ▸ Join with Previous Scene: the first piece of the scene at `time`, or
+    /// nil when that's the first scene (nothing before it to join).
+    func previousSceneJoin(at time: Double) -> SegmentID? {
+        guard let placed = resolved.segment(at: time), let id = sceneStart(of: placed.segment.id),
+              let i = video.spine.firstIndex(where: { $0.id == id }), video.startsScene(i) else { return nil }
+        return id
+    }
 
     /// Clicking a cut marker restores the words.
     func restore(_ marker: CutMarker) {

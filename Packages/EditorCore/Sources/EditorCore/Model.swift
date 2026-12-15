@@ -278,8 +278,12 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     public var zoom: Zoom?                   // QUICK-006
     public var blur: Blur?                   // FX-001
     /// Set by S (EDIT-007): this piece begins a new scene, shown with a gap on the timeline.
-    /// A change of recording always begins a new scene too (see `Video.startsScene`).
-    public var startsScene: Bool = false
+    /// A change of recording begins a new scene too (see `Video.startsScene`), unless the
+    /// scenes were joined (`joinsScene`). Setting a split clears that join.
+    public var startsScene: Bool = false { didSet { if startsScene { joinsScene = false } } }
+    /// Join Scenes across a change of recording: this piece carries on the previous scene
+    /// even though it's from a different take (no gap, no transition, one set of settings).
+    public var joinsScene: Bool = false
     /// How the previous scene changes into this one (OVL-003). Only used when this piece
     /// begins a scene; nil = a straight cut.
     public var transition: Transition?
@@ -327,6 +331,7 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
         var rest = self
         rest.id = SegmentID()
         rest.startsScene = false
+        rest.joinsScene = false
         rest.transition = nil
         return rest
     }
@@ -343,7 +348,7 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
     }
 
     // Older projects don't have the newer keys, so those are all optional when reading.
-    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, transition, volume, kenBurns, cropX, isRepeat, color, speed, hold }
+    private enum CodingKeys: String, CodingKey { case id, source, range, zoom, blur, startsScene, joinsScene, transition, volume, kenBurns, cropX, isRepeat, color, speed, hold }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(SegmentID.self, forKey: .id)
@@ -352,6 +357,7 @@ public struct Segment: Codable, Sendable, Identifiable, Hashable {
         zoom = try c.decodeIfPresent(Zoom.self, forKey: .zoom)
         blur = try c.decodeIfPresent(Blur.self, forKey: .blur)
         startsScene = try c.decodeIfPresent(Bool.self, forKey: .startsScene) ?? false
+        joinsScene = try c.decodeIfPresent(Bool.self, forKey: .joinsScene) ?? false
         transition = try c.decodeIfPresent(Transition.self, forKey: .transition)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume)
         kenBurns = try c.decodeIfPresent(KenBurns.self, forKey: .kenBurns)
@@ -429,9 +435,10 @@ public struct Transition: Codable, Sendable, Hashable {
 
 extension Video {
     /// Whether spine piece `index` begins a scene: after a split (S), or where the recording
-    /// changes. The first piece is the start of the video, not a scene boundary.
+    /// changes (unless joined). The first piece is the start of the video, not a boundary.
     public func startsScene(_ index: Int) -> Bool {
         guard index > 0, index < spine.count else { return false }
+        if spine[index].joinsScene { return false }
         return spine[index].startsScene || spine[index].source != spine[index - 1].source
     }
 
