@@ -88,7 +88,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
             // The file starts with the first picture (sound before it is dropped); a sound
             // file with the first sound.
             guard video || audioOnly else { return }
-            do { try audioOnly ? startAudioOnly(with: sample) : start(with: sample) } catch { failure = error; return }
+            do { try audioOnly ? startAudioOnly(with: sample) : start(with: sample) } catch { failure = error; release(); return }
             clock.begin(at: time)
         }
         guard let writer, writer.status == .writing, let fileTime = clock.fileTime(for: time),
@@ -126,9 +126,36 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         lastPicture = max(lastPicture ?? time, time)
     }
 
+    // MARK: One writer per file
+
+    /// Files being written now. Two writers on one file must never happen (a take that kept
+    /// recording into "Take 2.mov" after it was stopped, 2026-12-13); the second one refuses.
+    private static let inUseLock = NSLock()
+    nonisolated(unsafe) private static var inUse: Set<String> = []
+
+    /// Claims the file for this writer; false if it exists already or another writer has it.
+    private func claim() -> Bool {
+        Self.inUseLock.withLock {
+            let path = url.standardizedFileURL.path
+            guard !Self.inUse.contains(path), !FileManager.default.fileExists(atPath: path) else { return false }
+            Self.inUse.insert(path)
+            claimed = true
+            return true
+        }
+    }
+
+    private var claimed = false
+
+    private func release() {
+        guard claimed else { return }
+        claimed = false
+        _ = Self.inUseLock.withLock { Self.inUse.remove(url.standardizedFileURL.path) }
+    }
+
     /// Makes the writer once the first picture shows the size.
     private func start(with sample: CMSampleBuffer) throws {
-        guard let format = CMSampleBufferGetFormatDescription(sample) else { throw CocoaError(.fileWriteUnknown) }
+        guard claim() else { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path]) }
+        guard let format = CMSampleBufferGetFormatDescription(sample) else { release(); throw CocoaError(.fileWriteUnknown) }
         let size = CMVideoFormatDescriptionGetDimensions(format)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -161,6 +188,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
 
     /// Makes a sound-only writer (AAC in an `.m4a`), stereo if the sound is.
     private func startAudioOnly(with sample: CMSampleBuffer) throws {
+        guard claim() else { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path]) }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let writer = try AVAssetWriter(outputURL: url, fileType: .m4a)
         writer.movieFragmentInterval = CMTime(seconds: 2, preferredTimescale: 600)   // crash-safe
@@ -210,6 +238,7 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         }
         guard let writer else { return false }
         await writer.finishWriting()
+        queue.sync { release() }
         return writer.status == .completed
     }
 }

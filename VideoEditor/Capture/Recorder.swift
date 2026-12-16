@@ -224,6 +224,10 @@ final class Recorder {
     /// Opens the recorder: asks for the permissions the mode needs, picks devices (the
     /// remembered ones, else an iPhone camera if there is one) and starts the preview.
     func open(for session: EditorSession) async {
+        // Never while a take is running: starting the preview again would leave the take's
+        // file recording in the background (2026-12-13: Take 2 ran on for 24 minutes).
+        if isRecording { return }
+        if case .countdown = phase { return }
         self.session = session
         problem = nil
         guard session.packageURL != nil else { problem = "Open or create a project to record into."; return }
@@ -366,6 +370,9 @@ final class Recorder {
     /// Record (⌘⇧R): 3-2-1, then records.
     func record() {
         guard canRecord, let session, session.packageURL != nil else { return }
+        // At once, not in the task: a second press (the shortcut and the button together)
+        // then finds the countdown running and does nothing.
+        phase = .countdown(3)
         startTime = session.playhead
         if prompter.atEnd { prompter.backToStart() }      // read through last time: from the top
         Task {
@@ -381,6 +388,9 @@ final class Recorder {
     /// Starts writing the take: one file per track, all starting at this moment.
     private func begin() {
         guard let base = newTakeName() else { phase = .previewing; return }
+        // A take still open (shouldn't happen) is finished first, so it can't keep recording.
+        let leftovers = writers
+        if !leftovers.isEmpty { Task { for writer in leftovers { _ = await writer.finish() } } }
         var now = CMClockGetTime(CMClockGetHostTimeClock()).seconds
         if let over = overPlayback, let session {
             // The take and the playback start at the same instant, a moment from now (time to

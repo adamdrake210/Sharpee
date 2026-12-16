@@ -132,6 +132,7 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     }
 
     func stop() {
+        writer = nil              // a stopped camera never feeds a take again
         let session = self.session
         queue.async { session.stopRunning() }
     }
