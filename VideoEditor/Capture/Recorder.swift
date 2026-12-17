@@ -564,7 +564,8 @@ final class Recorder {
         let places = report.gaps == 1 ? "one place" : "\(report.gaps) places"
         var why: [String] = []
         if report.writerDropped > 0 {
-            why.append("\(report.writerDropped) pictures were dropped because the disk or the encoder couldn't keep up.")
+            why.append("\(report.writerDropped) pictures were dropped because the Mac fell behind saving them "
+                       + "(usually when it's short of memory or busy with other apps: quitting big apps such as Docker helps).")
         }
         if report.cameraDropped > 0 {
             why.append("The camera dropped \(report.cameraDropped) pictures itself.")
@@ -572,9 +573,11 @@ final class Recorder {
         if why.isEmpty {
             why.append("The camera sent no picture for a moment (its cable, a USB hub or the camera itself).")
         }
+        // The cable advice only when the camera's side lost pictures, not when the Mac did.
+        let fromCamera = report.cameraDropped > 0 || report.writerDropped == 0
+        let cable = fromCamera ? " Plugging the camera straight into the Mac (not through a hub or a monitor) usually helps." : ""
         return ("\(take) is missing \(seconds) s of picture",
-                "In \(places) the picture holds still while the sound carries on. " + why.joined(separator: " ")
-                + " Plugging the camera straight into the Mac (not through a hub or a monitor) usually helps.")
+                "In \(places) the picture holds still while the sound carries on. " + why.joined(separator: " ") + cable)
     }
 
     /// "recordings/Take 3" in the open project (".mov" and " screen"/" camera" added per file).

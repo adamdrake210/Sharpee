@@ -78,6 +78,51 @@ struct RecordingPictureTests {
         #expect(count == 10)
     }
 
+    /// Regression (2026-12-17): a 4K take lost 81 pictures in 11 places when the encoder
+    /// stalled for about a second at a time; only 12 pictures could wait. Now 2 seconds' worth
+    /// waits (copied, so the camera keeps its buffers) and none are lost.
+    @Test func aSecondLongStallLosesNoPictures() async throws {
+        let url = tempFile()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = RecordingWriter(url: url, expectsAudio: false)
+        writer.appendVideo(try picture(at: 30))                 // the file starts
+        writer.pretendBusy(true)                                // the encoder stalls for 1.6 s
+        for i in 1..<50 { writer.appendVideo(try picture(at: 30 + Double(i) / 30)) }
+        writer.pretendBusy(false)
+        #expect(await writer.finish())
+        #expect(writer.pictureReport == RecordingWriter.PictureReport())
+        let reader = try AVAssetReader(asset: AVURLAsset(url: url))
+        let track = try #require(try await reader.asset.loadTracks(withMediaType: .video).first)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        reader.add(output)
+        reader.startReading()
+        var count = 0
+        while let sample = output.copyNextSampleBuffer() { count += CMSampleBufferGetNumSamples(sample) }
+        #expect(count == 50)
+    }
+
+    /// A waiting picture's copy is its own memory with the same pixels and time.
+    @Test func aCopiedPictureIsTheSame() throws {
+        let original = try picture(at: 12.5)
+        let source = try #require(CMSampleBufferGetImageBuffer(original))
+        CVPixelBufferLockBaseAddress(source, [])
+        let bytes = try #require(CVPixelBufferGetBaseAddress(source)).assumingMemoryBound(to: UInt8.self)
+        for i in 0..<(CVPixelBufferGetBytesPerRow(source) * 64) { bytes[i] = UInt8(i % 251) }
+        CVPixelBufferUnlockBaseAddress(source, [])
+        let copied = try #require(RecordingWriter.ownCopy(of: original))
+        let copy = try #require(CMSampleBufferGetImageBuffer(copied))
+        #expect(copy !== source)
+        #expect(CMSampleBufferGetPresentationTimeStamp(copied).seconds == 12.5)
+        #expect(CVPixelBufferGetPixelFormatType(copy) == kCVPixelFormatType_32BGRA)
+        CVPixelBufferLockBaseAddress(copy, .readOnly)
+        CVPixelBufferLockBaseAddress(source, .readOnly)
+        let a = try #require(CVPixelBufferGetBaseAddress(source)), b = try #require(CVPixelBufferGetBaseAddress(copy))
+        let rowA = CVPixelBufferGetBytesPerRow(source), rowB = CVPixelBufferGetBytesPerRow(copy)
+        #expect((0..<64).allSatisfy { memcmp(a + $0 * rowA, b + $0 * rowB, 64 * 4) == 0 })
+        CVPixelBufferUnlockBaseAddress(source, .readOnly)
+        CVPixelBufferUnlockBaseAddress(copy, .readOnly)
+    }
+
     @Test func theWarningSaysHowMuchAndWhy() throws {
         var report = RecordingWriter.PictureReport(gaps: 3, missing: 1.4, writerDropped: 0, cameraDropped: 0)
         let camera = try #require(Recorder.missingPictureNotice(report, take: "Take 3"))
@@ -86,8 +131,10 @@ struct RecordingPictureTests {
         #expect(camera.text.contains("The camera sent no picture"))
         report.writerDropped = 12
         let disk = try #require(Recorder.missingPictureNotice(report, take: "Take 3"))
-        #expect(disk.text.contains("12 pictures were dropped because the disk or the encoder couldn't keep up"))
+        #expect(disk.text.contains("12 pictures were dropped because the Mac fell behind saving them"))
         #expect(!disk.text.contains("The camera sent no picture"))
+        #expect(!disk.text.contains("hub"))                   // not the cable's fault (2026-12-17)
+        #expect(camera.text.contains("hub"))
         // A blink isn't worth a warning.
         #expect(Recorder.missingPictureNotice(.init(gaps: 1, missing: 0.1), take: "Take 1") == nil)
     }
