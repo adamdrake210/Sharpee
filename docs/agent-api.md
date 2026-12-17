@@ -266,7 +266,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 | Look | Videos and Shorts | Edit the footage | Layers and items | Markers | Other |
 |---|---|---|---|---|---|
-| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, zoom, set_speed, freeze_frame | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, get_script, set_script, seek, undo |
+| get_overview, get_transcript, list_library, list_skills, read_skill, list_projects | open_project, create_short, duplicate_video, switch_video, insert_clips | cut, shorten_pauses, set_scene, set_background, zoom, set_speed, freeze_frame | add_title, add_media, add_captions, insert_combo, copy_items, update_item, delete_items | list_markers, add_marker, complete_marker | export_video, get_export, save_to_library, get_script, set_script, seek, undo |
 
 ### `get_overview`
 
@@ -500,6 +500,14 @@ Changes the scene (a stretch between splits, see get_overview) playing at a time
 | `tint` | number |  | Greener (−1) to more magenta (1) |
 | `volume` | number |  | Sound level 0–2 (1 = 100%) |
 | `zoom` | number |  | Zoom amount, 1–2 (1 = none) |
+
+### `set_background`
+
+What fills the sides of the frame around a picture shown whole in the middle: a phone's screen (Phone & Camera takes) or a narrow window recording. One setting for the whole open video: paper (a light paper texture), blurred (the picture itself, blurred), black, or a colour as #RRGGBB.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `background` | string | yes | paper, blurred, black, or #RRGGBB |
 
 ### `zoom`
 
