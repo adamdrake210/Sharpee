@@ -134,6 +134,23 @@ public enum Recordings {
         return ops + lockingCompanion(cameraOps, companion: camera, take: screen.id, project: after, video: videoID)
     }
 
+    /// The edit that puts a Phone & Camera take into a video (REC-012): like Screen & Camera,
+    /// with the phone's screen (a `.screen` source, so it's shown whole, centred) in the scene
+    /// or as a layer, and the camera over it in `layout`. Into the scene, a video with no
+    /// background yet gets one (paper), so the sides of the frame aren't black. The phone's own
+    /// sound (the app's) plays with it.
+    public static func placePhoneAndCamera(phone: SourceMedia, camera: SourceMedia, placement: RecordingPlacement,
+                                           sound: RecordingSound, at time: Double, video videoID: VideoID,
+                                           project: Project, layout: CameraLayout = .phone) -> [EditOperation] {
+        guard let target = project.video(videoID) else { return [] }
+        var ops = placeScreenAndCamera(screen: phone, camera: camera, placement: placement, sound: sound, at: time,
+                                       video: videoID, project: project, layout: layout)
+        if effective(placement, in: target) == .scene, target.background == nil {
+            ops.append(.setBackground(videoID, SceneBackground.phoneDefault))
+        }
+        return ops
+    }
+
     /// A video with no scenes yet has nothing for a layer to go over (it would be a muted bubble
     /// over an empty, zero-length timeline), so a take always goes in as the scene there.
     public static func effective(_ placement: RecordingPlacement, in video: Video) -> RecordingPlacement {

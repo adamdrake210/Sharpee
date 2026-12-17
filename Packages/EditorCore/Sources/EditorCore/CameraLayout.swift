@@ -9,10 +9,25 @@ public struct PictureShape: Codable, Sendable, Hashable {
     /// How round the corners are, as a fraction of the box's shorter side: 0 = square corners,
     /// 0.5 = fully round (a circle when the box is square).
     public var corners: Double
+    /// A coloured line around the edge (e.g. a ring round a circle); nil = none.
+    public var ring: Ring?
 
-    public init(aspect: Double? = nil, corners: Double) {
+    /// A line around a shape: its colour ("#RRGGBB") and thickness, as a fraction of the box's
+    /// shorter side.
+    public struct Ring: Codable, Sendable, Hashable {
+        public var colour: String
+        public var width: Double
+        public static let standardWidth = 0.025
+        public init(colour: String, width: Double = Ring.standardWidth) {
+            self.colour = colour
+            self.width = min(0.2, max(0.005, width))
+        }
+    }
+
+    public init(aspect: Double? = nil, corners: Double, ring: Ring? = nil) {
         self.aspect = aspect
         self.corners = min(0.5, max(0, corners))
+        self.ring = ring
     }
 
     public static let circle = PictureShape(aspect: 1, corners: 0.5)
@@ -51,12 +66,14 @@ public struct CameraLayout: Codable, Sendable, Hashable {
     public enum Shape: String, Codable, Sendable, CaseIterable {
         case rounded, circle, square
         public var name: String { rawValue.capitalized }
-        var pictureShape: PictureShape? {
-            switch self {
+        func pictureShape(ring: String?) -> PictureShape? {
+            var shape: PictureShape? = switch self {
             case .rounded: .rounded
             case .circle: .circle
-            case .square: nil
+            case .square: ring == nil ? nil : PictureShape(corners: 0)
             }
+            if let ring { shape?.ring = PictureShape.Ring(colour: ring) }
+            return shape
         }
     }
 
@@ -68,14 +85,16 @@ public struct CameraLayout: Codable, Sendable, Hashable {
     /// The gap between the bubble and the frame's edges, as a fraction of the frame's width.
     public var margin: Double = Placement.margin
     public var shape: Shape = .rounded
+    /// A ring round the bubble in this colour ("#RRGGBB"); nil = none.
+    public var ring: String?
 
     public static let sizes: ClosedRange<Double> = 0.1...0.6
     public static let margins: ClosedRange<Double> = 0...0.1
 
     public init(name: String, show: Show = .bubble, corner: Corner = .bottomRight, size: Double = 0.3,
-                margin: Double = Placement.margin, shape: Shape = .rounded) {
+                margin: Double = Placement.margin, shape: Shape = .rounded, ring: String? = nil) {
         self.name = name; self.show = show; self.corner = corner
-        self.size = size; self.margin = margin; self.shape = shape
+        self.size = size; self.margin = margin; self.shape = shape; self.ring = ring
     }
 
     /// `item` (a camera on a layer) laid out like this. `aspect` is its picture's height ÷
@@ -91,7 +110,7 @@ public struct CameraLayout: Codable, Sendable, Hashable {
             item.transform = Recordings.fitted(aspect: aspect, canvas: canvas)
         case .bubble:
             item.hidesPicture = nil
-            item.shape = shape.pictureShape
+            item.shape = shape.pictureShape(ring: ring)
             let wide = Double(canvas.width) / Double(max(1, canvas.height))
             let w = min(1, max(0.05, size))
             let h = w * item.shownAspect(picture: aspect) * wide         // as a fraction of the frame's height
@@ -119,7 +138,7 @@ public struct CameraLayout: Codable, Sendable, Hashable {
         case let s?: s.corners > 0 ? .rounded : .square
         }
         return CameraLayout(name: name, corner: corner, size: (t.scale * 1000).rounded() / 1000,
-                            margin: (margin * 1000).rounded() / 1000, shape: shape)
+                            margin: (margin * 1000).rounded() / 1000, shape: shape, ring: item.shape?.ring?.colour)
     }
 
     /// What it looks like, in words ("Circle bubble, bottom right, 17%").
@@ -127,7 +146,7 @@ public struct CameraLayout: Codable, Sendable, Hashable {
         switch show {
         case .screenOnly: "Screen only (camera hidden, its sound plays)"
         case .cameraOnly: "Camera full frame"
-        case .bubble: "\(shape.name) bubble, \(corner.name.lowercased()), \(Int((size * 100).rounded()))%"
+        case .bubble: "\(shape.name) bubble\(ring == nil ? "" : " with a ring"), \(corner.name.lowercased()), \(Int((size * 100).rounded()))%"
         }
     }
 
@@ -141,8 +160,14 @@ public struct CameraLayout: Codable, Sendable, Hashable {
         CameraLayout(name: "Bubble bottom left", corner: .bottomLeft),
         CameraLayout(name: "Camera only", show: .cameraOnly),
         CameraLayout(name: "Screen only", show: .screenOnly),
+        CameraLayout(name: phoneName, size: 0.2, margin: 0.1, shape: .circle, ring: "#8DB255"),
     ]
     public static let standard = builtIn[0]
+    /// The layout Phone & Camera takes get (REC-012): the phone's screen in the middle, the
+    /// camera in a circle with a green ring on the right. Changing it in the library (saving
+    /// a layout with this name) changes what new phone takes get.
+    public static let phoneName = "Phone + circle"
+    public static let phone = builtIn.first { $0.name == phoneName }!
 
     public static func builtIn(named name: String) -> CameraLayout? { builtIn.first { $0.name == name } }
 }
