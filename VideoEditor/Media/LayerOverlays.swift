@@ -137,18 +137,35 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             }
             picture = picture.cropped(to: e)
         }
-        guard shape.corners > 0 else { return picture }
-        // A white rounded rectangle as the mask: the picture shows where it's white.
-        let mask = CIFilter.roundedRectangleGenerator()
-        mask.extent = e
-        mask.radius = Float(shape.corners * min(e.width, e.height))
-        mask.color = .white
-        guard let maskImage = mask.outputImage else { return picture }
-        let blend = CIFilter.blendWithMask()
-        blend.inputImage = picture
-        blend.backgroundImage = CIImage.empty()
-        blend.maskImage = maskImage
-        return blend.outputImage?.cropped(to: e) ?? picture
+        let radius = shape.corners * min(e.width, e.height)
+        if shape.corners > 0 {
+            // A white rounded rectangle as the mask: the picture shows where it's white.
+            guard let maskImage = roundedBox(e, radius: radius, colour: .white) else { return picture }
+            let blend = CIFilter.blendWithMask()
+            blend.inputImage = picture
+            blend.backgroundImage = CIImage.empty()
+            blend.maskImage = maskImage
+            picture = blend.outputImage?.cropped(to: e) ?? picture
+        }
+        // A ring: the shape filled with its colour, minus the same shape a little smaller,
+        // drawn over the picture's edge (inside it, so the bubble's size doesn't change).
+        if let ring = shape.ring {
+            let width = max(1, ring.width * min(e.width, e.height))
+            if let outer = roundedBox(e, radius: radius, colour: CIColor(cgColor: CaptionRenderer.color(ring.colour))),
+               let inner = roundedBox(e.insetBy(dx: width, dy: width), radius: max(0, radius - width), colour: .white) {
+                let band = outer.applyingFilter("CISourceOutCompositing", parameters: [kCIInputBackgroundImageKey: inner])
+                picture = band.composited(over: picture).cropped(to: e)
+            }
+        }
+        return picture
+    }
+
+    private static func roundedBox(_ rect: CGRect, radius: Double, colour: CIColor) -> CIImage? {
+        let box = CIFilter.roundedRectangleGenerator()
+        box.extent = rect
+        box.radius = Float(radius)
+        box.color = colour
+        return box.outputImage
     }
 }
 

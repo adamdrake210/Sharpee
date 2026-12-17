@@ -51,6 +51,8 @@ enum CameraLayoutLibrary {
 
     /// The layout new Screen & Camera takes (and camera takes on a layer) get.
     static var defaultLayout: CameraLayout { layout(named: UserDefaults.app.string(forKey: defaultKey)) ?? .standard }
+    /// The layout new Phone & Camera takes get: "Phone + circle" (or a saved layout by that name).
+    static var phoneLayout: CameraLayout { layout(named: CameraLayout.phoneName) ?? .phone }
     static func setDefault(_ name: String) { UserDefaults.app.set(name, forKey: defaultKey) }
     static func isDefault(_ name: String) -> Bool { defaultLayout.name == name }
 }
@@ -142,6 +144,19 @@ struct LayoutSection: View {
                 })) {
                     ForEach(CameraLayout.Corner.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
+                // A coloured ring round the bubble (REC-012).
+                HStack {
+                    Toggle("Ring", isOn: Binding(get: { current.ring != nil }, set: { on in
+                        var l = current; l.ring = on ? (l.ring ?? CameraLayout.phone.ring) : nil
+                        session.applyLayout(l, to: [item])
+                    }))
+                    if let ring = current.ring {
+                        ColorPicker("Colour", selection: Binding(get: { Color(nsColor: NSColor(hex: ring)) }, set: { colour in
+                            var l = current; l.ring = StyleEditing.hex(colour)
+                            if l.ring != current.ring { session.applyLayout(l, to: [item]) }
+                        }), supportsOpacity: false)
+                    }
+                }
             }
             Button("Save Layout to Library…") { newName = CameraLayoutLibrary.nextName; naming = true }
                 .help("Keep this layout (size, corner, shape) for every project")
@@ -224,6 +239,12 @@ struct LayoutDiagram: View {
                     let h = w * item.shownAspect(picture: 9.0 / 16)
                     RoundedRectangle(cornerRadius: (item.shape?.corners ?? 0) * min(w, h))
                         .fill(Color(Theme.accent))
+                        .overlay {
+                            if let ring = layout.ring {
+                                RoundedRectangle(cornerRadius: (item.shape?.corners ?? 0) * min(w, h))
+                                    .strokeBorder(Color(nsColor: NSColor(hex: ring)), lineWidth: 1)
+                            }
+                        }
                         .frame(width: w, height: h)
                         .offset(x: item.transform.x * W, y: item.transform.y * H)
                 }

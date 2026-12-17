@@ -201,6 +201,11 @@ enum AgentTools {
                               "colour_for_recording": ["type": "boolean", "description": "Copy this scene's colour to every scene of its recording"]],
                  required: ["at"],
                  status: { _ in "Changing a scene…" }),
+            Tool(name: "set_background",
+                 description: "What fills the sides of the frame around a picture shown whole in the middle: a phone's screen (Phone & Camera takes) or a narrow window recording. One setting for the whole open video: paper (a light paper texture), blurred (the picture itself, blurred), black, or a colour as #RRGGBB.",
+                 properties: ["background": ["type": "string", "description": "paper, blurred, black, or #RRGGBB"]],
+                 required: ["background"],
+                 status: { _ in "Changing the background…" }),
             Tool(name: "zoom",
                  description: "Zooms in only while a stretch plays, e.g. one sentence for emphasis: a run of words (numbers from get_transcript, inclusive) or a stretch of time. It eases in where the stretch starts and cuts back at its end; no scenes are split. amount 1 takes the zoom off that stretch. To zoom a whole scene, use set_scene.",
                  properties: ["from_word": ["type": "integer", "description": "First word"],
@@ -345,6 +350,7 @@ enum AgentTools {
         case "insert_combo": return try insertCombo(args, session: s)
         case "set_scene": return try await setScene(args, session: s)
         case "zoom": return try zoomStretch(args, session: s)
+        case "set_background": return try setBackground(args, session: s)
         case "save_to_library": return try saveToLibrary(args, session: s)
         case "set_speed":
             guard let speed = double(args["speed"]), Segment.speedLimits.contains(speed) else {
@@ -482,6 +488,7 @@ enum AgentTools {
                 // Instructions the user left on the timeline (list_markers).
                 "markers_to_do": s.markersToDo]
         // A link back to this project (and video), for open_project later.
+        if let background = s.video.background { result["background"] = background.key }   // set_background
         if let package = s.packageURL { result["link"] = ProjectLink.make(package: package, id: s.project.id, video: s.video.name) }
         return result
     }
@@ -1012,6 +1019,18 @@ enum AgentTools {
         }
         s.insertCombo(combo.id)
         return ["inserted": combo.name, "selected": s.selectedItemIDs.map(\.uuid.uuidString)]
+    }
+
+    /// The background around a phone's screen or a narrow window (REC-012), for the whole video.
+    private static func setBackground(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        guard let text = args["background"] as? String, let background = SceneBackground(key: text) else {
+            throw Failure("background is paper, blurred, black, or a colour as #RRGGBB.")
+        }
+        s.setBackground(background)
+        let shown = s.video.spine.contains { piece in s.project.source(piece.source).map(s.showsBackground) ?? false }
+        return ["background": s.video.shownBackground.key,
+                "note": shown ? "Shown around the phone or window scenes in this video."
+                              : "Set, but no scene in this video is a phone's screen or a narrow window yet, so it doesn't show."]
     }
 
     private static func setScene(_ args: [String: Any], session s: EditorSession) async throws -> Any {

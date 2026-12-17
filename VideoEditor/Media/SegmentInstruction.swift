@@ -43,6 +43,8 @@ final class SegmentInstruction: NSObject, AVVideoCompositionInstructionProtocol,
         func sourceTime(_ time: CMTime) -> Double { time.seconds * sourceRate + sourceOffset }
         /// Colour adjustment (FX-002), or nil for none.
         var color: ColorAdjust? = nil
+        /// What shows around it when it's shown whole (REC-012); nil = black.
+        var background: SceneBackground? = nil
 
         struct Crop {
             /// Set by hand: the point of the picture kept in the middle (0…1 across).
