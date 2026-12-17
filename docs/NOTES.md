@@ -649,6 +649,22 @@ each, older takes on the Mac's disk ~0–1 s. `RecordingWriter` threw a picture 
 - `-testPlayFrames 14,8,file` (PlaybackProbe) lists where the preview's picture stalls; it
   showed the decoder keeps up even across three cuts in 60 ms of 4K HEVC.
 
+## The encoder stalled for a second at a time (2026-12-17)
+
+Take 3 of "1 thing to learn a language fluently" (4K HEVC from the Osmo Pocket 4P, plugged
+straight into the Mac, onto the Mac's own disk) lost 81 pictures in 11 places, 0.1–0.5 s each.
+The camera sent them all (no `didDrop`, and CMIO only logged its usual timing jitter) and the
+disk wrote 41 Mbit/s easily: the HEVC encoder stopped taking pictures for about a second at a
+time. The Mac had 16.6 GB of swap in use (Docker, Slack, Chrome), the likely reason.
+
+- Up to 60 pictures (2 s) can now wait instead of 12. Past 4 waiting, each new one is copied
+  into the writer's own memory (`RecordingWriter.ownCopy`), so the camera gets its few buffers
+  back and doesn't start dropping. Worst case a 4K 10-bit stall holds ~1.4 GB for 2 s.
+- The warning blames the Mac (memory, other apps) when only the writer dropped pictures, and
+  gives the cable/hub advice only when the camera's side lost them.
+- Tests: `pretendBusy` (DEBUG) makes the writer act stalled; small test pictures never stall
+  the real encoder, so without it the test passed on the old code too.
+
 ## Projects on the Mac or the drive (2026-12-15)
 
 Adam records away from the drive, so recordings always go onto the Mac, and a whole project

@@ -43,10 +43,21 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     private var frameTime = 1.0 / 30
     /// Samples waiting while the writer is busy (in order). A short hiccup of the disk or the
     /// encoder used to throw these away: now they wait and are written once it catches up.
-    /// Kept short: the camera only has a few picture buffers, and holding them all would make
-    /// it drop pictures instead.
     private var waiting: [(sample: CMSampleBuffer, video: Bool)] = []
-    static let maxWaiting = 12
+    /// Up to 2 seconds of pictures can wait. 12 (0.4 s) wasn't enough: a 4K take on a Mac
+    /// short of memory had the encoder stall for about a second, 11 times, and lost 81
+    /// pictures (2026-12-17).
+    static let maxWaiting = 60
+    /// The camera only has a few picture buffers, and holding them all would make it drop
+    /// pictures instead: past this many waiting, each new picture is copied into the writer's
+    /// own memory and the camera gets its buffer back.
+    static let cameraBuffersHeld = 4
+
+    #if DEBUG
+    /// Tests: the writer acts as if the encoder were stalled (nothing is written while true).
+    func pretendBusy(_ busy: Bool) { queue.async { self.busyForTests = busy } }
+    private var busyForTests = false
+    #endif
 
     /// What's missing from the pictures so far.
     var pictureReport: PictureReport { queue.sync { report } }
@@ -94,7 +105,8 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         guard let writer, writer.status == .writing, let fileTime = clock.fileTime(for: time),
               let retimed = Self.retime(sample, to: fileTime) else { return }
         guard (video ? videoIn : audioIn) != nil else { return }
-        waiting.append((retimed, video))
+        let held = video && waiting.filter(\.video).count >= Self.cameraBuffersHeld
+        waiting.append((held ? (Self.ownCopy(of: retimed) ?? retimed) : retimed, video))
         flushWaiting()
         // Still busy and too many waiting: the oldest pictures go (sound is tiny, so it waits).
         while waiting.filter(\.video).count > Self.maxWaiting, let i = waiting.firstIndex(where: \.video) {
@@ -106,6 +118,9 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
     /// Writes the waiting samples, in order, for as long as the writer takes them.
     private func flushWaiting() {
         guard let writer else { return }
+        #if DEBUG
+        if busyForTests { return }
+        #endif
         while let next = waiting.first {
             guard let input = next.video ? videoIn : audioIn else { waiting.removeFirst(); continue }
             guard input.isReadyForMoreMediaData else { return }
@@ -207,6 +222,52 @@ nonisolated final class RecordingWriter: @unchecked Sendable {
         writer.startSession(atSourceTime: .zero)
         self.writer = writer
         audioIn = audio
+    }
+
+    /// The picture copied into new memory (same size, pixel format, colour and timing), so the
+    /// camera's own buffer can go back to it. nil if it can't be copied.
+    static func ownCopy(of sample: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let source = CMSampleBufferGetImageBuffer(sample) else { return nil }
+        var made: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary   // the encoder's favourite kind of memory
+        CVPixelBufferCreate(nil, CVPixelBufferGetWidth(source), CVPixelBufferGetHeight(source),
+                            CVPixelBufferGetPixelFormatType(source), attributes, &made)
+        guard let copy = made else { return nil }
+        CVPixelBufferLockBaseAddress(source, .readOnly)
+        CVPixelBufferLockBaseAddress(copy, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(copy, [])
+            CVPixelBufferUnlockBaseAddress(source, .readOnly)
+        }
+        // Row by row: the two buffers may pad their rows differently.
+        func copyRows(from: UnsafeMutableRawPointer?, _ fromRow: Int, to: UnsafeMutableRawPointer?, _ toRow: Int, rows: Int) -> Bool {
+            guard let from, let to else { return false }
+            let width = min(fromRow, toRow)
+            for row in 0..<rows { memcpy(to + row * toRow, from + row * fromRow, width) }
+            return true
+        }
+        if CVPixelBufferIsPlanar(source) {
+            for plane in 0..<CVPixelBufferGetPlaneCount(source) {
+                guard copyRows(from: CVPixelBufferGetBaseAddressOfPlane(source, plane), CVPixelBufferGetBytesPerRowOfPlane(source, plane),
+                               to: CVPixelBufferGetBaseAddressOfPlane(copy, plane), CVPixelBufferGetBytesPerRowOfPlane(copy, plane),
+                               rows: CVPixelBufferGetHeightOfPlane(source, plane)) else { return nil }
+            }
+        } else {
+            guard copyRows(from: CVPixelBufferGetBaseAddress(source), CVPixelBufferGetBytesPerRow(source),
+                           to: CVPixelBufferGetBaseAddress(copy), CVPixelBufferGetBytesPerRow(copy),
+                           rows: CVPixelBufferGetHeight(source)) else { return nil }
+        }
+        CVBufferPropagateAttachments(source, copy)                                    // colour space, HDR info
+        var format: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: copy, formatDescriptionOut: &format)
+        guard let format else { return nil }
+        var timing = CMSampleTimingInfo(duration: CMSampleBufferGetDuration(sample),
+                                        presentationTimeStamp: CMSampleBufferGetPresentationTimeStamp(sample),
+                                        decodeTimeStamp: .invalid)
+        var out: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: copy, formatDescription: format,
+                                                 sampleTiming: &timing, sampleBufferOut: &out)
+        return out
     }
 
     /// A copy of the sample at a new time in the file.
