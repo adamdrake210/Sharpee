@@ -32,6 +32,10 @@ struct LibraryMediaGrid: View {
     let sidebarSearch: String
     @State private var search = ""
     @State private var showAll = false
+    /// The tile under the pointer (it plays, and right-click acts on it).
+    @State private var hovered: URL?
+    /// The tile whose bigger preview is open.
+    @State private var previewing: URL?
 
     var body: some View {
         let all = library.entries.filter { $0.kind == kind }
@@ -49,7 +53,25 @@ struct LibraryMediaGrid: View {
             // Adaptive columns: two in a narrow sidebar, three when it's wide.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], alignment: .leading, spacing: 10) {
                 ForEach(entries) { entry in
-                    LibraryMediaTile(session: session, entry: entry, library: library)
+                    LibraryMediaTile(entry: entry, library: library, hovering: hovered == entry.url,
+                                     previewing: Binding(get: { previewing == entry.url },
+                                                         set: { previewing = $0 ? entry.url : nil })) { inside in
+                        if inside { hovered = entry.url } else if hovered == entry.url { hovered = nil }
+                    }
+                }
+            }
+            // One right-click menu for the whole grid, for the tile under the pointer. A menu on
+            // each tile picked the wrong file: the grid is a single row of the sidebar's List, and
+            // a List row with several menus showed the same tile's menu for all of them
+            // (2026-12-18: right-clicking "Death Study" inserted "reading").
+            .contextMenu {
+                if let entry = Self.menuTarget(hovered: hovered, in: entries) {
+                    Text(entry.name)
+                    InsertIntoTimelineMenu(session: session, entry: entry)
+                    Button("Preview") { previewing = entry.url }.disabled(entry.isEmpty)
+                    Divider()
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
+                    Button("Move to Trash") { try? library.moveToTrash(entry) }
                 }
             }
             if more > 0 {
@@ -61,6 +83,12 @@ struct LibraryMediaGrid: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// The file a right-click is for: the one under the pointer (nil if none is).
+    static func menuTarget(hovered: URL?, in entries: [MediaLibrary.Entry]) -> MediaLibrary.Entry? {
+        guard let hovered else { return nil }
+        return entries.first { $0.url == hovered }
     }
 
     private var searchField: some View {
@@ -81,12 +109,13 @@ struct LibraryMediaGrid: View {
 
 /// One library file in the grid: its thumbnail (playing, muted, while the pointer is on a
 /// video), length or size in the corner, and its name underneath.
+/// (Hover and preview are kept by the grid, which owns the right-click menu.)
 struct LibraryMediaTile: View {
-    let session: EditorSession
     let entry: MediaLibrary.Entry
     let library: MediaLibrary
-    @State private var hovering = false
-    @State private var previewing = false
+    let hovering: Bool
+    @Binding var previewing: Bool
+    let onHover: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -98,7 +127,7 @@ struct LibraryMediaTile: View {
             Text(entry.name).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
         }
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
+        .onHover(perform: onHover)
         .onTapGesture { if !entry.isEmpty { previewing = true } }
         .popover(isPresented: $previewing, arrowEdge: .trailing) {
             LibraryPreview(entry: entry, details: library.details[entry.url])
@@ -108,13 +137,6 @@ struct LibraryMediaTile: View {
               : "\(entry.name). Click to preview; drag onto the timeline: onto a scene or between scenes to make it a scene, above the scenes to put it on a layer.")
         // Dragged as a file URL, which the timeline (an AppKit view) accepts.
         .onDrag { NSItemProvider(object: entry.url as NSURL) }
-        .contextMenu {
-            InsertIntoTimelineMenu(session: session, entry: entry)
-            Button("Preview") { previewing = true }.disabled(entry.isEmpty)
-            Divider()
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
-            Button("Move to Trash") { try? library.moveToTrash(entry) }
-        }
     }
 
     private var thumbnail: some View {

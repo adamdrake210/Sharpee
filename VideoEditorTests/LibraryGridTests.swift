@@ -52,4 +52,17 @@ struct LibraryGridTests {
         let entries = ["b", "a", "c"].map { MediaLibrary.Entry(url: URL(fileURLWithPath: "/lib/\($0).mp4"), kind: .video, added: same) }
         #expect(LibraryGridFilter.shown(entries, search: "", showAll: false).entries.map(\.name) == ["a", "b", "c"])
     }
+
+    /// Regression (2026-12-18): right-clicking "Death Study" ▸ Insert into Timeline inserted
+    /// "reading", every time. Each tile had its own menu, but the grid is one row of the
+    /// sidebar's List, which showed one tile's menu for all of them. Now the grid has one menu,
+    /// for the tile under the pointer.
+    @Test func rightClickIsForTheTileUnderThePointer() {
+        let entries = clips(12)
+        let death = entries[4]
+        #expect(LibraryMediaGrid.menuTarget(hovered: death.url, in: entries) == death)
+        #expect(LibraryMediaGrid.menuTarget(hovered: entries[0].url, in: entries) == entries[0])
+        #expect(LibraryMediaGrid.menuTarget(hovered: nil, in: entries) == nil)               // not over a tile: no menu
+        #expect(LibraryMediaGrid.menuTarget(hovered: URL(fileURLWithPath: "/elsewhere.mp4"), in: entries) == nil)
+    }
 }
