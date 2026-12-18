@@ -6,7 +6,17 @@ import EditorCore
 /// recording. Picks the camera's best format up to 4K at 30 fps (REC-007).
 nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
                                        AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+    /// The camera's session (the preview shows it).
     let session: AVCaptureSession
+    /// The microphone's own session. Not the camera's: with the RØDE in the same session as
+    /// the Osmo, the session kept the camera in step with the microphone's clock by sending the
+    /// same picture again, 4–8 times in a row, 3–5 times a minute: the picture froze for a
+    /// moment while the sound carried on (2026-12-18, measured outside Sharpee too). In its own
+    /// session each device keeps its own clock; both are re-timed to the host clock anyway.
+    let micSession = AVCaptureSession()
+    /// Whether the microphone is in `micSession` (on `queue`); a phone's sound comes with its
+    /// picture, in `session`.
+    private var micApart = false
     /// The live picture for the recorder. Made here, together with the session, before anything
     /// can start it: attaching a preview layer changes the session, and doing that from the view
     /// (on the main thread) while `startRunning` was going on `queue` crashed ("Collection was
@@ -86,11 +96,13 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     private func startOnQueue(camera cameraID: String?, microphone micID: String?) throws {
         // Already running with these devices: leave it alone (setting it up again would only
         // risk the camera's format).
-        if session.isRunning, let current, current.camera == cameraID, current.microphone == micID { return }
+        if session.isRunning || micSession.isRunning, let current, current.camera == cameraID, current.microphone == micID { return }
         current = nil
         let locked = try configure(camera: cameraID, microphone: micID)
         current = (cameraID, micID)
-        if !session.isRunning { session.startRunning() }
+        if !session.inputs.isEmpty, !session.isRunning { session.startRunning() }
+        if micApart, !micSession.isRunning { micSession.startRunning() }
+        if !micApart, micSession.isRunning { micSession.stopRunning() }
         // Only now let go of the camera: until the session is running, it would put the
         // camera back on its own default format (the Osmo Pocket's 1080×1920 portrait).
         locked?.unlockForConfiguration()
@@ -99,9 +111,16 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     /// Sets up the inputs and outputs; returns the camera, still locked on its best format.
     private func configure(camera cameraID: String?, microphone micID: String?) throws -> AVCaptureDevice? {
         session.beginConfiguration()
-        defer { session.commitConfiguration() }
+        micSession.beginConfiguration()
+        defer {
+            micSession.commitConfiguration()
+            session.commitConfiguration()
+        }
         for input in session.inputs { session.removeInput(input) }
         for output in session.outputs { session.removeOutput(output) }
+        for input in micSession.inputs { micSession.removeInput(input) }
+        for output in micSession.outputs { micSession.removeOutput(output) }
+        micApart = false
 
         var locked: AVCaptureDevice?
         // A plugged-in phone's screen (REC-012): one device giving picture and sound together.
@@ -136,18 +155,22 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         if let micID, let mic = AVCaptureDevice(uniqueID: micID) {
             let input: AVCaptureDeviceInput
             do { input = try AVCaptureDeviceInput(device: mic) } catch { locked?.unlockForConfiguration(); throw error }
-            guard session.canAddInput(input) else { locked?.unlockForConfiguration(); throw Failure.cantUse(mic.localizedName) }
-            session.addInput(input)
+            guard micSession.canAddInput(input) else { locked?.unlockForConfiguration(); throw Failure.cantUse(mic.localizedName) }
+            micSession.addInput(input)
             audioOut.setSampleBufferDelegate(self, queue: queue)
-            if session.canAddOutput(audioOut) { session.addOutput(audioOut) }
+            if micSession.canAddOutput(audioOut) { micSession.addOutput(audioOut) }
+            micApart = true
         }
         return locked
     }
 
     func stop() {
         writer = nil              // a stopped camera never feeds a take again
-        let session = self.session
-        queue.async { session.stopRunning() }
+        let session = self.session, micSession = self.micSession
+        queue.async {
+            session.stopRunning()
+            micSession.stopRunning()
+        }
     }
 
     /// The highest-resolution format up to 3840 wide that can do 30 fps, at 30 fps. The caller
@@ -185,8 +208,13 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         // Times on the host clock, like the screen's, so a Screen & Camera take lines up;
         // pictures moved earlier by the camera's delay.
         let delay = video ? pictureDelay : 0
-        let sample = Self.onHostClock(sampleBuffer, from: session.synchronizationClock, minus: delay) ?? sampleBuffer
+        let sample = Self.onHostClock(sampleBuffer, from: clock(video: video), minus: delay) ?? sampleBuffer
         if video { writer.appendVideo(sample) } else { writer.appendAudio(sample) }
+    }
+
+    /// The clock a sample was timed on: the microphone's session's for its sound, else the camera's.
+    private func clock(video: Bool) -> CMClock? {
+        !video && micApart ? micSession.synchronizationClock : session.synchronizationClock
     }
 
     /// The camera threw a picture away (it came too late, or every picture buffer was in use):
@@ -234,7 +262,7 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
 
     /// One sample's readings, timed on the host clock as the camera gave them (no delay taken off).
     private func note(_ raw: CMSampleBuffer, video: Bool) {
-        guard let sample = Self.onHostClock(raw, from: session.synchronizationClock, minus: 0) else { return }
+        guard let sample = Self.onHostClock(raw, from: clock(video: video), minus: 0) else { return }
         let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
         if video {
             guard let pixels = CMSampleBufferGetImageBuffer(sample) else { return }
