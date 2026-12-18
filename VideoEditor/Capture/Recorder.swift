@@ -153,6 +153,14 @@ final class Recorder {
     var phoneVolume: Double = UserDefaults.app.object(forKey: "RecorderPhoneVolume") as? Double ?? Recorder.standardPhoneVolume {
         didSet { UserDefaults.app.set(phoneVolume, forKey: "RecorderPhoneVolume") }
     }
+    /// Phone & Camera: play the phone's sound on the Mac while previewing and recording (the
+    /// phone itself goes silent). Headphones keep the microphone from hearing it too.
+    var hearPhone: Bool = UserDefaults.app.object(forKey: "RecorderHearPhone") as? Bool ?? true {
+        didSet {
+            UserDefaults.app.set(hearPhone, forKey: "RecorderHearPhone")
+            phoneCapture?.hearVolume = hearPhone ? 1 : 0
+        }
+    }
     /// Half: app sounds (Duolingo's dings) came in far louder than the voice at full level.
     static let standardPhoneVolume = 0.5
     /// The phone's level as it will be in the video (the meter shows this).
@@ -401,6 +409,7 @@ final class Recorder {
                 }
                 if phoneCapture == nil {
                     let phone = CameraCapture()
+                    phone.hearVolume = hearPhone ? 1 : 0          // heard on the Mac (the phone goes quiet)
                     phoneCapture = phone
                     // The phone is both "camera" and "microphone": its screen and its sound.
                     try await phone.start(camera: phoneID, microphone: phoneID)

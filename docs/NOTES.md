@@ -814,6 +814,13 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
 - The scene inspector's Audio section is titled **Phone sound** on a phone scene and says the
   voice is on the camera layer; the Voice section (Studio Sound…) isn't shown there, since that
   sound is the app's. A phone scene is a recorded `.screen` source named "… phone".
-- Not done: hearing the phone while recording. Playing it through the Mac would get into the
-  microphone (fine with headphones); the meter seemed the safer start.
+- Hearing the phone: Adam needs to (the phone goes silent). The phone's capture session has an
+  `AVCaptureAudioPreviewOutput`, which plays its sound straight to the Mac's output; **Hear the
+  phone on this Mac** (on to start) sets its volume to 1 or 0. Without headphones the
+  microphone hears it too. Not tried with the phone plugged in yet.
+- **The voice was silent in the preview** on the Duolingo phone scene: the camera's sound (mono,
+  on a layer) went onto the composition track the intro's music (stereo, on a layer) had used
+  earlier, and AVPlayer goes silent when a track switches kinds of sound, the same trap as the
+  scenes' sound ("The C1 Plan"). Layer sounds now get their own track per sound file, reused
+  only by later items from the same file (`SceneAudioTracksTests`).
 

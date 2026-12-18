@@ -47,4 +47,37 @@ import EditorCore
         #expect(mix?.inputParameters.count == 2)
         #expect(abs(composition.duration.seconds - 4) < 0.01)
     }
+
+    /// Regression (2026-12-18): in "Duolingo" the phone take's voice (the camera on a layer,
+    /// mono) was silent in the preview: it went onto the sound track the intro's music (stereo)
+    /// had used earlier on a layer. Layer sounds now get a track per file too.
+    @Test func layerSoundsFromDifferentFilesGetTracksOfTheirOwn() async throws {
+        let monoURL = try soundFile("voice", channels: 1), stereoURL = try soundFile("music", channels: 2)
+        let sceneURL = try soundFile("scene", channels: 1)
+        defer { [monoURL, stereoURL, sceneURL].forEach { try? FileManager.default.removeItem(at: $0) } }
+        var project = Project(name: "Layers")
+        func source(_ name: String, _ url: URL) -> SourceMedia {
+            SourceMedia(name: name, location: .referenced(path: url.path, bookmark: nil), kind: .audio,
+                        duration: 2, fps: 30, pixelWidth: 0, pixelHeight: 0)
+        }
+        let scene = source("Scene", sceneURL), music = source("Music", stereoURL), voice = source("Voice", monoURL)
+        project.sources = [scene, music, voice]
+        var video = Video(name: "Long-form")
+        video.spine = [Segment(source: scene.id, range: TimeRange(0, 2)), Segment(source: scene.id, range: TimeRange(0, 2))]
+        // Music from 0 to 1 s, then the voice from 2 s: the music's track is free by then.
+        video.layers = [Layer(name: "Music", kind: .music, items: [Item(start: .absolute(0), end: .absolute(1), content: .media(music.id, speechLocked: false))]),
+                        Layer(name: "Voice", kind: .sound, items: [Item(start: .absolute(2), end: .absolute(4), content: .media(voice.id, speechLocked: false))])]
+        project.videos = [video]
+        let resolved = ResolvedVideo(project: project, video: video)
+        let loaded = [scene.id: try await LoadedSource.load(sceneURL), music.id: try await LoadedSource.load(stereoURL),
+                      voice.id: try await LoadedSource.load(monoURL)]
+        let (composition, _, _) = try CompositionBuilder.build(resolved, sources: loaded)
+        let tracks = composition.tracks(withMediaType: .audio)
+        #expect(tracks.count == 3)                    // the scene's, the music's and the voice's
+        for track in tracks {
+            let files = Set(track.segments.filter { !$0.isEmpty }.compactMap { $0.sourceURL?.lastPathComponent })
+            #expect(files.count == 1)
+        }
+    }
 }
+

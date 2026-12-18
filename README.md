@@ -404,7 +404,9 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   **circle with a green ring** on the right (the "Phone + circle" layout; change it, or save
   your own layout with that name, in Library ▸ Layouts). The words come from your microphone;
   the phone's sound plays with it. The phone goes **silent** while it's plugged in and
-  recorded (its sound comes to the Mac), so the recorder shows a **Phone sound** meter and a
+  recorded (its sound comes to the Mac), so the recorder plays it on the Mac (**Hear the phone
+  on this Mac**, on to start; wear headphones so the microphone doesn't hear it too) and shows a
+  **Phone sound** meter and a
   level for it in the video (50% to start; keep the meter below your microphone's). Change it
   afterwards with the phone scene's **Phone sound** slider in the inspector. The background
   is per video, in the scene inspector's **Background** section: Paper (default), Blurred

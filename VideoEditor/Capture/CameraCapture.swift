@@ -25,6 +25,19 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
     private let queue = DispatchQueue(label: "VideoEditor.CameraCapture")
     private let videoOut = AVCaptureVideoDataOutput()
     private let audioOut = AVCaptureAudioDataOutput()
+    /// A plugged-in phone's sound, played on the Mac as it comes in. The phone goes silent while
+    /// its screen is recorded (its sound comes to the Mac), so without this you can't hear the
+    /// app you're using. (AVFoundation plays it straight to the Mac's sound output.)
+    private let hearing = AVCaptureAudioPreviewOutput()
+    private var _hearVolume: Float = 1
+    /// How loud the phone is played on the Mac (0 = not at all).
+    var hearVolume: Float {
+        get { lock.lock(); defer { lock.unlock() }; return _hearVolume }
+        set {
+            lock.lock(); _hearVolume = newValue; lock.unlock()
+            hearing.volume = newValue
+        }
+    }
     private let lock = NSLock()
     private var _writer: RecordingWriter?
     /// Samples go here while recording (nil: just previewing).
@@ -134,6 +147,8 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
             if session.canAddOutput(videoOut) { session.addOutput(videoOut) }
             audioOut.setSampleBufferDelegate(self, queue: queue)
             if session.canAddOutput(audioOut) { session.addOutput(audioOut) }
+            hearing.volume = hearVolume
+            if session.canAddOutput(hearing) { session.addOutput(hearing) }
             return nil
         }
         if let cameraID {

@@ -55,7 +55,10 @@ struct RecorderPanel: View {
                 LevelMeter(level: recorder.phoneLevelInVideo, label: "The phone's sound, at the level it will have in the video")
                     .frame(width: 90, height: 8)
             }
-            Text("The phone is silent while it's recorded: its sound comes here instead. Keep the meter below your microphone's so your voice stays on top.")
+            Toggle("Hear the phone on this Mac", isOn: $recorder.hearPhone)
+                .font(.system(size: 12))
+                .help("The phone goes silent while it's recorded; this plays its sound on the Mac instead")
+            Text("The phone is silent while it's recorded: its sound comes to the Mac instead. Wear headphones, or the microphone hears it too. Keep the phone's meter below your microphone's so your voice stays on top.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

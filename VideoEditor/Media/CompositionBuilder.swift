@@ -307,7 +307,17 @@ nonisolated enum CompositionBuilder {
         func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 600_000) }
         // Tracks with the time each one is free from.
         var videoLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
-        var audioLanes: [(track: AVMutableCompositionTrack, free: CMTime)] = []
+        // Sound tracks, each for one sound file only: AVPlayer goes silent when a track switches
+        // between kinds of sound (a stereo music item, then a mono camera on the same track: the
+        // Duolingo phone take's voice was silent in the preview, 2026-12-18).
+        var audioLanes: [(track: AVMutableCompositionTrack, free: CMTime, file: ObjectIdentifier)] = []
+        func audioLane(for file: AVAssetTrack, at start: CMTime) -> AVMutableCompositionTrack? {
+            let key = ObjectIdentifier(file)
+            if let i = audioLanes.firstIndex(where: { $0.file == key && $0.free <= start }) { return audioLanes[i].track }
+            guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+            audioLanes.append((track, .zero, key))
+            return track
+        }
         func lane(_ lanes: inout [(track: AVMutableCompositionTrack, free: CMTime)], type: AVMediaType,
                   at start: CMTime) -> AVMutableCompositionTrack? {
             if let i = lanes.firstIndex(where: { $0.free <= start }) { return lanes[i].track }
@@ -384,9 +394,9 @@ nonisolated enum CompositionBuilder {
                         trackID = track.trackID
                     }
                     // A voiceover with Studio Sound plays its cleaned-up copy (same timing as the file).
-                    if let a = voices[id] ?? file.audio, let track = lane(&audioLanes, type: .audio, at: start) {
+                    if let a = voices[id] ?? file.audio, let track = audioLane(for: a, at: start) {
                         try track.insertTimeRange(range, of: a, at: start)
-                        markUsed(&audioLanes, track, until: start + length)
+                        if let i = audioLanes.firstIndex(where: { $0.track === track }) { audioLanes[i].free = start + length }
                         // The item's own level, fades and ducking (only tracks that need them).
                         let volume = item.volume ?? 1
                         let varies = AudioEnvelope.varies(item) && item.speechSync == nil
