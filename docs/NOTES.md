@@ -745,6 +745,12 @@ Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't sca
   controls); the hover player stops while it's open so two don't play at once.
 - Right-click ▸ Insert into Timeline (`insertLibraryFile`) goes through `dropMedia`, so it's
   exactly a drop at the playhead: layer first in the menu, since B-roll mostly goes over speech.
+- **One right-click menu for the whole grid.** With a `.contextMenu` on each tile, right-clicking
+  "Death Study" ▸ Insert into Timeline inserted "reading", every time: the grid is a single row
+  of the sidebar's `List`, and an AppKit-backed List row with several menus shows one of them
+  for the whole row. The grid now has one menu, built for the tile under the pointer (the grid
+  keeps the hovered and previewing tile); the menu starts with the file's name, so it's clear
+  which one it's for. Rows that are each their own List row (sounds) can keep their own menus.
 - Thumbnails are now made at 320 px (were 192) so they're sharp at tile size on Retina.
 - Not checked live: hovering and clicking need the real pointer, which belongs to Adam's
   session. The grid, order, badges and Show all were checked in a screenshot.
