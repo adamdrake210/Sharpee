@@ -80,6 +80,14 @@ extension EditorSession {
         dropMedia([url], asScene ? .insertScene(at: sceneInsertTime(near: playhead)) : .layer(nil, at: playhead))
     }
 
+    /// Library ▸ right-click a file ▸ Insert into Timeline: as a new scene at the playhead, or
+    /// on a layer from the playhead (B-roll over the speech). Sounds always go on a layer. One
+    /// undoable edit, like dragging it there.
+    func insertLibraryFile(_ url: URL, asScene: Bool) {
+        let scene = asScene && MediaLibrary.kind(of: url) != .audio
+        dropMedia([url], scene ? .insertScene(at: sceneInsertTime(near: playhead)) : .layer(nil, at: playhead))
+    }
+
     /// Where a scene added "at the playhead" goes, so no word is cut in half: a scene
     /// boundary if one is within half a second, otherwise the start of the word being spoken.
     func sceneInsertTime(near t: Double) -> Double {

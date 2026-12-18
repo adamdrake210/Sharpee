@@ -743,6 +743,8 @@ Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't sca
 - Hover plays the file itself, muted, with the same `LoopingPreview` as Insert B-roll (moved to
   `Media/LoopingPreview.swift`). Clicking opens a popover with AVKit's `VideoPlayer` (sound and
   controls); the hover player stops while it's open so two don't play at once.
+- Right-click ▸ Insert into Timeline (`insertLibraryFile`) goes through `dropMedia`, so it's
+  exactly a drop at the playhead: layer first in the menu, since B-roll mostly goes over speech.
 - Thumbnails are now made at 320 px (were 192) so they're sharp at tile size on Retina.
 - Not checked live: hovering and clicking need the real pointer, which belongs to Adam's
   session. The grid, order, badges and Show all were checked in a screenshot.

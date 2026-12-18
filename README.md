@@ -167,6 +167,8 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   **Show all**; with more than 10, a **Search videos** box finds the rest by name (the search
   at the top of the sidebar narrows it too). **Hover** a video to watch it play, muted;
   **click** a tile (or right-click ▸ **Preview**) for a bigger preview with sound.
+- **Right-click ▸ Insert into Timeline** puts a library file in at the playhead: **on a layer**
+  (B-roll over the speech) or **as a new scene**. Sounds go on a layer.
 - **Drag from the library onto the timeline:**
   - onto a **blank scene** (from the **+** between scenes): the file replaces it, e.g. your intro;
   - onto the **scene row** elsewhere: it becomes a new scene there (at a scene boundary if

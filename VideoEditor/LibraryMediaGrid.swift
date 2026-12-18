@@ -25,6 +25,7 @@ enum LibraryGridFilter {
 /// searching or with "Show all"). Hover a video to watch it, muted; click a tile (or right-click
 /// ▸ Preview) for a bigger preview with sound. Drag a tile onto the timeline.
 struct LibraryMediaGrid: View {
+    let session: EditorSession
     let kind: MediaLibrary.Kind
     let library: MediaLibrary
     /// The search at the top of the sidebar (it filters everything).
@@ -48,7 +49,7 @@ struct LibraryMediaGrid: View {
             // Adaptive columns: two in a narrow sidebar, three when it's wide.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], alignment: .leading, spacing: 10) {
                 ForEach(entries) { entry in
-                    LibraryMediaTile(entry: entry, library: library)
+                    LibraryMediaTile(session: session, entry: entry, library: library)
                 }
             }
             if more > 0 {
@@ -81,6 +82,7 @@ struct LibraryMediaGrid: View {
 /// One library file in the grid: its thumbnail (playing, muted, while the pointer is on a
 /// video), length or size in the corner, and its name underneath.
 struct LibraryMediaTile: View {
+    let session: EditorSession
     let entry: MediaLibrary.Entry
     let library: MediaLibrary
     @State private var hovering = false
@@ -107,7 +109,9 @@ struct LibraryMediaTile: View {
         // Dragged as a file URL, which the timeline (an AppKit view) accepts.
         .onDrag { NSItemProvider(object: entry.url as NSURL) }
         .contextMenu {
+            InsertIntoTimelineMenu(session: session, entry: entry)
             Button("Preview") { previewing = true }.disabled(entry.isEmpty)
+            Divider()
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
             Button("Move to Trash") { try? library.moveToTrash(entry) }
         }
@@ -174,5 +178,25 @@ struct LibraryPreview: View {
             player.play()
         }
         .onDisappear { player?.pause(); player = nil }
+    }
+}
+
+/// Right-click a library file ▸ Insert into Timeline: as a new scene at the playhead, or on a
+/// layer from the playhead (B-roll over the speech). A sound only goes on a layer.
+struct InsertIntoTimelineMenu: View {
+    let session: EditorSession
+    let entry: MediaLibrary.Entry
+
+    var body: some View {
+        if entry.kind == .audio {
+            Button("Insert into Timeline at the Playhead") { session.insertLibraryFile(entry.url, asScene: false) }
+                .disabled(entry.isEmpty)
+        } else {
+            Menu("Insert into Timeline") {
+                Button("On a Layer at the Playhead (over the speech)") { session.insertLibraryFile(entry.url, asScene: false) }
+                Button("As a New Scene at the Playhead") { session.insertLibraryFile(entry.url, asScene: true) }
+            }
+            .disabled(entry.isEmpty)
+        }
     }
 }

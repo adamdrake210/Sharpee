@@ -45,6 +45,27 @@ import EditorCore
         #expect(session.resolved.itemTimes[item.id].map { abs($0.start - 1) < 1e-6 } == true)
     }
 
+    /// Library ▸ right-click a file ▸ Insert into Timeline (2026-12-18).
+    @Test func aLibraryFileGoesOnALayerOrAsAScene() async throws {
+        let session = try savedSession(SampleProject.make().0)
+        defer { removeProject(session) }
+        let photo = FileManager.default.temporaryDirectory.appending(path: "insert-test-\(UUID()).png")   // (not the test library: another test needs it empty)
+        try ColourTests().writePNG(red: 0.2, green: 0.6, blue: 0.3, to: photo)
+        defer { try? FileManager.default.removeItem(at: photo) }
+        let before = session.resolved.duration
+        let layers = session.video.layers.flatMap(\.items).count
+        session.seek(to: 1)
+        session.insertLibraryFile(photo, asScene: false)
+        #expect(await waitUntil { session.video.layers.flatMap(\.items).count == layers + 1 })
+        #expect(session.resolved.duration == before)                            // over the speech
+        let scenes = session.video.spine.count
+        session.seek(to: 0)
+        session.insertLibraryFile(photo, asScene: true)
+        #expect(await waitUntil { session.video.spine.count == scenes + 1 })
+        #expect(abs(session.resolved.duration - (before + EditorSession.stillSeconds)) < 1e-6)
+        #expect(session.project.sources.filter { $0.name.hasPrefix("insert-test") }.count == 1)   // one source, used twice
+    }
+
     @Test func aSceneNeverCutsAWordInHalf() {
         let session = sampleSession()
         let r = session.resolved
