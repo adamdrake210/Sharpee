@@ -411,6 +411,18 @@ enum LaunchOptions {
             catch { text = "error \(error)" }
             try? text.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/tmp/synccheck.txt"), atomically: true, encoding: .utf8)
         }
+        // -testRecordLive 60: records that many seconds with the real camera and microphone chosen
+        // in the recorder (3-2-1 and all), then stops and places the take. For checking a real
+        // camera's pictures end to end (e.g. frozen moments, 2026-12-18).
+        if let seconds = defaults.object(forKey: "testRecordLive").flatMap({ Double("\($0)") }) {
+            for _ in 0..<120 where app.session.packageURL == nil { try? await Task.sleep(for: .seconds(0.5)) }
+            let recorder = app.session.recorder
+            app.session.recorderShown = true
+            for _ in 0..<60 where !recorder.canRecord { try? await Task.sleep(for: .seconds(0.5)) }
+            recorder.record()
+            try? await Task.sleep(for: .seconds(seconds + 3.2))      // the countdown, then the take
+            await recorder.stop()
+        }
         if let spec = defaults.string(forKey: "testRecordFake") {
             let steps = spec.split(separator: ",").compactMap { Double($0) }
             await app.session.recorder.testRecord(steps, session: app.session)

@@ -59,6 +59,30 @@ struct CameraFormatTests {
         #expect(!capture.session.isRunning)
     }
 
+    /// Regression (2026-12-18): the camera's picture froze for half a second, 3–5 times a minute,
+    /// with the RØDE in the camera's session (the session repeated pictures to follow the
+    /// microphone's clock). The microphone now has a session of its own.
+    @Test(.enabled(if: AVCaptureDevice.default(for: .video) != nil && AVCaptureDevice.default(for: .audio) != nil
+                   && AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+                   && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized))
+    func theMicrophoneHasItsOwnSession() async throws {
+        let camera = try #require(AVCaptureDevice.default(for: .video)), mic = try #require(AVCaptureDevice.default(for: .audio))
+        let capture = CameraCapture()
+        try await capture.start(camera: camera.uniqueID, microphone: mic.uniqueID)
+        defer { capture.stop() }
+        let inCamera = capture.session.inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device.uniqueID }
+        let inMic = capture.micSession.inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device.uniqueID }
+        #expect(inCamera == [camera.uniqueID])
+        #expect(inMic == [mic.uniqueID])
+        #expect(capture.session.isRunning && capture.micSession.isRunning)
+        // Sound only (Voice mode): just the microphone's session runs.
+        let voice = CameraCapture()
+        try await voice.start(camera: nil, microphone: mic.uniqueID)
+        defer { voice.stop() }
+        #expect(voice.micSession.isRunning)
+        #expect(voice.session.inputs.isEmpty)
+    }
+
     /// Regression (crash 2026-12-13): reopening the recorder after a take makes a new capture
     /// and shows its preview at once, while the camera starts. Shows the preview at different
     /// moments during the start, as the recorder does.

@@ -781,3 +781,21 @@ Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't sca
 - Not tested with a real iPhone in this build session (none was plugged in); tested with test
   patterns (`-RecorderMode phoneAndCamera -testRecordFake 5`), the preview and an export.
 
+
+## The Osmo was on USB 2: frozen moments in 4K takes (2026-12-18)
+
+The Duolingo take froze for half a second at 0:02 with no hole in the file: 15 pictures in a
+row were the same picture, at the right times. Measured outside Sharpee (a bare capture script):
+
+- The Osmo Pocket 4P was connected at **480 Mb/s (USB 2)**, by System Information ▸ USB. 4K at
+  30 fps barely fits through that, so every so often pictures come late or not at all (0.3–1 s,
+  2–3 times a minute, ~29.1 fps on average).
+- With the RØDE in the **same** capture session, the session follows the microphone's clock and
+  fills the camera's missing pictures by repeating the last one (5% of pictures were exact
+  repeats): the file has no holes, but the picture freezes, and the hole check can't see it.
+- With the microphone in its **own** session (`CameraCapture.micSession`, now), there are no
+  repeats: the missing pictures are holes, which the warning after a take counts and reports.
+  The freeze itself is the cable's: the Pocket 4 does USB 3.1 with the right cable.
+- Picture-and-sound sync still works: both sessions' samples are re-timed to the host clock.
+  The clap check's measured delay may differ a little now; check sync again once.
+- `-testRecordLive 60` records with the real camera and microphone in a test instance.
