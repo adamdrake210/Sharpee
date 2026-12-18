@@ -35,9 +35,11 @@ struct RecorderSafetyTests {
             second.appendVideo(try picture(at: 10 + Double(i) / 30))
             try await Task.sleep(for: .milliseconds(33))
         }
-        #expect(await first.finish())
-        #expect(await second.finish() == false)          // refused: the file was taken
-        #expect(second.failure != nil)
+        // Exactly one gets the file; the other is refused. Which one is a race (each writer has
+        // its own queue), so the test mustn't expect the first (it failed now and then).
+        let results = [await first.finish(), await second.finish()]
+        #expect(results.filter { $0 }.count == 1)
+        #expect([first, second].filter { $0.failure != nil }.count == 1)
         // And once it's finished, a new writer can't write over the take either.
         let third = RecordingWriter(url: url, expectsAudio: false)
         third.appendVideo(try picture(at: 20))
