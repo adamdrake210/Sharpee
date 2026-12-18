@@ -38,6 +38,8 @@ final class MediaLibrary {
         let kind: Kind
         /// 0 bytes: a copy or download that never finished. Shown with a warning, not usable.
         var isEmpty = false
+        /// When it came into the library folder (the grid shows the newest first).
+        var added = Date.distantPast
         var id: URL { url }
         var name: String { url.deletingPathExtension().lastPathComponent }
     }
@@ -96,14 +98,15 @@ final class MediaLibrary {
 
     /// Lists the folder (and its subfolders).
     func rescan() {
-        let keys: [URLResourceKey] = [.contentTypeKey, .isRegularFileKey, .fileSizeKey]
+        let keys: [URLResourceKey] = [.contentTypeKey, .isRegularFileKey, .fileSizeKey, .addedToDirectoryDateKey, .creationDateKey]
         guard let walker = FileManager.default.enumerator(at: Self.folder, includingPropertiesForKeys: keys,
                                                           options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
         var found: [Entry] = []
         for case let url as URL in walker {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let kind = Self.kind(of: values.contentType) else { continue }
-            found.append(Entry(url: url, kind: kind, isEmpty: values.fileSize == 0))
+            found.append(Entry(url: url, kind: kind, isEmpty: values.fileSize == 0,
+                               added: values.addedToDirectoryDate ?? values.creationDate ?? .distantPast))
         }
         entries = found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         LibraryIndex.forget()      // the folder changed: list it again on the next search
@@ -180,7 +183,7 @@ final class MediaLibrary {
             // ImageIO makes a small thumbnail without decoding the whole photo.
             let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                            kCGImageSourceCreateThumbnailWithTransform: true,
-                           kCGImageSourceThumbnailMaxPixelSize: 192] as CFDictionary
+                           kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary
             if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options) {
                 thumbnails[url] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
@@ -197,7 +200,7 @@ final class MediaLibrary {
                 guard entry.kind == .video else { return }
                 let generator = AVAssetImageGenerator(asset: asset)
                 generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: 192, height: 108)
+                generator.maximumSize = CGSize(width: 320, height: 180)   // sharp in the library grid
                 // A frame a little way in: first frames are often black.
                 let at = CMTime(seconds: min(1, seconds / 2), preferredTimescale: 600)
                 if let (cg, _) = try? await generator.image(at: at) {
