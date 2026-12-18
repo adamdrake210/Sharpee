@@ -2,6 +2,12 @@ import SwiftUI
 import EditorCore
 
 extension EditorSession {
+    /// A Phone & Camera take's phone screen ("Take 3 phone"), recorded with its own sound.
+    nonisolated static func isPhoneTake(_ source: SourceMedia) -> Bool {
+        guard source.kind == .screen, case .recorded = source.location else { return false }
+        return source.name.hasSuffix(" phone")
+    }
+
     /// What shows around a phone's screen (or a narrow window) in the open video (REC-012).
     /// One undo step.
     func setBackground(_ background: SceneBackground) {

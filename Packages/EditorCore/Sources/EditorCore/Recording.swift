@@ -138,15 +138,32 @@ public enum Recordings {
     /// with the phone's screen (a `.screen` source, so it's shown whole, centred) in the scene
     /// or as a layer, and the camera over it in `layout`. Into the scene, a video with no
     /// background yet gets one (paper), so the sides of the frame aren't black. The phone's own
-    /// sound (the app's) plays with it.
+    /// sound (the app's) plays with it at `phoneVolume` (0…1; chosen in the recorder, since
+    /// app sounds are often much louder than the voice over them).
     public static func placePhoneAndCamera(phone: SourceMedia, camera: SourceMedia, placement: RecordingPlacement,
                                            sound: RecordingSound, at time: Double, video videoID: VideoID,
-                                           project: Project, layout: CameraLayout = .phone) -> [EditOperation] {
+                                           project: Project, layout: CameraLayout = .phone,
+                                           phoneVolume: Double = 1) -> [EditOperation] {
         guard let target = project.video(videoID) else { return [] }
         var ops = placeScreenAndCamera(screen: phone, camera: camera, placement: placement, sound: sound, at: time,
                                        video: videoID, project: project, layout: layout)
         if effective(placement, in: target) == .scene, target.background == nil {
             ops.append(.setBackground(videoID, SceneBackground.phoneDefault))
+        }
+        let volume = min(1, max(0, phoneVolume))
+        if volume < 1 {
+            // The phone's piece, as placed by the operations so far: the scene's volume, or the
+            // layer item's.
+            var after = project
+            for op in ops { guard (try? after.apply(op)) != nil else { return ops } }
+            if let video = after.video(videoID) {
+                if let piece = video.spine.first(where: { $0.source == phone.id }) {
+                    ops.append(.setSceneVolume(videoID, piece.id, volume))
+                } else if var item = video.layers.flatMap(\.items).first(where: { if case .media(phone.id, _) = $0.content { true } else { false } }) {
+                    item.volume = volume
+                    ops.append(.updateItem(videoID, item))
+                }
+            }
         }
         return ops
     }

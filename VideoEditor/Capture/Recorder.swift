@@ -144,6 +144,21 @@ final class Recorder {
     }
     /// The computer's sound level in dB (for its meter).
     private(set) var computerLevel: Float = -120
+    /// Phone & Camera: the phone's own sound level in dB, as it's coming in. (The phone is
+    /// silent while it's plugged in and recorded: its sound comes to the Mac instead, so this
+    /// meter is the only way to see how loud it is.)
+    private(set) var phoneLevel: Float = -120
+    /// Phone & Camera: how loud the phone's sound goes into the video (0…1), so app sounds
+    /// don't drown out the voice. It's the phone scene's volume, changeable there afterwards.
+    var phoneVolume: Double = UserDefaults.app.object(forKey: "RecorderPhoneVolume") as? Double ?? Recorder.standardPhoneVolume {
+        didSet { UserDefaults.app.set(phoneVolume, forKey: "RecorderPhoneVolume") }
+    }
+    /// Half: app sounds (Duolingo's dings) came in far louder than the voice at full level.
+    static let standardPhoneVolume = 0.5
+    /// The phone's level as it will be in the video (the meter shows this).
+    var phoneLevelInVideo: Float {
+        phoneVolume <= 0 ? -120 : phoneLevel + Float(20 * log10(phoneVolume))
+    }
 
     /// How late each camera's pictures arrive (seconds, by camera ID), measured with a clap:
     /// an iPhone over Continuity Camera is a few hundred milliseconds behind a USB microphone.
@@ -620,7 +635,7 @@ final class Recorder {
                                             computerSound: computerSoundFile)
         } else if let session, finished.count == wrote.count {
             await session.placeTake(finished, mode: mode, placement: placement, sound: sound, at: startTime,
-                                    computerSound: computerSoundFile)
+                                    computerSound: computerSoundFile, phoneVolume: phoneVolume)
         } else {
             problem = wrote.compactMap(\.failure).first?.localizedDescription
                 ?? (mode == .voice ? "Nothing was recorded (no sound arrived from the microphone)." : "Nothing was recorded (no picture arrived).")
@@ -716,6 +731,7 @@ final class Recorder {
         level = capture?.level ?? -120
         prompter.tick(seconds: 0.1, recording: phase == .recording)
         computerLevel = soundCapture?.level ?? -120
+        phoneLevel = mode == .phoneAndCamera ? (phoneCapture?.level ?? -120) : -120
         let host = CMClockGetTime(CMClockGetHostTimeClock()).seconds
         if let writer = writers.first { elapsed = writer.recorded(at: host) }
         // Recording over playback: stop at the end of the selection (or of the video).
@@ -790,7 +806,7 @@ extension EditorSession {
     /// Adds a finished take (its files) to the project and puts it into the video (REC-002…006).
     /// With `computerSound`, the computer's sound file goes on its own layer over the take.
     func placeTake(_ files: [URL], mode: Recorder.Mode, placement: RecordingPlacement, sound: RecordingSound, at time: Double,
-                   computerSound: URL? = nil) async {
+                   computerSound: URL? = nil, phoneVolume: Double = 1) async {
         guard let packageURL else { return }
         do {
             if let first = files.first, let folder = recordingsFolder {
@@ -814,7 +830,7 @@ extension EditorSession {
             if mode == .phoneAndCamera, sources.count == 2 {
                 ops = Recordings.placePhoneAndCamera(phone: sources[0], camera: sources[1], placement: placement,
                                                      sound: sound, at: time, video: videoID, project: project,
-                                                     layout: CameraLayoutLibrary.phoneLayout)
+                                                     layout: CameraLayoutLibrary.phoneLayout, phoneVolume: phoneVolume)
             } else if mode == .screenAndCamera, sources.count == 2 {
                 ops = Recordings.placeScreenAndCamera(screen: sources[0], camera: sources[1], placement: placement,
                                                       sound: sound, at: time, video: videoID, project: project,

@@ -799,3 +799,21 @@ row were the same picture, at the right times. Measured outside Sharpee (a bare 
 - Picture-and-sound sync still works: both sessions' samples are re-timed to the host clock.
   The clap check's measured delay may differ a little now; check sync again once.
 - `-testRecordLive 60` records with the real camera and microphone in a test instance.
+
+## The phone's sound (2026-12-18)
+
+Adam's first Duolingo takes: the phone was silent while recording (iOS sends the sound to the
+Mac while its screen is captured), and on playback the app's sounds were much louder than his
+voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the phone's level.
+
+- The recorder's Phone & Camera options have a **Phone sound** slider (0–100%, remembered,
+  50% to start) and a meter showing the phone's level *as it will be in the video*
+  (level + 20·log10(volume)), next to the microphone's.
+- The take goes in with that volume: `placePhoneAndCamera(phoneVolume:)` sets the phone scene's
+  volume (or the phone layer item's). The voice (camera layer) stays at 100%.
+- The scene inspector's Audio section is titled **Phone sound** on a phone scene and says the
+  voice is on the camera layer; the Voice section (Studio Sound…) isn't shown there, since that
+  sound is the app's. A phone scene is a recorded `.screen` source named "… phone".
+- Not done: hearing the phone while recording. Playing it through the Mac would get into the
+  microphone (fine with headphones); the meter seemed the safer start.
+

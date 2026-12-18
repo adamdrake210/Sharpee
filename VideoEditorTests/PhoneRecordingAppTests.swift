@@ -90,4 +90,28 @@ import EditorCore
         #expect(middle.b > 0.9 && middle.g < 0.1)                             // the picture
         #expect(corner.a < 0.05)                                              // outside the circle: see-through
     }
+
+    /// 2026-12-18: "I can't hear the sound on my phone … on playback it was really loud." The
+    /// recorder shows the phone's sound at the level it will have in the video, and a phone
+    /// scene's audio slider is labelled as the phone's.
+    @Test func thePhoneSoundMeterShowsTheLevelInTheVideo() {
+        let recorder = sampleSession().recorder
+        #expect(UserDefaults.app.object(forKey: "RecorderPhoneVolume") == nil || recorder.phoneVolume >= 0)
+        recorder.phoneVolume = 0.5
+        #expect(UserDefaults.app.double(forKey: "RecorderPhoneVolume") == 0.5)      // remembered
+        // Nothing coming in yet: the meter is at the bottom, whatever the volume.
+        #expect(recorder.phoneLevelInVideo < -100)
+        recorder.phoneVolume = 0
+        #expect(recorder.phoneLevelInVideo == -120)
+        recorder.phoneVolume = Recorder.standardPhoneVolume
+    }
+
+    @Test func aPhoneTakeIsRecognised() {
+        #expect(EditorSession.isPhoneTake(phoneSource()))
+        var screen = phoneSource(); screen.name = "Take 1 screen"
+        #expect(!EditorSession.isPhoneTake(screen))
+        var camera = phoneSource(); camera.name = "Take 1 camera"; camera.kind = .camera
+        #expect(!EditorSession.isPhoneTake(camera))
+    }
 }
+
