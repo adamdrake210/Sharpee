@@ -72,12 +72,17 @@ struct LibrarySidebar: View {
                         let entries = library.entries.filter { $0.kind == kind && matches($0.name) }
                         DisclosureGroup(isExpanded: Binding(get: { expandedKinds.contains(kind) },
                                                             set: { if $0 { expandedKinds.insert(kind) } else { expandedKinds.remove(kind) } })) {
-                            if entries.isEmpty {
-                                Text(search.isEmpty ? "Drop files here, or click +" : "No matches")
-                                    .foregroundStyle(.secondary).font(.system(size: 12))
-                            }
-                            ForEach(entries) { entry in
-                                LibraryMediaRow(entry: entry, library: library)
+                            if kind == .audio {
+                                if entries.isEmpty {
+                                    Text(search.isEmpty ? "Drop files here, or click +" : "No matches")
+                                        .foregroundStyle(.secondary).font(.system(size: 12))
+                                }
+                                ForEach(entries) { entry in
+                                    LibraryMediaRow(entry: entry, library: library)
+                                }
+                            } else {
+                                // Videos and images: a grid of the newest, with its own search.
+                                LibraryMediaGrid(kind: kind, library: library, sidebarSearch: search)
                             }
                         } label: {
                             LibrarySectionRow(name: kind.title, symbol: kind.symbol,
@@ -260,7 +265,8 @@ struct MediaItemRow: View {
 }
 
 
-/// A file in the shared library: thumbnail, name, length or size. Drag it onto the timeline.
+/// A sound in the shared library: icon, name, length. Drag it onto the timeline. (Videos and
+/// images are a grid: `LibraryMediaGrid`.)
 struct LibraryMediaRow: View {
     let entry: MediaLibrary.Entry
     let library: MediaLibrary

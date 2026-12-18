@@ -727,3 +727,25 @@ a writer that never finished. The exact trigger wasn't found; every way in is no
 - `AppState.canLeaveProject` refuses while recording.
 - Take 2 was cut back to its first 10:06 (passthrough copy, no re-encode); the full file went
   to the Bin.
+
+## The library as a grid (2026-12-18)
+
+Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't scale.
+
+- Videos and images are a `LazyVGrid` (adaptive, 88 pt minimum: two columns in the narrowest
+  sidebar, three in the widest) inside the List's disclosure group. Sounds stay a list: they
+  have no picture to show.
+- Newest first, by the file's "date added" (`addedToDirectoryDate`, else its creation date), so
+  freshly recorded or downloaded B-roll is on top. `MediaLibrary.entries` stays in name order
+  for everything else; the grid sorts its own copy (`LibraryGridFilter`, tested).
+- Only 10 show until Show all, so the sidebar stays short; the section's search appears once
+  there are more than 10 and searches all of them.
+- Hover plays the file itself, muted, with the same `LoopingPreview` as Insert B-roll (moved to
+  `Media/LoopingPreview.swift`). Clicking opens a popover with AVKit's `VideoPlayer` (sound and
+  controls); the hover player stops while it's open so two don't play at once.
+- Thumbnails are now made at 320 px (were 192) so they're sharp at tile size on Retina.
+- Not checked live: hovering and clicking need the real pointer, which belongs to Adam's
+  session. The grid, order, badges and Show all were checked in a screenshot.
+- `twoWritersCantWriteOneFile` failed now and then: which of two writers claims the file first
+  is a race. It now expects exactly one to win.
+
