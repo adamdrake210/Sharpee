@@ -26,6 +26,7 @@ struct SceneInspector: View {
                     if let source, case .recorded = source.location {
                         RecordingPlacementSection(session: session, source: source, isScene: true)
                     }
+                    if let source, session.showsBackground(source) { BackgroundSection(session: session) }
                     zoomSection
                     if let source, source.kind.canBlurBackground { blurSection }
                     if let source, !source.isBlank, source.kind != .audio { ColourSection(session: session, segment: segment) }
@@ -265,7 +266,7 @@ struct RecordingPlacementSection: View {
         if let item, item.speechSync != nil, !TimelineData.isSpeechLocked(item),
            let take = item.speechSync?.first.flatMap({ session.project.source($0.source) }) {
             // A take's camera or computer sound, locked to the take (TakeCompanions.swift).
-            InspectorSection(title: "Part of \(take.name.replacingOccurrences(of: " screen", with: ""))") {
+            InspectorSection(title: "Part of \(take.name.replacingOccurrences(of: " screen", with: "").replacingOccurrences(of: " phone", with: ""))") {
                 Text("Recorded together with “\(take.name)”, so it stays with it: wherever that footage is moved, cut or restored, this plays the matching moment with it.")
                     .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel)).fixedSize(horizontal: false, vertical: true)
                 Button("Unlock from Take") { session.unlockFromSpeech(item) }

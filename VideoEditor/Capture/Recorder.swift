@@ -7,6 +7,9 @@ import EditorCore
 /// - **Camera**: camera + microphone, one file.
 /// - **Screen & Camera**: the screen and the camera (with the microphone) as two files that start
 ///   at the same moment (REC-006), placed as the screen with a camera bubble over it.
+/// - **Phone & Camera**: an iPhone's screen (plugged in with a cable, with its sound) and the
+///   camera (with the microphone) as two files, placed as the phone's screen in the middle over
+///   a background, with the camera in a circle on the right (REC-012).
 /// - **Screen only**: the screen, with the microphone if wanted.
 /// - **Voice only**: just the microphone, for a voiceover: the video plays (silently, unless
 ///   asked) from the playhead while you talk, and the take goes on a "Voiceover" sound layer
@@ -20,16 +23,18 @@ import EditorCore
 @MainActor
 @Observable
 final class Recorder {
-    enum Mode: String, CaseIterable { case camera, screenAndCamera, screenOnly, voice
+    enum Mode: String, CaseIterable { case camera, screenAndCamera, phoneAndCamera, screenOnly, voice
         var name: String {
             switch self {
             case .camera: "Camera"
             case .screenAndCamera: "Screen & Camera"
+            case .phoneAndCamera: "Phone & Camera"
             case .screenOnly: "Screen only"
             case .voice: "Voice only"
             }
         }
-        var usesCamera: Bool { self == .camera || self == .screenAndCamera }
+        var usesCamera: Bool { self == .camera || self == .screenAndCamera || self == .phoneAndCamera }
+        /// Records the Mac's screen.
         var usesScreen: Bool { self == .screenAndCamera || self == .screenOnly }
     }
 
@@ -77,6 +82,16 @@ final class Recorder {
     }
     var cameraID: String? { didSet { UserDefaults.app.set(cameraID, forKey: "RecorderCamera"); restartPreview() } }
     var micID: String? { didSet { UserDefaults.app.set(micID, forKey: "RecorderMic"); restartPreview() } }
+    /// Phone & Camera: the plugged-in phone whose screen is recorded.
+    var phoneID: String? {
+        didSet {
+            UserDefaults.app.set(phoneID, forKey: "RecorderPhone")
+            if oldValue != phoneID, !restarting, phase == .previewing {
+                phoneCapture?.stop(); phoneCapture = nil
+                Task { await startPreview() }
+            }
+        }
+    }
     var displayID: CGDirectDisplayID? {
         didSet { UserDefaults.app.set(displayID.map { Int($0) }, forKey: "RecorderDisplay"); restartPreview() }
     }
@@ -191,6 +206,8 @@ final class Recorder {
 
     /// The live camera (for the preview) and the screen capture.
     private(set) var capture: CameraCapture?
+    /// Phone & Camera: the phone's screen and sound (its own session, apart from the camera's).
+    private(set) var phoneCapture: CameraCapture?
     @ObservationIgnored private var screen: ScreenCapture?
     @ObservationIgnored private var soundCapture: ComputerSoundCapture?
     /// The computer's sound for the take being recorded (kept apart from `writers`: a take
@@ -214,6 +231,7 @@ final class Recorder {
     init() {
         cameraID = UserDefaults.app.string(forKey: "RecorderCamera")
         micID = UserDefaults.app.string(forKey: "RecorderMic")
+        phoneID = UserDefaults.app.string(forKey: "RecorderPhone")
         displayID = (UserDefaults.app.object(forKey: "RecorderDisplay") as? Int).map { CGDirectDisplayID($0) }
     }
 
@@ -261,6 +279,9 @@ final class Recorder {
             let iPhone = CaptureDevices.cameraDevices().first { $0.deviceType == .continuityCamera }
             cameraID = (iPhone ?? CaptureDevices.cameraDevices().first)?.uniqueID
         }
+        if mode == .phoneAndCamera, phoneID == nil || !devices.phones.contains(where: { $0.id == phoneID }) {
+            phoneID = devices.phones.first?.id
+        }
         if mode == .voice, devices.microphones.isEmpty {
             restarting = false
             problem = "No microphone found."
@@ -276,14 +297,37 @@ final class Recorder {
         phase = .previewing
         await startPreview()
         hotKey = GlobalHotKey { [weak self] in self?.hotKeyPressed() }
+        // A phone plugged in (or out) while the recorder is open: use it straight away.
+        devices.onChange = { [weak self] in self?.devicesChanged() }
         checkDisk()
     }
+
+    /// Phone & Camera: picks up a phone that's just been plugged in, or notices it's gone.
+    private func devicesChanged() {
+        guard mode == .phoneAndCamera, phase == .previewing else { return }
+        if let phoneID, devices.phones.contains(where: { $0.id == phoneID }) {
+            if phoneCapture == nil { Task { await startPreview() } }
+        } else if let first = devices.phones.first {
+            restarting = true; phoneID = first.id; restarting = false
+            phoneCapture?.stop(); phoneCapture = nil
+            Task { await startPreview() }
+        } else {
+            phoneCapture?.stop(); phoneCapture = nil
+            Task { await startPreview() }            // says to plug it in
+        }
+    }
+
+    /// What to do when no phone shows up.
+    static let noPhone = "Plug your iPhone into this Mac with a cable and unlock it (tap Trust if it asks). It shows up here a few seconds later."
+
 
     /// Closes the recorder (not while recording).
     func close() {
         guard !isRecording else { return }
         ticker?.invalidate(); ticker = nil
         capture?.stop(); capture = nil
+        phoneCapture?.stop(); phoneCapture = nil
+        devices.onChange = nil
         overPlayback = nil
         let screen = self.screen, sound = soundCapture
         Task { await screen?.stop(); await sound?.stop() }
@@ -333,6 +377,26 @@ final class Recorder {
                 }
             }
             prompter.hasMicrophone = mic != nil
+            if mode == .phoneAndCamera {
+                guard let phoneID, devices.phones.contains(where: { $0.id == phoneID }) else {
+                    phoneCapture?.stop(); phoneCapture = nil
+                    problem = Self.noPhone
+                    startTicker()
+                    return
+                }
+                if phoneCapture == nil {
+                    let phone = CameraCapture()
+                    phoneCapture = phone
+                    // The phone is both "camera" and "microphone": its screen and its sound.
+                    try await phone.start(camera: phoneID, microphone: phoneID)
+                    guard phase == .previewing, phoneCapture === phone else {
+                        if phoneCapture !== phone { phone.stop() }
+                        return
+                    }
+                }
+            } else if let phone = phoneCapture {
+                phone.stop(); phoneCapture = nil
+            }
             if mode.usesScreen, let target = screenTarget, screen == nil {
                 let screen = ScreenCapture()
                 try await screen.start(target)
@@ -364,7 +428,8 @@ final class Recorder {
     // MARK: Recording
 
     var canRecord: Bool {
-        phase == .previewing && problem == nil && syncCheck != .listening && (mode.usesScreen ? screen != nil : capture != nil)
+        phase == .previewing && problem == nil && syncCheck != .listening
+            && (mode.usesScreen ? screen != nil : capture != nil) && (mode != .phoneAndCamera || phoneCapture != nil)
     }
 
     /// Record (⌘⇧R): 3-2-1, then records.
@@ -423,6 +488,13 @@ final class Recorder {
             let cameraFile = RecordingWriter(url: base.appending(" camera"), expectsAudio: micID != nil || !testSources.isEmpty, sharedStart: now)
             writers = [screenFile, cameraFile]
             screen?.writer = screenFile
+            capture?.writer = cameraFile
+        case .phoneAndCamera:
+            // The phone's screen with its sound (the app's), and the camera with the microphone.
+            let phoneFile = RecordingWriter(url: base.appending(" phone"), expectsAudio: true, sharedStart: now)
+            let cameraFile = RecordingWriter(url: base.appending(" camera"), expectsAudio: micID != nil || !testSources.isEmpty, sharedStart: now)
+            writers = [phoneFile, cameraFile]
+            phoneCapture?.writer = phoneFile
             capture?.writer = cameraFile
         case .screenOnly:
             let withMic = overPlayback == nil ? micID != nil : (overPlaybackMic && micID != nil)
@@ -503,6 +575,7 @@ final class Recorder {
         playingAlong = false
         session?.playback?.player.isMuted = false
         capture?.writer = nil
+        phoneCapture?.writer = nil
         screen?.writer = nil
         soundCapture?.writer = nil
         testSources.forEach { $0.stop() }
@@ -519,7 +592,7 @@ final class Recorder {
         // sends a picture when something on it changes, so holes there are normal.)
         let cameraFile: RecordingWriter? = switch mode {
         case .camera: wrote.first
-        case .screenAndCamera: wrote.count > 1 ? wrote[1] : nil
+        case .screenAndCamera, .phoneAndCamera: wrote.count > 1 ? wrote[1] : nil
         default: nil
         }
         if let cameraFile, finished.contains(cameraFile.url),
@@ -679,6 +752,7 @@ final class Recorder {
         switch mode {
         case .camera: testSources = [TestPatternSource()]
         case .screenAndCamera: testSources = [TestPatternSource(width: 2880, height: 1800, withSound: false), TestPatternSource()]
+        case .phoneAndCamera: testSources = [TestPatternSource(width: 886, height: 1920, withSound: true), TestPatternSource()]
         case .screenOnly:
             // -testScreenSize 1000x1600: a pretend window instead of a display.
             let size = (UserDefaults.app.string(forKey: "testScreenSize") ?? "2880x1800").split(separator: "x").compactMap { Int($0) }
@@ -732,11 +806,16 @@ extension EditorSession {
                 let relative = String(url.standardizedFileURL.path.dropFirst(packageURL.standardizedFileURL.path.count + 1))
                 source.location = .recorded(relativePath: relative)
                 source.name = TakeList.displayName(of: url)   // "Take 3 camera", or the take's new name
-                if mode.usesScreen && i == 0 { source.kind = .screen }
+                // The Mac's screen or the phone's: shown whole when it's a very different shape.
+                if (mode.usesScreen || mode == .phoneAndCamera) && i == 0 { source.kind = .screen }
                 sources.append(source)
             }
             var ops: [EditOperation]
-            if mode == .screenAndCamera, sources.count == 2 {
+            if mode == .phoneAndCamera, sources.count == 2 {
+                ops = Recordings.placePhoneAndCamera(phone: sources[0], camera: sources[1], placement: placement,
+                                                     sound: sound, at: time, video: videoID, project: project,
+                                                     layout: CameraLayoutLibrary.phoneLayout)
+            } else if mode == .screenAndCamera, sources.count == 2 {
                 ops = Recordings.placeScreenAndCamera(screen: sources[0], camera: sources[1], placement: placement,
                                                       sound: sound, at: time, video: videoID, project: project,
                                                       layout: CameraLayoutLibrary.defaultLayout)
@@ -745,7 +824,7 @@ extension EditorSession {
                                                  layout: CameraLayoutLibrary.defaultLayout)
             } else { return }
             ops += try await computerSoundOperations(computerSound, at: time, take: sources.first?.id, after: ops)
-            let name = sources.first.map { $0.name.replacingOccurrences(of: " screen", with: "") } ?? "Take"
+            let name = sources.first.map { $0.name.replacingOccurrences(of: " screen", with: "").replacingOccurrences(of: " phone", with: "") } ?? "Take"
             perform(ops, label: "Record \"\(name)\"")
             seek(to: time + 0.01)
         } catch {

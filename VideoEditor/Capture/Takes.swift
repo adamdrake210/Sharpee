@@ -22,7 +22,7 @@ struct Take: Identifiable, Hashable {
 
 enum TakeList {
     /// The parts of a take's file names after "Take N".
-    private static let suffixes = [" screen", " camera", " voice", " computer sound"]
+    private static let suffixes = [" screen", " phone", " camera", " voice", " computer sound"]
 
     /// Groups recording file names (with extensions) by take: "Take 3 screen.mov" → "Take 3".
     /// Files that aren't takes (no "Take " at the start) are left out.
@@ -43,6 +43,7 @@ enum TakeList {
     static func mode(of files: [String], saved: Recorder.Mode?) -> Recorder.Mode {
         let stems = files.map { ($0 as NSString).deletingPathExtension }
         if stems.contains(where: { $0.hasSuffix(" screen") }), stems.contains(where: { $0.hasSuffix(" camera") }) { return .screenAndCamera }
+        if stems.contains(where: { $0.hasSuffix(" phone") }), stems.contains(where: { $0.hasSuffix(" camera") }) { return .phoneAndCamera }
         if stems.contains(where: { $0.hasSuffix(" voice") }) { return .voice }
         return saved == .screenOnly ? .screenOnly : .camera
     }
@@ -56,10 +57,10 @@ enum TakeList {
         return group(names).map { name, files -> Take in
             let urls = files.map { folder.appending(path: $0) }
             let sound = urls.first { $0.deletingPathExtension().lastPathComponent.hasSuffix(" computer sound") }
-            // Screen first, then camera (placeTake's order), then the rest.
+            // Screen (or phone) first, then camera (placeTake's order), then the rest.
             func rank(_ url: URL) -> Int {
                 let stem = url.deletingPathExtension().lastPathComponent
-                return stem.hasSuffix(" screen") ? 0 : stem.hasSuffix(" camera") ? 1 : 2
+                return stem.hasSuffix(" screen") || stem.hasSuffix(" phone") ? 0 : stem.hasSuffix(" camera") ? 1 : 2
             }
             let main = urls.filter { $0 != sound }.sorted { rank($0) < rank($1) }
             let date = main.compactMap { (try? $0.resourceValues(forKeys: [.creationDateKey]))?.creationDate }.min() ?? .distantPast

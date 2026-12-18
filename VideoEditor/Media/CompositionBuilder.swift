@@ -125,7 +125,7 @@ nonisolated enum CompositionBuilder {
                                               blur: placed.segment.blur?.radius,
                                               masks: placed.segment.blur == nil ? nil : masks[placed.segment.source],
                                               sourceOffset: offset, sourceRate: rate,
-                                              color: placed.segment.color)
+                                              color: placed.segment.color, background: resolved.video.background)
         }
 
         var layerVolumes: [VolumeTrack] = []

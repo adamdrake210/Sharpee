@@ -48,6 +48,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case updateMarker(VideoID, Marker)                              // replace by ID (note, status, place)
     case deleteMarkers(VideoID, [MarkerID])
     case setTranscriptLayer(VideoID, LayerID?)                      // the transcript shows a voiceover's words; nil = the scenes'
+    case setBackground(VideoID, SceneBackground?)                   // REC-012: around a phone's screen; nil = black
     case setKenBurns(VideoID, SegmentID, KenBurns?)                 // FX-004: the whole scene containing that piece
     case setTransition(VideoID, SegmentID, Transition?)             // OVL-003: into the scene starting here
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
@@ -274,6 +275,9 @@ extension Project {
 
         case .setFollowFace(let videoID, let on):
             try editVideo(videoID) { video, _ in video.followFace = on }
+
+        case .setBackground(let videoID, let background):
+            try editVideo(videoID) { video, _ in video.background = background == .black ? nil : background }
 
         case .setVertical(let videoID, let vertical):
             try editVideo(videoID) { video, _ in video.setVertical(vertical) }

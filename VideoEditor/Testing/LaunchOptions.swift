@@ -376,6 +376,7 @@ enum LaunchOptions {
             let d = CaptureDevices()
             let text = "cameras:\n" + d.cameras.map { "  " + $0.name }.joined(separator: "\n")
                 + "\nmicrophones:\n" + d.microphones.map { "  " + $0.name }.joined(separator: "\n")
+                + "\nphones:\n" + d.phones.map { "  " + $0.name }.joined(separator: "\n")
             try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
         }
         // -testOpenRecorder camera: opens the recorder in that mode (as Record ▸ Camera… does), and

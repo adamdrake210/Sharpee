@@ -757,3 +757,27 @@ Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't sca
 - `twoWritersCantWriteOneFile` failed now and then: which of two writers claims the file first
   is a race. It now expects exactly one to win.
 
+## Phone & Camera: an iPhone's screen over a background (2026-12-17)
+
+- macOS hides a plugged-in iPhone's screen from apps until one asks: setting CoreMediaIO's
+  `kCMIOHardwarePropertyAllowScreenCaptureDevices` to 1 (what QuickTime's New Movie Recording
+  does). The phone then turns up a few seconds later as an `.external` AVCaptureDevice with
+  media type `.muxed` (picture and sound in one), with a "connected" notification. It isn't in a
+  `.video` discovery session, so it never shows as a camera. `CaptureDevices` asks once.
+- A muxed device can only be added to a session once, so `CameraCapture` takes the phone as
+  both "camera" and "microphone" (same ID) and feeds one input to both outputs; its format is
+  left as the phone sends it (no `chooseBestFormat`).
+- The phone's file is `.screen` kind, so the compositor shows it whole (the existing fit for odd
+  shapes) and the words come from "Take N camera" like Screen & Camera takes (`voiceFile` now
+  accepts " phone" as well as " screen").
+- The background is per video (`Video.background`), drawn only where a picture is fitted.
+  The first paper made with `CIRandomGenerator` and colour matrices came out as black-and-white
+  static (its alpha is random too, and the matrix maths ran in unpremultiplied space). It's now
+  made pixel by pixel from a seeded xorshift sequence (blotches on a 24 px grid, grain, rare
+  flecks), once per frame size and cached, so preview and export match.
+- Placing a phone take into the scene sets the background to paper only if the video has none,
+  in the same undo step. The camera uses the "Phone + circle" layout (bottom right, 20%,
+  margin 10%: centred at about x 0.8, y 0.64, clear of the phone, which fills ~26% of the width).
+- Not tested with a real iPhone in this build session (none was plugged in); tested with test
+  patterns (`-RecorderMode phoneAndCamera -testRecordFake 5`), the preview and an export.
+

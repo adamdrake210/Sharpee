@@ -246,6 +246,8 @@ public struct Video: Codable, Sendable, Identifiable, Hashable {
     /// a layer = the sounds on it, e.g. a "Voiceover" layer over footage whose sound is muted.
     /// Deleting words then cuts that layer's sounds, never the scenes (TranscriptLayer.swift).
     public var transcriptLayer: LayerID?
+    /// What shows around a picture that doesn't fill the frame (a phone's screen); nil = black.
+    public var background: SceneBackground?
     /// Markers with instructions (FLOW-002); read and change them through `markers`.
     var markerList: [Marker]?
 

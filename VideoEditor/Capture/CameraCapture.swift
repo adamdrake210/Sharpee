@@ -104,6 +104,19 @@ nonisolated final class CameraCapture: NSObject, @unchecked Sendable,
         for output in session.outputs { session.removeOutput(output) }
 
         var locked: AVCaptureDevice?
+        // A plugged-in phone's screen (REC-012): one device giving picture and sound together.
+        // One input feeds both outputs; its format is left as the phone sends it.
+        if let cameraID, cameraID == micID, let phone = AVCaptureDevice(uniqueID: cameraID), phone.hasMediaType(.muxed) {
+            let input = try AVCaptureDeviceInput(device: phone)
+            guard session.canAddInput(input) else { throw Failure.cantUse(phone.localizedName) }
+            session.addInput(input)
+            videoOut.alwaysDiscardsLateVideoFrames = false
+            videoOut.setSampleBufferDelegate(self, queue: queue)
+            if session.canAddOutput(videoOut) { session.addOutput(videoOut) }
+            audioOut.setSampleBufferDelegate(self, queue: queue)
+            if session.canAddOutput(audioOut) { session.addOutput(audioOut) }
+            return nil
+        }
         if let cameraID {
             guard let camera = AVCaptureDevice(uniqueID: cameraID) else { throw Failure.noCamera }
             let input = try AVCaptureDeviceInput(device: camera)

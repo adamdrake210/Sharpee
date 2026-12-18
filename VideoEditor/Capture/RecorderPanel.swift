@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import EditorCore
 
-/// Record ▸ Camera / Screen & Camera / Screen only / Voice only: the recorder panel (REC-001, REC-005, REC-008).
+/// Record ▸ Camera / Screen & Camera / Phone & Camera / Screen only / Voice only: the recorder panel (REC-001, REC-005, REC-008).
 struct RecorderPanel: View {
     let session: EditorSession
     @Environment(\.dismiss) private var dismiss
@@ -44,7 +44,9 @@ struct RecorderPanel: View {
     private var preview: some View {
         ZStack {
             Rectangle().fill(.black)
-            if recorder.mode.usesCamera, let capture = recorder.capture {
+            if recorder.mode == .phoneAndCamera {
+                phonePreview
+            } else if recorder.mode.usesCamera, let capture = recorder.capture {
                 CameraPreview(layer: capture.previewLayer)
             } else if recorder.mode == .screenOnly {
                 VStack(spacing: 6) {
@@ -60,7 +62,7 @@ struct RecorderPanel: View {
                 }
                 .foregroundStyle(.white.opacity(0.8))
             }
-            if recorder.mode.usesCamera {
+            if recorder.mode.usesCamera && recorder.mode != .phoneAndCamera {
                 if framingGuide { FramingGuide() }
                 // Top right: turn the outline on or off.
                 Button {
@@ -105,6 +107,34 @@ struct RecorderPanel: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Phone & Camera: the phone's screen in the middle and the camera on the right, roughly
+    /// as the take will look.
+    private var phonePreview: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack {
+                Rectangle().fill(Color(white: 0.85))
+                if let phone = recorder.phoneCapture {
+                    CameraPreview(layer: phone.previewLayer)
+                        .frame(width: h * 0.48, height: h)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: "iphone").font(.system(size: 40))
+                        Text("Plug in your iPhone").font(.system(size: 13))
+                    }
+                    .foregroundStyle(Color(white: 0.35))
+                }
+                if let capture = recorder.capture {
+                    CameraPreview(layer: capture.previewLayer)
+                        .frame(width: h * 0.42, height: h * 0.42 * 9 / 16)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(12)
+                }
+            }
+        }
     }
 
     private var screenLabel: String {
@@ -183,6 +213,14 @@ struct RecorderPanel: View {
                 Toggle("Hide this window while recording (a small control stays on top; ⌘⇧R stops)", isOn: $recorder.hideWindow)
                     .font(.system(size: 12))
             }
+            if recorder.mode == .phoneAndCamera {
+                Picker("Phone", selection: $recorder.phoneID) {
+                    ForEach(recorder.devices.phones) { Text($0.name).tag(Optional($0.id)) }
+                    if recorder.devices.phones.isEmpty { Text("No phone plugged in").tag(String?.none) }
+                }
+                Text("Its screen and its sound (the app's) are recorded; talk over it with the microphone. Turn on Do Not Disturb on the phone so notifications don't show.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if recorder.mode.usesCamera {
                 Picker("Camera", selection: $recorder.cameraID) {
                     ForEach(recorder.devices.cameras) { Text($0.name).tag(Optional($0.id)) }
@@ -215,7 +253,7 @@ struct RecorderPanel: View {
                 Text("Whatever the Mac plays (not this editor) is recorded too, on its own \"Computer sound\" layer, so you can turn it down under your voice afterwards. Headphones stop the microphone hearing it as well.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if recorder.mode.usesCamera {
+            if recorder.mode.usesCamera && recorder.mode != .phoneAndCamera {
                 Text("An iPhone shows up when it's near this Mac, on the same Apple Account, with Continuity Camera on (iPhone Settings ▸ General ▸ AirPlay & Continuity).")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -395,6 +433,8 @@ extension RecorderPanel {
         case (.camera, .layer): return "Goes over the video from the playhead (\(at)) as a camera bubble you can move and resize."
         case (.screenAndCamera, .scene): return "The screen goes into the video at \(at), with your camera as a bubble bottom-right (playing the microphone)."
         case (.screenAndCamera, .layer): return "The screen goes over the video from \(at), full frame, with your camera as a bubble on top."
+        case (.phoneAndCamera, .scene): return "The phone's screen goes into the video at \(at), in the middle over a background, with your camera in a circle on the right."
+        case (.phoneAndCamera, .layer): return "The phone's screen goes over the video from \(at), in the middle, with your camera in a circle on the right."
         case (.screenOnly, .scene): return "The screen goes into the video at the playhead (\(at)); the rest moves later."
         case (.screenOnly, .layer): return "The screen goes over the video from \(at), full frame."
         case (.voice, _): return "Goes on a \"Voiceover\" sound layer from the playhead (\(at)); the video's timing doesn't change. Stop (⌘⇧R) when you're done."

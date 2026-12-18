@@ -95,11 +95,13 @@ extension Recordings {
 // MARK: - A Screen & Camera take's words come from its camera
 
 extension Recordings {
-    /// The camera file recorded with a screen take ("Take 7 camera" for "Take 7 screen"): the
+    /// The camera file recorded with a screen or phone take ("Take 7 camera" for "Take 7 screen"): the
     /// microphone is in it, so it's what the take's words are heard in. nil for other files.
     public static func voiceFile(for take: SourceMedia, in project: Project) -> SourceMedia? {
-        guard take.kind == .screen, case .recorded = take.location, take.name.hasSuffix(" screen") else { return nil }
-        let camera = String(take.name.dropLast(" screen".count)) + " camera"
+        // "Take 7 screen" (Screen & Camera) or "Take 7 phone" (Phone & Camera).
+        guard take.kind == .screen, case .recorded = take.location,
+              let suffix = [" screen", " phone"].first(where: { take.name.hasSuffix($0) }) else { return nil }
+        let camera = String(take.name.dropLast(suffix.count)) + " camera"
         return project.sources.first { s in
             if case .recorded = s.location { s.name == camera && s.id != take.id } else { false }
         }

@@ -574,6 +574,7 @@ struct TakeRow: View {
         switch take.mode {
         case .camera: "person.crop.rectangle"
         case .screenAndCamera: "rectangle.inset.bottomright.filled"
+        case .phoneAndCamera: "iphone"
         case .screenOnly: "display"
         case .voice: "mic"
         }

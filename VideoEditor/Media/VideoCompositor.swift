@@ -124,12 +124,15 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
                 return black
             }
             let (zoom, focus) = p.framing(at: time)
+            let fit = p.fitsOddShape && Self.oddShape(source.extent.size, canvas: canvas)
             var framed = Self.fill(source, canvas: canvas, zoom: zoom,
                                    center: CGPoint(x: p.zoom?.centerX ?? 0.5, y: p.zoom?.centerY ?? 0.5), focus: focus,
-                                   cropX: p.cropX(at: time), fit: p.fitsOddShape && Self.oddShape(source.extent.size, canvas: canvas))
+                                   cropX: p.cropX(at: time), fit: fit)
             // Colour after framing: per pixel, so cheaper at the frame's size than the source's.
             if let color = p.color { framed = Self.adjust(framed, color) }
-            return framed.composited(over: black)
+            // Shown whole (a phone's screen): its background shows around it (REC-012).
+            let behind = fit ? SceneBackdrop.image(p.background ?? .black, picture: source, canvas: canvas) : black
+            return framed.composited(over: behind)
         }
 
         var image = picture(instruction?.main)
