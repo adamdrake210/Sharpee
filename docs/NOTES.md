@@ -824,7 +824,6 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
   scenes' sound ("The C1 Plan"). Layer sounds now get their own track per sound file, reused
   only by later items from the same file (`SceneAudioTracksTests`).
 
-
 ## The project's Media as a grid (2026-12-19)
 
 - The library grid became `MediaTileGrid`, fed `GridTile`s, so the library and the project's
