@@ -31,7 +31,8 @@ struct SceneInspector: View {
                     if let source, source.kind.canBlurBackground { blurSection }
                     if let source, !source.isBlank, source.kind != .audio { ColourSection(session: session, segment: segment) }
                     audioSection
-                    if let source, !source.isBlank, source.kind != .image { VoiceSection(session: session, source: source) }
+                    // (Not on a phone's screen: its sound is the app's; the voice is the camera's.)
+                    if let source, !source.isBlank, source.kind != .image, !isPhone { VoiceSection(session: session, source: source) }
                     if let source, !source.isBlank, source.kind != .image, source.kind != .audio {
                         SyncSection(session: session, source: source)
                     }
@@ -144,8 +145,11 @@ struct SceneInspector: View {
 
     // MARK: Audio
 
+    /// A Phone & Camera take's phone: its sound is the app's, and the voice is on the camera layer.
+    private var isPhone: Bool { source.map(EditorSession.isPhoneTake) ?? false }
+
     private var audioSection: some View {
-        return InspectorSection(title: "Audio") {
+        return InspectorSection(title: isPhone ? "Phone sound" : "Audio") {
             VolumeRow(saved: segment.volume ?? 1, muteHelp: "Mute this scene", unmuteHelp: "Unmute this scene") {
                 session.setSceneVolume(segment.id, $0)
             }
@@ -155,7 +159,8 @@ struct SceneInspector: View {
                     .font(.system(size: 11)).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("The recording's sound in this scene. Sounds and music on layers keep their own level.")
+            Text(isPhone ? "The phone's own sound (the app's) in this scene. Your voice is on the camera layer and keeps its level."
+                         : "The recording's sound in this scene. Sounds and music on layers keep their own level.")
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
             if session.resolved.sceneStarts.count > 0 {

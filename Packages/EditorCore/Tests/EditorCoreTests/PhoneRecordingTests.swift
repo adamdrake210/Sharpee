@@ -30,6 +30,28 @@ import Testing
         #expect(bubble.volume == nil)                                             // the microphone plays
     }
 
+    /// 2026-12-18: the phone's sound (Duolingo) came in much louder than the voice. The
+    /// recorder's "In the video" level is the phone's volume from the start, scene or layer.
+    @Test func thePhoneSoundGoesInAtTheChosenLevel() throws {
+        var (p, vid, _) = makeSimpleProject()
+        let phone = phone(), camera = camera()
+        for op in Recordings.placePhoneAndCamera(phone: phone, camera: camera, placement: .scene, sound: .keepScene,
+                                                 at: 6, video: vid, project: p, phoneVolume: 0.4) { try p.apply(op) }
+        #expect(p.videos[0].spine.filter { $0.source == phone.id }.allSatisfy { $0.volume == 0.4 })
+        let bubble = try #require(p.videos[0].layers.flatMap(\.items).first { if case .media(camera.id, _) = $0.content { true } else { false } })
+        #expect(bubble.volume == nil)                                             // the voice stays at 100%
+        // On a layer: the phone item's volume.
+        var (q, vid2, _) = makeSimpleProject()
+        for op in Recordings.placePhoneAndCamera(phone: phone, camera: camera, placement: .layer, sound: .both,
+                                                 at: 2, video: vid2, project: q, phoneVolume: 0.25) { try q.apply(op) }
+        let item = try #require(q.videos[0].layers.flatMap(\.items).first { if case .media(phone.id, _) = $0.content { true } else { false } })
+        #expect(item.volume == 0.25)
+        // At 100%, nothing extra.
+        let full = Recordings.placePhoneAndCamera(phone: phone, camera: camera, placement: .scene, sound: .keepScene,
+                                                  at: 0, video: vid, project: p)
+        #expect(!full.contains { if case .setSceneVolume = $0 { true } else { false } })
+    }
+
     @Test func aBackgroundAlreadyChosenIsKept() throws {
         var (p, vid, _) = makeSimpleProject()
         try p.apply(.setBackground(vid, .colour("#112233")))

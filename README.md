@@ -403,7 +403,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   the phone's screen goes in the middle of the frame over a **background**, and your camera in a
   **circle with a green ring** on the right (the "Phone + circle" layout; change it, or save
   your own layout with that name, in Library ▸ Layouts). The words come from your microphone;
-  the phone's sound plays with it (turn it down with the scene's Audio slider). The background
+  the phone's sound plays with it. The phone goes **silent** while it's plugged in and
+  recorded (its sound comes to the Mac), so the recorder plays it on the Mac (**Hear the phone
+  on this Mac**, on to start; wear headphones so the microphone doesn't hear it too) and shows a
+  **Phone sound** meter and a
+  level for it in the video (50% to start; keep the meter below your microphone's). Change it
+  afterwards with the phone scene's **Phone sound** slider in the inspector. The background
   is per video, in the scene inspector's **Background** section: Paper (default), Blurred
   picture, Black or a Colour; it shows around any phone's screen or narrow window recording.
   Any camera bubble can have a ring: inspector ▸ Layout ▸ **Ring**, with a colour.

@@ -39,6 +39,30 @@ struct RecorderPanel: View {
         .onDisappear { recorder.close() }
     }
 
+    /// Phone & Camera: how loud the phone's sound is coming in, and how loud it goes into the
+    /// video. The phone itself goes quiet while it's plugged in and recorded.
+    private var phoneSoundRow: some View {
+        @Bindable var recorder = recorder
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Phone sound").font(.system(size: 12))
+                Slider(value: $recorder.phoneVolume, in: 0...1)
+                    .controlSize(.small)
+                    .frame(width: 110)
+                    .help("How loud the phone's sound goes into the video. Change it later with the phone scene's Phone sound slider.")
+                Text("\(Int((recorder.phoneVolume * 100).rounded()))%")
+                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                LevelMeter(level: recorder.phoneLevelInVideo, label: "The phone's sound, at the level it will have in the video")
+                    .frame(width: 90, height: 8)
+            }
+            Toggle("Hear the phone on this Mac", isOn: $recorder.hearPhone)
+                .font(.system(size: 12))
+                .help("The phone goes silent while it's recorded; this plays its sound on the Mac instead")
+            Text("The phone is silent while it's recorded: its sound comes to the Mac instead. Wear headphones, or the microphone hears it too. Keep the phone's meter below your microphone's so your voice stays on top.")
+                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     // MARK: Preview with countdown / recording overlay
 
     private var preview: some View {
@@ -220,6 +244,7 @@ struct RecorderPanel: View {
                 }
                 Text("Its screen and its sound (the app's) are recorded; talk over it with the microphone. Turn on Do Not Disturb on the phone so notifications don't show.")
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                phoneSoundRow
             }
             if recorder.mode.usesCamera {
                 Picker("Camera", selection: $recorder.cameraID) {
@@ -462,6 +487,7 @@ struct CameraPreview: NSViewRepresentable {
 /// A small bar showing the microphone level (green, then orange near the top).
 struct LevelMeter: View {
     let level: Float       // dB
+    var label = "Microphone level"
 
     var body: some View {
         GeometryReader { geo in
@@ -471,6 +497,6 @@ struct LevelMeter: View {
                 Capsule().fill(level > -6 ? Color.orange : Color.green).frame(width: geo.size.width * fraction)
             }
         }
-        .help("Microphone level")
+        .help(label)
     }
 }
