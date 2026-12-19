@@ -361,7 +361,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Right-click ▸ **Rename…** to give a take a name ("Intro" instead of "Take 3"): its recordings
   in the project (Media, the timeline) take the name too ("Intro camera"), as one undoable edit.
   The files keep their names; the names live in `recordings/take-names.json`.
-- **Adding a take (or any project file) again:** in the sidebar's **Media** list, right-click it
+- **The project's Media** (sidebar ▸ This project) is a grid like the library's: newest first,
+  the 10 newest then **Show all**, a **Search media** box (over 10 files), hover to play muted,
+  click for a preview with sound, a bar while a 4K file's preview copy is being made. Phone
+  recordings show whole, on black. Sounds aren't in it (they're on the timeline's layers).
+- **Adding a take (or any project file) again:** in the sidebar's **Media** grid, right-click it
   ▸ **Add to Timeline ▸ As a New Scene at the Playhead** (at the nearest scene boundary or word
   start, never mid-word) or **On a Layer at the Playhead**. Or drag it onto the timeline: onto
   the scenes for a new scene, above them for a layer. It's the same file, with its transcript.

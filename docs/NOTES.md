@@ -824,3 +824,16 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
   scenes' sound ("The C1 Plan"). Layer sounds now get their own track per sound file, reused
   only by later items from the same file (`SceneAudioTracksTests`).
 
+
+## The project's Media as a grid (2026-12-19)
+
+- The library grid became `MediaTileGrid`, fed `GridTile`s, so the library and the project's
+  Media share one grid (search, Show all, hover-play, preview, the one right-click menu).
+  `MediaGridFilter` (was `LibraryGridFilter`) sorts anything with a name and an "added" date.
+- A project source has no "added" date; its place in `project.sources` stands in (imports and
+  takes are appended, so the last is the newest).
+- Thumbnails for project files come from `MediaThumbnails` (made once per file, on first show);
+  the library still makes its own, with the same helpers.
+- A tall picture (a phone recording) made its tile taller: `.aspectRatio(.fill)` inside a
+  ZStack sizes the stack to the image. The tile is now a 16:9 black box with the picture as an
+  overlay, clipped; upright pictures (and their hover video) are shown whole, not cropped.

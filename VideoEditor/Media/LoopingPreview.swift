@@ -6,6 +6,8 @@ import AVFoundation
 /// replays it seamlessly; the player stops when the view goes away.
 struct LoopingPreview: NSViewRepresentable {
     let url: URL
+    /// Fill the frame (cropping the edges); false shows the whole picture (an upright phone recording).
+    var fill = true
 
     func makeNSView(context: Context) -> PreviewView {
         let view = PreviewView()
@@ -13,7 +15,7 @@ struct LoopingPreview: NSViewRepresentable {
         player.isMuted = true
         context.coordinator.looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspectFill
+        view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         player.play()
         return view
     }
