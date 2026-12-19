@@ -361,6 +361,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   Right-click ▸ **Rename…** to give a take a name ("Intro" instead of "Take 3"): its recordings
   in the project (Media, the timeline) take the name too ("Intro camera"), as one undoable edit.
   The files keep their names; the names live in `recordings/take-names.json`.
+- **Every sidebar section is a grid** of small tiles (except Videos and Markers): **Takes**
+  (thumbnail, length, a **Not used** / **In …** badge; click to go to it in the video, or to
+  preview it if it isn't in this one), **Sounds & music** (click to listen), **Combos**
+  (double-click to insert; ⌃1… in the corner), **Title styles**, **Caption styles**, **Text
+  animations** and **Layouts** (click to use; the star is the default). Right-click a tile for
+  its menu.
 - **The project's Media** (sidebar ▸ This project) is a grid like the library's: newest first,
   the 10 newest then **Show all**, a **Search media** box (over 10 files), hover to play muted,
   click for a preview with sound, a bar while a 4K file's preview copy is being made. Phone

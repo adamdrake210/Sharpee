@@ -108,4 +108,45 @@ struct LibraryGridTests {
         let image = ProjectMediaGrid.tile(for: source("logo.png", .image), order: 0, url: URL(fileURLWithPath: "/m/logo.png"), thumbnail: nil)
         #expect(!image.isVideo && image.corner == nil)
     }
+
+    // MARK: The other sections as grids (2026-12-19, Adam: "grid layout is much better, can we
+    // do it for Takes, Sounds and music, Combos, Title styles, Caption styles and layouts…")
+
+    private func take(_ n: Int, _ mode: Recorder.Mode = .camera) -> Take {
+        Take(name: "Take \(n)", title: "Take \(n)", mode: mode, files: [URL(fileURLWithPath: "/r/Take \(n) camera.mov")],
+             computerSound: nil, date: Date(timeIntervalSince1970: Double(n) * 3600))
+    }
+
+    @Test func takesShowNewestFirstAndSayWhereTheyreUsed() {
+        let tiles = (1...12).map {
+            TakesGrid.tile(for: take($0), usedIn: $0 == 12 ? ["Duolingo"] : [], here: $0 == 12, thumbnail: nil, length: 33)
+        }
+        let (shown, more) = MediaGridFilter.shown(tiles, search: "", showAll: false)
+        #expect(shown.map(\.name).prefix(2) == ["Take 12", "Take 11"])
+        #expect(more == 2)
+        #expect(shown[0].badge == nil)                         // in the open video: no badge
+        #expect(shown[1].badge == "Not used" && shown[1].warning)
+        #expect(shown[0].corner == "0:33")
+        let elsewhere = TakesGrid.tile(for: take(3), usedIn: ["Short 1"], here: false, thumbnail: nil, length: nil)
+        #expect(elsewhere.badge == "In Short 1" && !elsewhere.warning)
+        #expect(elsewhere.help.contains("Not in this video"))
+    }
+
+    /// A voice take and a library sound are sounds: they don't play on hover, a click plays them.
+    @Test func soundsAreTilesThatPlayWhenClicked() {
+        let voice = TakesGrid.tile(for: take(1, .voice), usedIn: [], here: false, thumbnail: nil, length: 5)
+        #expect(voice.isSound && !voice.isVideo && voice.playable)
+        let music = MediaLibrary.Entry(url: URL(fileURLWithPath: "/lib/Nitro Thrills.mp3"), kind: .audio)
+        let tile = LibraryMediaGrid.tile(music, thumbnail: nil, details: "0:36")
+        #expect(tile.isSound && tile.corner == "0:36" && tile.symbol == "music.note")
+        #expect(tile.help.contains("Click to listen"))
+    }
+
+    /// Styles are told apart by name: right-click finds the one under the pointer.
+    @Test func aStyleTileIsFoundByName() {
+        let styles = CameraLayoutLibrary.all.map { Named($0) }
+        guard let second = styles.dropFirst().first else { return }
+        #expect(MediaGridFilter.menuTarget(hovered: second.id, in: styles)?.name == second.name)
+        #expect(MediaGridFilter.menuTarget(hovered: nil, in: styles) == nil)
+    }
 }

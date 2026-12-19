@@ -836,3 +836,18 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
 - A tall picture (a phone recording) made its tile taller: `.aspectRatio(.fill)` inside a
   ZStack sizes the stack to the image. The tile is now a 16:9 black box with the picture as an
   overlay, clipped; upright pictures (and their hover video) are shown whole, not cropped.
+
+## The rest of the sidebar as grids (2026-12-19)
+
+- Takes reuse the media grid (`MediaTileGrid`), with a click action (`onTap`, which returns
+  false to fall back to the preview: a take that isn't in this video previews instead of
+  seeking) and a badge ("Not used" in orange, "In Short 1"). Their lengths come from
+  `MediaThumbnails.lengths`; the take's rename prompt moved to the grid, since tiles have no
+  menu of their own.
+- Sounds use the library grid with `isSound`: no hover-play (muted sound is nothing), a click
+  opens the preview player, which plays it.
+- Combos, styles, animations and layouts use `SidebarTileGrid`: a 16:9 box with a picture, the
+  name, a star for the default. Same rule as the media grids: one `.contextMenu` on the grid
+  for the hovered tile. Styles are identified by name (`Named`).
+- Combos keep double-click to insert. `.onTapGesture(count: 2)` goes before the single-tap one,
+  or the single tap wins.

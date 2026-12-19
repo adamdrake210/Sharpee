@@ -175,48 +175,6 @@ struct LayoutSection: View {
     }
 }
 
-/// A layout in the library: a small picture of it, its name and what it is, and a star if new
-/// recordings get it. Click to use it on the selected camera (or the one at the playhead).
-struct CameraLayoutRow: View {
-    let session: EditorSession
-    let layout: CameraLayout
-
-    var body: some View {
-        let _ = session.libraryVersion
-        let isDefault = CameraLayoutLibrary.isDefault(layout.name)
-        HStack(spacing: 8) {
-            LayoutDiagram(layout: layout).frame(width: 48, height: 27)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(layout.name).font(.system(size: 12)).lineLimit(1)
-                Text(layout.summary).font(.system(size: 10.5)).foregroundStyle(Color(Theme.secondaryLabel)).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if isDefault {
-                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow).help("New recordings get this layout")
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { use() }
-        .help("Click to use it on the selected camera, or the camera bubble at the playhead")
-        .contextMenu {
-            Button("Use on Camera") { use() }
-            Button("Use for New Recordings") { CameraLayoutLibrary.setDefault(layout.name); session.libraryVersion += 1 }
-                .disabled(isDefault)
-            if CameraLayoutLibrary.isSaved(layout.name) {
-                Divider()
-                Button(CameraLayout.builtIn(named: layout.name) != nil ? "Restore Built-in Layout" : "Delete Layout", role: .destructive) {
-                    CameraLayoutLibrary.delete(layout.name); session.libraryVersion += 1
-                }
-            }
-        }
-    }
-
-    private func use() {
-        if session.applyLayout(layout) == 0, session.layoutTargets.isEmpty {
-            session.lastError = "Select a camera on a layer, or put the playhead where a camera bubble shows, then click the layout."
-        }
-    }
-}
 
 /// A tiny 16:9 frame: the screen in grey and where the camera goes.
 struct LayoutDiagram: View {

@@ -55,6 +55,11 @@ struct GridTile: Identifiable, GridSortable {
     /// 0 bytes: a copy or download that never finished.
     var isEmpty = false
     var help = ""
+    /// A sound (no picture): it doesn't play on hover; its preview plays it.
+    var isSound = false
+    /// A small label at the top left ("Not used"); orange if `warning`.
+    var badge: String?
+    var warning = false
     /// Hover-play and preview need a file with something in it.
     var playable: Bool { url != nil && !isEmpty }
 }
@@ -72,6 +77,8 @@ struct MediaTileGrid<MenuItems: View>: View {
     /// Shown when there are no tiles at all.
     let emptyText: String
     /// The right-click menu for a tile; the second argument opens its preview.
+    /// What a click does; it returns false to open the preview instead (nil: always the preview).
+    var onTap: ((GridTile) -> Bool)?
     @ViewBuilder let menu: (GridTile, @escaping () -> Void) -> MenuItems
     @State private var search = ""
     @State private var showAll = false
@@ -95,7 +102,7 @@ struct MediaTileGrid<MenuItems: View>: View {
             // Adaptive columns: two in a narrow sidebar, three when it's wide.
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], alignment: .leading, spacing: 10) {
                 ForEach(shown) { tile in
-                    MediaTile(tile: tile, hovering: hovered == tile.id,
+                    MediaTile(tile: tile, hovering: hovered == tile.id, onTap: onTap.map { tap in { tap(tile) } },
                               previewing: Binding(get: { previewing == tile.id },
                                                   set: { previewing = $0 ? tile.id : nil })) { inside in
                         if inside { hovered = tile.id } else if hovered == tile.id { hovered = nil }
@@ -139,7 +146,7 @@ struct MediaTileGrid<MenuItems: View>: View {
     }
 }
 
-/// The library's videos or images as a grid.
+/// The library's videos, images or sounds as a grid.
 struct LibraryMediaGrid: View {
     let session: EditorSession
     let kind: MediaLibrary.Kind
@@ -148,7 +155,7 @@ struct LibraryMediaGrid: View {
 
     var body: some View {
         let entries = library.entries.filter { $0.kind == kind }
-        MediaTileGrid(tiles: entries.map(tile), sidebarSearch: sidebarSearch, noun: kind.title.lowercased(),
+        MediaTileGrid(tiles: entries.map { Self.tile($0, thumbnail: library.thumbnails[$0.url], details: library.details[$0.url]) }, sidebarSearch: sidebarSearch, noun: kind.title.lowercased(),
                       emptyText: "Drop files here, or click +") { tile, preview in
             if let entry = entries.first(where: { $0.url.path == tile.id }) {
                 InsertIntoTimelineMenu(session: session, entry: entry)
@@ -160,13 +167,17 @@ struct LibraryMediaGrid: View {
         }
     }
 
-    private func tile(_ entry: MediaLibrary.Entry) -> GridTile {
+    /// A library file as a tile; `details` is its length ("0:06") or size ("1920×1080").
+    static func tile(_ entry: MediaLibrary.Entry, thumbnail: NSImage?, details: String?) -> GridTile {
         GridTile(id: entry.url.path, name: entry.name, url: entry.url, isVideo: entry.kind == .video,
-                 added: entry.added, symbol: entry.kind.symbol, thumbnail: library.thumbnails[entry.url],
-                 corner: entry.kind == .video ? library.details[entry.url] : nil, isEmpty: entry.isEmpty,
+                 added: entry.added, symbol: entry.kind.symbol, thumbnail: thumbnail,
+                 corner: entry.kind != .image ? details : nil, isEmpty: entry.isEmpty,
                  help: entry.isEmpty
                     ? "This file is empty: its copy or download never finished. Move it to the Trash and add the original again."
-                    : "\(entry.name). Click to preview; drag onto the timeline: onto a scene or between scenes to make it a scene, above the scenes to put it on a layer.")
+                    : entry.kind == .audio
+                    ? "\(entry.name). Click to listen; drag onto the timeline to put it on a layer."
+                    : "\(entry.name). Click to preview; drag onto the timeline: onto a scene or between scenes to make it a scene, above the scenes to put it on a layer.",
+                 isSound: entry.kind == .audio)
     }
 }
 
@@ -247,6 +258,8 @@ struct ProjectMediaGrid: View {
 struct MediaTile: View {
     let tile: GridTile
     let hovering: Bool
+    /// What a click does; it returns false to open the preview instead (nil: always the preview).
+    var onTap: (() -> Bool)?
     @Binding var previewing: Bool
     let onHover: (Bool) -> Void
 
@@ -260,9 +273,12 @@ struct MediaTile: View {
         }
         .contentShape(Rectangle())
         .onHover(perform: onHover)
-        .onTapGesture { if tile.playable { previewing = true } }
+        .onTapGesture {
+            if let onTap, onTap() { return }
+            if tile.playable { previewing = true }
+        }
         .popover(isPresented: $previewing, arrowEdge: .trailing) {
-            if let url = tile.url { MediaPreview(url: url, name: tile.name, isVideo: tile.isVideo, details: tile.corner) }
+            if let url = tile.url { MediaPreview(url: url, name: tile.name, isVideo: tile.isVideo || tile.isSound, details: tile.corner) }
         }
         .help(tile.help)
         // Dragged as a file URL, which the timeline (an AppKit view) accepts.
@@ -288,7 +304,7 @@ struct MediaTile: View {
             }
             .overlay {
                 // The video plays while the pointer is on it (like Insert B-roll's results).
-                if hovering, tile.isVideo, tile.playable, !previewing, let url = tile.url {
+                if hovering, tile.isVideo, !tile.isSound, tile.playable, !previewing, let url = tile.url {
                     LoopingPreview(url: url, fill: !upright)
                 }
             }
@@ -299,6 +315,16 @@ struct MediaTile: View {
                     .font(.system(size: 9.5, design: .monospaced))
                     .padding(.horizontal, 3).padding(.vertical, 1)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
+                    .foregroundStyle(.white)
+                    .padding(3)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let badge = tile.badge {
+                Text(badge)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .padding(.horizontal, 3).padding(.vertical, 1)
+                    .background((tile.warning ? Color.orange : Color.black.opacity(0.6)), in: RoundedRectangle(cornerRadius: 3))
                     .foregroundStyle(.white)
                     .padding(3)
             }

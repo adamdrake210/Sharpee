@@ -83,44 +83,6 @@ struct ComboPalette: View {
     }
 }
 
-/// A combo in the library sidebar: name, what's in it, its ⌃ hotkey. Double-click (or the
-/// menu) inserts it; right-click to rename, duplicate, update or delete it.
-struct ComboRow: View {
-    let session: EditorSession
-    let combo: Combo
-    private let store = ComboStore.shared
-
-    var body: some View {
-        let highlighted = session.selectedItem?.item.comboName == combo.name
-        HStack {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(combo.name).lineLimit(1)
-                Text(combo.summary).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-            }
-            Spacer()
-            if let n = store.hotkey(for: combo.id) {
-                Text("⌃\(n)").foregroundStyle(Color(Theme.secondaryLabel)).font(.system(size: 11))
-            }
-        }
-        .padding(.vertical, 3)
-        .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 5).fill(highlighted ? Color(Theme.fieldFill) : .clear))
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { session.insertCombo(combo.id) }
-        .help("Double-click to insert at the playhead (or over the selected words)")
-        .contextMenu {
-            Button("Insert") { session.insertCombo(combo.id) }
-            Divider()
-            Button("Rename…") { session.comboPrompt = .rename(combo.id, name: combo.name) }
-            Button("Duplicate") { store.duplicate(combo.id) }
-            Button("Replace with Selected Items") { session.replaceCombo(combo.id) }
-                .disabled(!session.canCopyItems)
-            Button("Move to Top (⌃1)") { store.moveToTop(combo.id) }
-            Divider()
-            Button("Delete") { store.delete(combo.id) }
-        }
-    }
-}
 
 extension View {
     /// The name prompt for Save as Combo and Rename (FLOW-001).

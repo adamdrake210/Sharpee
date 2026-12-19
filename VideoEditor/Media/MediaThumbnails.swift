@@ -14,11 +14,21 @@ final class MediaThumbnails {
     /// Files already asked for (made, being made, or unreadable), so each is read only once.
     @ObservationIgnored private var asked: Set<URL> = []
 
-    /// Makes the thumbnail for a file if it hasn't been asked for yet.
+    /// file → its length in seconds (videos and sounds).
+    private(set) var lengths: [URL: Double] = [:]
+
+    /// Makes the thumbnail for a file (and finds a video's or sound's length) if it hasn't
+    /// been asked for yet.
     func load(_ url: URL, isVideo: Bool) async {
         guard asked.insert(url).inserted else { return }
-        let image = isVideo ? await Self.videoFrame(of: url) : Self.imageThumbnail(of: url).image
-        if let image { images[url] = image }
+        guard isVideo else {
+            if let image = Self.imageThumbnail(of: url).image { images[url] = image }
+            return
+        }
+        let seconds = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
+        if seconds.isFinite, seconds > 0 { lengths[url] = seconds }
+        // (A sound-only file has no picture: no thumbnail, just the length.)
+        if let image = await Self.videoFrame(of: url, seconds: seconds) { images[url] = image }
     }
 
     /// A small copy of a photo, and its size ("1920×1080"). ImageIO makes the thumbnail
