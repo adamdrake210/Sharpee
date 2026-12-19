@@ -851,3 +851,26 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
   for the hovered tile. Styles are identified by name (`Named`).
 - Combos keep double-click to insert. `.onTapGesture(count: 2)` goes before the single-tap one,
   or the single tap wins.
+
+## Subtitles in other languages on export (2026-12-19)
+
+- Before: the only extra .srt files came from translated captions items in the video, so an
+  English video with no Czech captions could only export English.
+- Now the Export popover ticks languages (Czech, English, then the five most spoken: Mandarin,
+  Hindi, Spanish, French; English counts once). `SubtitleLanguage` lives in EditorCore,
+  separate from `Language` (the transcript's cs/en tags), so adding a subtitle language doesn't
+  touch the transcript model.
+- `Subtitles.translatedCues` reuses the spoken cues' times: each sentence's translation is
+  split over the cues that sentence has (`CaptionCues.split`, as translated captions do), so
+  the files line up cue for cue. A sentence with no translation keeps its spoken words.
+- The translation runs in a detached task alongside the video and is awaited after it; a
+  failure keeps the video and reports "The video was exported, but the translated subtitles
+  weren't: …". `ExportJob.translatingSubtitles` shows "Translating the subtitles…" if the video
+  finishes first.
+- Swift 6 gotcha: a `defer { self?.x = … }` (or `withTaskCancellationHandler`) inside the export
+  task made the compiler call the progress closure's `self` a data race ("task-isolated 'self'
+  is captured by a main actor-isolated closure"). Awaiting `task.result` and setting the flag
+  after avoided it; cancel stops the translation from `ExportJob.cancel()`.
+- Translations are kept in `<project>/cache/subtitles/<code>.json` (spoken sentence →
+  translation). Checked on a real 10-minute project: .cs.srt and .es.srt, 119 cues each, same
+  timings as the .srt; Czech sentences stay as spoken in the Czech file.

@@ -804,8 +804,11 @@ enum LaunchOptions {
             // …and for background blur's outlines.
             for _ in 0..<1800 where app.session.blurStillPreparing { try? await Task.sleep(for: .seconds(1)) }
             let codec = ExportCodec(rawValue: defaults.string(forKey: "exportCodec") ?? "") ?? .h264
+            // -exportSubtitleLanguages cs,es: translated subtitle files too.
+            let languages = (defaults.string(forKey: "exportSubtitleLanguages") ?? "").split(separator: ",")
+                .compactMap { SubtitleLanguage.choice(String($0)) }
             app.session.export(to: URL(fileURLWithPath: (path as NSString).expandingTildeInPath),
-                               codec: codec, subtitles: true)
+                               codec: codec, subtitles: true, languages: languages)
         }
     }
 

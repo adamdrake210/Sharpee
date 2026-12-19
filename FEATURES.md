@@ -131,7 +131,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Captions box width** — drag the dashed box's side handles or Look ▸ Box width (15–100%), saved with the style. `VideoEditor/CaptionInspector.swift`, `VideoEditor/PreviewOverlays.swift`
 - **Resize captions coverage** — drag a captions block's start or end; snaps to words. `VideoEditor/TimelineView.swift`
 - **Voiceover captions** — with Words from: Voiceover, captions follow the voiceover's words (also in the .srt). `EditorCore/Captions.swift`, `EditorCore/TranscriptLayer.swift`
-- **SRT files** — export can write `.srt` from the edited transcript, plus `<name>.en.srt` for English subtitles [CAP-006]. `EditorCore/Subtitles.swift`, `VideoEditor/ExportPanel.swift`
+- **SRT files** — export can write `.srt` from the edited transcript (as spoken), plus `<name>.<code>.srt` in each ticked language (Czech, English, Mandarin, Hindi, Spanish, French), translated by Claude alongside the export and kept in `cache/subtitles/`; agents: export_video `subtitle_languages` [CAP-006, CAP-007]. `EditorCore/Subtitles.swift`, `VideoEditor/Media/SubtitleTranslations.swift`, `VideoEditor/ExportPanel.swift`
 
 ## Effects (zoom, Ken Burns, blur, colour, green screen, transitions)
 

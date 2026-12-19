@@ -104,7 +104,9 @@ enum AgentTools {
                  properties: ["video": string("The video to export, by name (default: the open one; it's opened)"),
                               "file": string("Where to save it: a path ending in .mp4 or .mov (default: ~/Movies/<project> - <video>.mp4, numbered if taken)"),
                               "format": ["type": "string", "enum": ["h264", "hevc"], "description": "h264 plays everywhere (default); hevc makes smaller files"],
-                              "subtitles": ["type": "boolean", "description": "Also write a .srt from the transcript (default true)"]]),
+                              "subtitles": ["type": "boolean", "description": "Also write a .srt from the transcript (default true)"],
+                              "subtitle_languages": ["type": "array", "items": ["type": "string", "enum": SubtitleLanguage.choices.map(\.code)],
+                                                     "description": "Also write translated subtitles, one <name>.<code>.srt per language (e.g. [\"cs\"] for Czech), translated by Claude while the video exports. Default: the languages the video has translated captions in."]]),
             Tool(name: "get_export",
                  description: "How the open project's export is going: running (with progress 0–1), finished (the file and its size), or failed (why). With wait, waits up to that many seconds (at most 50) for it to finish before answering.",
                  properties: ["wait": number("Seconds to wait for the export to finish (default 0, at most 50)")]),
@@ -794,6 +796,15 @@ enum AgentTools {
 
     /// export_video: starts File ▸ Export without the panel.
     private static func exportVideo(_ args: [String: Any], session s: EditorSession) throws -> Any {
+        // Translated subtitles: checked first, so a wrong language is refused before anything starts.
+        var codes: [String]?
+        if let given = args["subtitle_languages"] as? [String] {
+            for code in given where SubtitleLanguage.choice(code) == nil {
+                throw Failure("Subtitles can be translated into \(SubtitleLanguage.choices.map { "\($0.code) (\($0.name))" }.joined(separator: ", ")), not \(code).")
+            }
+            if !given.isEmpty, APIKeyStore.key == nil { throw Failure(Translator.Failure.noKey.localizedDescription) }
+            codes = given
+        }
         if let name = args["video"] as? String {
             let video = try findVideo(name, in: s)
             if video.id != s.videoID { s.switchVideo(video.id) }
@@ -822,7 +833,10 @@ enum AgentTools {
             file = candidate
         }
         let codec: ExportCodec = (args["format"] as? String) == "hevc" ? .hevc : .h264
-        s.export(to: file, codec: codec, subtitles: (args["subtitles"] as? Bool) ?? true)
+        // Default: the languages the video has translated captions in (their files always came along).
+        let wanted = codes.map(Set.init) ?? SubtitleTranslations.captionLanguages(of: s.video)
+        let languages = SubtitleLanguage.choices.filter { wanted.contains($0.code) }
+        s.export(to: file, codec: codec, subtitles: (args["subtitles"] as? Bool) ?? true, languages: languages)
         guard s.exportJob.isRunning else { throw Failure(s.exportBlocker ?? "The export couldn't start.") }
         return ["started": true, "video": s.video.name, "file": file.path, "duration": round(s.resolved.duration),
                 "next": "Call get_export (e.g. with wait: 30) until it's finished."]

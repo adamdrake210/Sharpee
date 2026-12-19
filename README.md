@@ -144,10 +144,19 @@ directly from a terminal may not open a window):
 
 **File ▸ Export… (⌘E)** or the Export button: 1080p H.264 (or HEVC) at the first recording's
 frame rate, from the original files, through the same compositor as the preview, plus an
-optional `.srt` subtitle file from the edited transcript. Runs in the background (progress in
-the jobs indicator; Cancel in the Export popover). Captions are drawn into the video; if any
-captions are English or Czech subtitles, a `<name>.en.srt` / `<name>.cs.srt` is written too. Titles, videos and images
-on layers are exported too.
+optional `.srt` subtitle file from the edited transcript (in the language spoken). Runs in the
+background (progress in the jobs indicator; Cancel in the Export popover). Captions are drawn
+into the video. Titles, videos and images on layers are exported too.
+
+**Subtitles in other languages:** under **Subtitles files**, tick **Also translated into:**
+Czech, English, Chinese (Mandarin), Hindi, Spanish or French (the language the whole video is
+spoken in isn't offered again). Each ticked language gets a `<name>.<code>.srt` (`.cs.srt`,
+`.es.srt`…) with the same timings as the spoken one, translated by Claude while the video exports
+(needs the Anthropic API key in Settings ▸ API Keys; a few cents for a 10-minute video). The
+translations are kept in the project (`cache/subtitles/`), so exporting again only translates
+what changed, and sentences of translated captions aren't translated again. The ticks are
+remembered; Czech is ticked to start with. If the translation fails, the video is still saved
+and the error says why.
 
 **Loudness (AUD-006):** the meter in the toolbar shows how loud the edit is (integrated LUFS,
 EBU R128), measured from the final mix a few seconds after the last edit; click it for details.

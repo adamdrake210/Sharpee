@@ -17,16 +17,26 @@ final class ExportJob {
     @ObservationIgnored private(set) var file: URL?
     @ObservationIgnored private(set) var ended: (finished: Bool, error: String?)?
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// The translated subtitles being made (cancelled with the export).
+    @ObservationIgnored private var translation: Task<[String: String], Error>?
 
     var isRunning: Bool { progress != nil }
+    /// True once the video is done but the translated subtitles are still being made.
+    var translatingSubtitles = false
 
     /// Runs `exporter`, then writes the subtitle files next to the video. `failed` gets the
     /// message if it goes wrong (not when it's cancelled).
-    func start(_ exporter: Exporter, subtitles: String?, translated: [Language: String], failed: @escaping (String) -> Void) {
+    /// `translate` makes the subtitle files in other languages (code → SRT); it runs alongside
+    /// the video. If it fails the video is still kept, and `failed` says why.
+    func start(_ exporter: Exporter, subtitles: String?, translate: (@Sendable () async throws -> [String: String])? = nil,
+               failed: @escaping (String) -> Void) {
         let url = exporter.destination
         progress = 0
         file = url
         ended = nil
+        // The translation runs alongside the video (off the main thread: it's network calls).
+        let translating: Task<[String: String], Error>? = translate.map { make in Task.detached { try await make() } }
+        translation = translating
         task = Task { [weak self] in
             do {
                 try await exporter.run { p in
@@ -36,17 +46,33 @@ final class ExportJob {
                     try subtitles.write(to: url.deletingPathExtension().appendingPathExtension("srt"),
                                         atomically: true, encoding: .utf8)
                 }
-                for (language, srt) in translated {      // video.en.srt, video.cs.srt
-                    try srt.write(to: url.deletingPathExtension().appendingPathExtension("\(language.rawValue).srt"),
-                                  atomically: true, encoding: .utf8)
+                if let translating {
+                    do {
+                        self?.translatingSubtitles = true
+                        let result = await translating.result      // (Cancel stops it too: `cancel()`.)
+                        self?.translatingSubtitles = false
+                        let files = try result.get()
+                        try Task.checkCancellation()
+                        for (code, srt) in files {      // video.cs.srt, video.es.srt
+                            try srt.write(to: url.deletingPathExtension().appendingPathExtension("\(code).srt"),
+                                          atomically: true, encoding: .utf8)
+                        }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        if Task.isCancelled { throw CancellationError() }
+                        failed("The video was exported, but the translated subtitles weren't: \(error.localizedDescription)")
+                    }
                 }
                 self?.progress = nil
                 self?.finishedFile = url
                 self?.ended = (true, nil)
             } catch is CancellationError {
+                translating?.cancel()
                 self?.progress = nil
                 self?.ended = (false, "The export was cancelled.")
             } catch {
+                translating?.cancel()
                 self?.progress = nil
                 self?.ended = (false, error.localizedDescription)
                 failed(error.localizedDescription)
@@ -56,6 +82,7 @@ final class ExportJob {
 
     func cancel() {
         task?.cancel()
+        translation?.cancel()
         task = nil
         progress = nil
         if file != nil, ended == nil { ended = (false, "The export was cancelled.") }

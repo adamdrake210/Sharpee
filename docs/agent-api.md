@@ -222,7 +222,8 @@ name), then edit the copy, which it opens.
 **End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
 the video's `duration`.
 
-**Finish: export it.** `export_video` (optionally `video`, `file`, `format`), then
+**Finish: export it.** `export_video` (optionally `video`, `file`, `format`, and
+`subtitle_languages: ["cs"]` for a Czech `.cs.srt`), then
 `get_export` with `wait: 30` until `state` is `finished` (or `failed`, with why). A 1-minute
 Short takes about 10–20 s. Without `file` it goes to `~/Movies/<project> - <Short>.mp4`. Tell
 Adam the path.
@@ -340,6 +341,7 @@ Starts exporting a video of the open project to a movie file (1080p, from the or
 | `file` | string |  | Where to save it: a path ending in .mp4 or .mov (default: ~/Movies/<project> - <video>.mp4, numbered if taken) |
 | `format` | string |  | h264 plays everywhere (default); hevc makes smaller files: `h264` or `hevc` |
 | `subtitles` | boolean |  | Also write a .srt from the transcript (default true) |
+| `subtitle_languages` | array |  | Also write translated subtitles, one <name>.<code>.srt per language (e.g. ["cs"] for Czech), translated by Claude while the video exports. Default: the languages the video has translated captions in. Codes: `cs`, `en`, `zh`, `hi`, `es`, `fr` |
 
 ### `get_export`
 

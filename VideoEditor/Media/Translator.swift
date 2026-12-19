@@ -36,6 +36,13 @@ nonisolated struct Translator {
     @concurrent
     func translate(_ sentences: [CaptionSentence], into language: Language,
                    progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Result {
+        try await translate(sentences, intoNamed: language.name, progress: progress)
+    }
+
+    /// The same, into any language by name ("Spanish"), e.g. for subtitle files.
+    @concurrent
+    func translate(_ sentences: [CaptionSentence], intoNamed language: String,
+                   progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Result {
         var out: [String: String] = [:]
         var cost = 0.0
         let unique = Array(NSOrderedSet(array: sentences.map(\.text))) as! [String]
@@ -54,14 +61,14 @@ nonisolated struct Translator {
 
     // MARK: The API call
 
-    private func request(_ sentences: [String], into language: Language) async throws -> ([String], Double) {
+    private func request(_ sentences: [String], into language: String) async throws -> ([String], Double) {
         let numbered = sentences.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
         let prompt = """
         These are numbered sentences from the transcript of a YouTube video, in order. The speaker \
         talks in Czech, in English, or a mix of both. Translate each sentence into natural, spoken \
-        \(language.name) for subtitles: keep the meaning and the tone, keep it short enough to read, \
+        \(language) for subtitles: keep the meaning and the tone, keep it short enough to read, \
         and keep names as they are. The transcript comes from speech recognition, so if a word looks \
-        misheard, translate what was most likely said. A sentence already in \(language.name) is \
+        misheard, translate what was most likely said. A sentence already in \(language) is \
         returned unchanged. Return exactly one translation per input sentence, with the same numbers.
 
         \(numbered)
