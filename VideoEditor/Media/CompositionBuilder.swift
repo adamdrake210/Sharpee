@@ -39,9 +39,9 @@ nonisolated struct LoadedSource {
         var orientation = CGImagePropertyOrientation.up
         var frameDuration = CMTime(value: 1, timescale: 30)
         if let video {
-            let (transform, fps, minFrame) = try await video.load(.preferredTransform, .nominalFrameRate, .minFrameDuration)
+            let (transform, fps) = try await video.load(.preferredTransform, .nominalFrameRate)
             orientation = CGImagePropertyOrientation(transform: transform)
-            frameDuration = standardFrameDuration(fps: Double(fps)) ?? (minFrame.isValid && minFrame.seconds > 0 ? minFrame : frameDuration)
+            frameDuration = Self.frameDuration(fps: Double(fps))
         }
         var loaded = LoadedSource(asset: asset, video: video, audio: audio, orientation: orientation, frameDuration: frameDuration)
         if let video { loaded.videoRange = try await video.load(.timeRange) }
@@ -49,8 +49,19 @@ nonisolated struct LoadedSource {
         return loaded
     }
 
-    /// The file's frame rate is an average (e.g. 30.002 for joined iPhone clips), but the
-    /// composition needs the exact rate, so snap to the nearest standard one.
+    /// The frame length to use for a file whose average rate is `fps`: the nearest standard
+    /// rate, or else the rate rounded (at most 60). Never the file's shortest gap between two
+    /// frames: a take that lost pictures can have two frames 1/150 s apart, which once made
+    /// a 12-minute export 150 fps and 8 GB.
+    static func frameDuration(fps: Double) -> CMTime {
+        if let standard = standardFrameDuration(fps: fps) { return standard }
+        guard fps.isFinite, fps >= 1 else { return CMTime(value: 1, timescale: 30) }
+        return CMTime(value: 1, timescale: Int32(min(60, fps.rounded())))
+    }
+
+    /// The file's frame rate is an average (e.g. 30.002 for joined iPhone clips, or 29.43 for
+    /// a take that lost some pictures), but the composition needs the exact rate, so snap to
+    /// the nearest standard one when it's within 3%.
     static func standardFrameDuration(fps: Double) -> CMTime? {
         let standard: [(Double, CMTime)] = [
             (23.976, CMTime(value: 1001, timescale: 24000)), (24, CMTime(value: 1, timescale: 24)),
@@ -59,7 +70,7 @@ nonisolated struct LoadedSource {
             (59.94, CMTime(value: 1001, timescale: 60000)), (60, CMTime(value: 1, timescale: 60)),
         ]
         guard let best = standard.min(by: { abs($0.0 - fps) < abs($1.0 - fps) }),
-              abs(best.0 - fps) < 0.05 else { return nil }
+              abs(best.0 - fps) < best.0 * 0.03 else { return nil }
         return best.1
     }
 }

@@ -874,3 +874,13 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
 - Translations are kept in `<project>/cache/subtitles/<code>.json` (spoken sentence →
   translation). Checked on a real 10-minute project: .cs.srt and .es.srt, 119 cues each, same
   timings as the .srt; Czech sentences stay as spoken in the Czech file.
+
+## An 8 GB export at 150 fps (2026-12-19)
+
+- "Gotta Move Faster" (12 minutes, 1080p) exported at 7.7 GB: H.264 at 150 fps and 90 Mb/s.
+  The export takes its frame rate from the first recording. Its 4K take had lost some pictures
+  (the Osmo on USB 2), so it averaged 29.43 fps, outside the old ±0.05 snap. The fallback was
+  the track's `minFrameDuration`, which is the *shortest* gap between two frames (1/150 s).
+  The bit rate grows with the frame rate, so the file was 5× the size for duplicate frames.
+- Now `LoadedSource.frameDuration(fps:)` snaps to the nearest standard rate within 3%,
+  otherwise rounds the average (at most 60). `minFrameDuration` isn't used any more.
