@@ -297,15 +297,21 @@ final class EditorSession {
         return nil
     }
 
-    /// Exports the edited video to `url`, plus `<name>.srt` next to it if `subtitles`.
-    /// Runs in the background; editing carries on (the export uses the edit as it was).
-    func export(to url: URL, codec: ExportCodec, subtitles: Bool) {
+    /// Exports the edited video to `url`, plus `<name>.srt` next to it (as spoken) if
+    /// `subtitles`, and `<name>.<code>.srt` in each of `languages` (translated by Claude while
+    /// the video exports; CAP-006). Runs in the background; editing carries on (the export uses
+    /// the edit as it was).
+    func export(to url: URL, codec: ExportCodec, subtitles: Bool, languages: [SubtitleLanguage] = []) {
         guard exportBlocker == nil, var exporter = makeExporter(to: url, codec: codec) else { return }
         if youTubeLoudness { exporter.loudnessTarget = Self.loudnessTarget }
         let srt = subtitles ? Subtitles.srt(Subtitles.cues(project: project, video: video, resolved: resolved)) : nil
-        // English / Czech subtitles from translated captions (CAP-006: one file per language).
-        let translated = subtitles ? Subtitles.translatedFiles(project: project, video: video) : [:]
-        exportJob.start(exporter, subtitles: srt, translated: translated) { [weak self] in self?.lastError = $0 }
+        var translate: (@Sendable () async throws -> [String: String])?
+        if subtitles, !languages.isEmpty {
+            let (project, video, package, key) = (project, video, packageURL, APIKeyStore.key)
+            translate = { try await SubtitleTranslations.files(project: project, video: video, package: package,
+                                                               languages: languages, apiKey: key) }
+        }
+        exportJob.start(exporter, subtitles: srt, translate: translate) { [weak self] in self?.lastError = $0 }
     }
 
     /// An exporter for the open video as it is now (the files, cleaned-up voices, face paths,

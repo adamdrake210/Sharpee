@@ -184,6 +184,7 @@ public struct CaptionCue: Sendable, Hashable {
 public struct CaptionSentence: Sendable, Hashable {
     public var text: String
     public var language: Language
+    public init(text: String, language: Language) { self.text = text; self.language = language }
 }
 
 public enum CaptionCues {

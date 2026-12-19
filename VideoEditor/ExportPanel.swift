@@ -13,6 +13,8 @@ struct ExportPanel: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("ExportCodec", store: .app) private var codec = ExportCodec.h264.rawValue
     @AppStorage("ExportSubtitles", store: .app) private var subtitles = true
+    /// The languages ticked last time, as codes ("cs,es"). Czech to start with.
+    @AppStorage("ExportSubtitleLanguages", store: .app) private var languageCodes = "cs"
     @AppStorage("YouTubeLoudness", store: .app) private var youTubeReady = true
     @AppStorage("LoudnessTarget", store: .app) private var target = -14.0
 
@@ -21,7 +23,8 @@ struct ExportPanel: View {
             Text("Export").font(.headline)
             if let progress = session.exportJob.progress {
                 ProgressView(value: progress) {
-                    Text("Exporting… \(Int(progress * 100))%").font(.system(size: 12))
+                    Text(session.exportJob.translatingSubtitles ? "Translating the subtitles…"
+                         : "Exporting… \(Int(progress * 100))%").font(.system(size: 12))
                 }
                 HStack {
                     Spacer()
@@ -33,11 +36,8 @@ struct ExportPanel: View {
                 Picker("Format", selection: $codec) {
                     ForEach(ExportCodec.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
-                Toggle("Subtitles file (.srt) from the transcript", isOn: $subtitles)
-                if !translatedNames.isEmpty {
-                    Text("Plus \(translatedNames) from your translated subtitles.")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                }
+                Toggle("Subtitles files (.srt)", isOn: $subtitles)
+                if subtitles { subtitleLanguages.padding(.leading, 20) }
                 Toggle("Make YouTube-ready (\(LoudnessMeter.format(target)))", isOn: $youTubeReady)
                     .help("Brings the whole video to YouTube's loudness and keeps peaks under −1.5 dB")
                 if let blocker = session.exportBlocker {
@@ -61,16 +61,48 @@ struct ExportPanel: View {
         return fps.rounded() == fps ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps)
     }
 
-    /// "an English .en.srt and a Czech .cs.srt", for the languages the video has subtitles in.
-    private var translatedNames: String {
-        guard subtitles else { return "" }
-        let languages = Set(session.video.layers.flatMap(\.items).compactMap { item -> Language? in
-            if case .captions(let c) = item.content { return c.translateTo }
-            return nil
+    /// The spoken language (the .srt), then the languages to translate into (.cs.srt …).
+    private var subtitleLanguages: some View {
+        let spoken = Subtitles.spokenLanguages(project: session.project, video: session.video, resolved: session.resolved)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("In \(spoken.isEmpty ? "the spoken language" : spoken.map(\.name).joined(separator: " and ")), as spoken")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            Text("Also translated into:").font(.system(size: 12))
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
+                      alignment: .leading, spacing: 4) {
+                ForEach(Self.offered(spoken: spoken)) { language in
+                    Toggle(language.name, isOn: ticked(language))
+                        .toggleStyle(.checkbox).font(.system(size: 12))
+                }
+            }
+            Text(APIKeyStore.key == nil && !chosen(spoken: spoken).isEmpty
+                 ? "Translating needs your Anthropic API key (Settings ▸ API Keys)."
+                 : "Translated by Claude while the video exports, and kept: exporting again only translates what changed.")
+                .font(.system(size: 11))
+                .foregroundStyle(APIKeyStore.key == nil && !chosen(spoken: spoken).isEmpty ? Color.orange : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The languages to offer: all of them, except the one the whole video is spoken in.
+    static func offered(spoken: [Language]) -> [SubtitleLanguage] {
+        SubtitleLanguage.choices.filter { spoken.count != 1 || $0.spoken != spoken[0] }
+    }
+
+    /// The ticked languages that are on offer for this video.
+    private func chosen(spoken: [Language]) -> [SubtitleLanguage] {
+        let codes = Set(languageCodes.split(separator: ",").map(String.init))
+        return Self.offered(spoken: spoken).filter { codes.contains($0.code) }
+    }
+
+    private func ticked(_ language: SubtitleLanguage) -> Binding<Bool> {
+        Binding(get: {
+            languageCodes.split(separator: ",").contains(Substring(language.code))
+        }, set: { on in
+            var codes = languageCodes.split(separator: ",").map(String.init).filter { $0 != language.code }
+            if on { codes.append(language.code) }
+            languageCodes = codes.joined(separator: ",")
         })
-        return Language.allCases.filter(languages.contains)
-            .map { "\($0 == .en ? "an" : "a") \($0.name) .\($0.rawValue).srt" }
-            .joined(separator: " and ")
     }
 
     private func chooseFileAndExport() {
@@ -82,6 +114,8 @@ struct ExportPanel: View {
         panel.message = "Choose where to save the video."
         dismiss()
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        session.export(to: url, codec: ExportCodec(rawValue: codec) ?? .h264, subtitles: subtitles)
+        let spoken = Subtitles.spokenLanguages(project: session.project, video: session.video, resolved: session.resolved)
+        session.export(to: url, codec: ExportCodec(rawValue: codec) ?? .h264, subtitles: subtitles,
+                       languages: chosen(spoken: spoken))
     }
 }

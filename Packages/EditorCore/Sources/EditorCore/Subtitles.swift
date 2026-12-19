@@ -21,10 +21,22 @@ public enum Subtitles {
     public static let minDuration = 1.0
 
     public static func cues(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> [Cue] {
+        let words = spokenWords(project: project, video: video, resolved: resolved)
+        let groups = Self.groups(words.map { ($0.time, $0.word.text) }, maxCharacters: maxCharacters,
+                                 breakAfter: { words[$0].word.sentenceEnd })
+        let cues = groups.map { g in
+            Cue(time: TimeRange(words[g.first!].time.start, words[g.last!].time.end),
+                text: g.map { words[$0].word.text }.joined(separator: " "))
+        }
+        return lengthened(cues)
+    }
+
+    /// The words the subtitles are made of, in play order with their timeline times: the kept
+    /// words, or a voiceover's words (each once) if the video's speech comes from one.
+    static func spokenWords(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> [(time: TimeRange, word: Word)] {
         let resolved = resolved ?? ResolvedVideo(project: project, video: video)
         var words: [(time: TimeRange, word: Word)] = []
         if let layer = video.transcriptLayer {
-            // The video's speech comes from a voiceover: its words, each once.
             var seen: Set<WordID> = []
             for lw in resolved.layerWords(layer, project: project) where seen.insert(lw.word.id).inserted {
                 words.append((lw.time, lw.word))
@@ -34,18 +46,54 @@ public enum Subtitles {
                 if let t = resolved.wordTimes[id], let w = resolved.transcriptWord(id) { words.append((t, w)) }
             }
         }
-        let groups = Self.groups(words.map { ($0.time, $0.word.text) }, maxCharacters: maxCharacters,
-                                 breakAfter: { words[$0].word.sentenceEnd })
-        var cues = groups.map { g in
-            Cue(time: TimeRange(words[g.first!].time.start, words[g.last!].time.end),
-                text: g.map { words[$0].word.text }.joined(separator: " "))
-        }
-        // Short cues stay up a little longer, but never overlap the next one.
+        return words
+    }
+
+    /// Short cues stay up a little longer, but never overlap the next one.
+    static func lengthened(_ cues: [Cue]) -> [Cue] {
+        var cues = cues
         for i in cues.indices where cues[i].time.duration < minDuration {
             let limit = i + 1 < cues.count ? cues[i + 1].time.start : .infinity
             cues[i].time.end = min(cues[i].time.start + minDuration, limit)
         }
         return cues
+    }
+
+    // MARK: Subtitles in other languages
+
+    /// The languages spoken in the video, the most-spoken first (by words).
+    public static func spokenLanguages(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> [Language] {
+        let words = spokenWords(project: project, video: video, resolved: resolved)
+        let counts = Dictionary(grouping: words, by: \.word.language).mapValues(\.count)
+        return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }.map(\.key)
+    }
+
+    /// The video's spoken sentences, in order, each once (what gets translated).
+    public static func sentences(project: Project, video: Video, resolved: ResolvedVideo? = nil) -> [CaptionSentence] {
+        var seen: Set<String> = []
+        return CaptionCues.sentences(spokenWords(project: project, video: video, resolved: resolved))
+            .map { CaptionSentence(text: CaptionCues.text($0), language: CaptionCues.language($0)) }
+            .filter { seen.insert($0.text).inserted }
+    }
+
+    /// Subtitles in another language: the same cue times as the spoken subtitles, each
+    /// sentence's translation split over the cues that sentence has. A sentence with no
+    /// translation keeps its spoken words. `translations`: spoken sentence → translation.
+    public static func translatedCues(project: Project, video: Video, resolved: ResolvedVideo? = nil,
+                                      translations: [String: String]) -> [Cue] {
+        var cues: [Cue] = []
+        for sentence in CaptionCues.sentences(spokenWords(project: project, video: video, resolved: resolved)) {
+            let groups = Self.groups(sentence.map { ($0.time, $0.word.text) }, maxCharacters: maxCharacters)
+            let pieces = translations[CaptionCues.text(sentence)].map {
+                CaptionCues.split($0, into: groups.count, maxCharacters: maxCharacters)
+            }
+            for (n, g) in groups.enumerated() {
+                let text = pieces?[n] ?? g.map { sentence[$0].word.text }.joined(separator: " ")
+                guard !text.isEmpty else { continue }       // a short translation needs fewer cues
+                cues.append(Cue(time: TimeRange(sentence[g.first!].time.start, sentence[g.last!].time.end), text: text))
+            }
+        }
+        return lengthened(cues)
     }
 
     /// Groups words (in order) into cues, as lists of indices. A cue is closed before it gets
@@ -90,4 +138,30 @@ public enum Subtitles {
         guard let split = spaces.min(by: { abs($0 - middle) < abs($1 - middle) }) else { return text }
         return String(chars[..<split]) + "\n" + String(chars[(split + 1)...])
     }
+}
+
+/// A language subtitle files can be exported in: the spoken language, or a translation
+/// (`<name>.cs.srt`). The export offers Czech, English and the most widely spoken languages.
+public struct SubtitleLanguage: Hashable, Sendable, Identifiable {
+    /// ISO 639-1, as in the file name ("cs", "zh").
+    public let code: String
+    /// "Czech", "Chinese (Mandarin)"; also what the translation is asked for in.
+    public let name: String
+    public var id: String { code }
+
+    public init(code: String, name: String) { self.code = code; self.name = name }
+    public init(_ language: Language) { self.init(code: language.rawValue, name: language.name) }
+
+    /// Czech and English first (the languages Adam speaks in), then the five most spoken
+    /// languages in the world.
+    public static let choices = [
+        SubtitleLanguage(.cs), SubtitleLanguage(.en),
+        SubtitleLanguage(code: "zh", name: "Chinese (Mandarin)"), SubtitleLanguage(code: "hi", name: "Hindi"),
+        SubtitleLanguage(code: "es", name: "Spanish"), SubtitleLanguage(code: "fr", name: "French"),
+    ]
+
+    public static func choice(_ code: String) -> SubtitleLanguage? { choices.first { $0.code == code } }
+
+    /// The transcript's language with this code, if it's one (Czech, English).
+    public var spoken: Language? { Language(rawValue: code) }
 }
