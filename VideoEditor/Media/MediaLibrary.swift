@@ -180,32 +180,15 @@ final class MediaLibrary {
         let url = entry.url
         switch entry.kind {
         case .image:
-            // ImageIO makes a small thumbnail without decoding the whole photo.
-            let options = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                           kCGImageSourceCreateThumbnailWithTransform: true,
-                           kCGImageSourceThumbnailMaxPixelSize: 320] as CFDictionary
-            if let src = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options) {
-                thumbnails[url] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-                if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
-                   let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int {
-                    details[url] = "\(w)×\(h)"
-                }
-            }
+            let (image, size) = MediaThumbnails.imageThumbnail(of: url)
+            thumbnails[url] = image
+            details[url] = size
         case .video, .audio:
             Task {
-                let asset = AVURLAsset(url: url)
-                let seconds = (try? await asset.load(.duration).seconds) ?? 0
+                let seconds = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
                 details[url] = Self.duration(seconds)
                 guard entry.kind == .video else { return }
-                let generator = AVAssetImageGenerator(asset: asset)
-                generator.appliesPreferredTrackTransform = true
-                generator.maximumSize = CGSize(width: 320, height: 180)   // sharp in the library grid
-                // A frame a little way in: first frames are often black.
-                let at = CMTime(seconds: min(1, seconds / 2), preferredTimescale: 600)
-                if let (cg, _) = try? await generator.image(at: at) {
-                    thumbnails[url] = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-                }
+                thumbnails[url] = await MediaThumbnails.videoFrame(of: url, seconds: seconds)
             }
         }
     }

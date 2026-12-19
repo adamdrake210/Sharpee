@@ -47,11 +47,10 @@ struct LibrarySidebar: View {
                         LibrarySectionRow(name: "Videos", symbol: "film", count: session.videos.count)
                     }
                     DisclosureGroup(isExpanded: $mediaExpanded) {
-                        ForEach(session.project.sources.filter { $0.kind != .audio && !$0.isBlank && matches($0.name) }) { source in
-                            MediaItemRow(session: session, source: source)
-                        }
+                        // A grid of thumbnails, like the library's videos.
+                        ProjectMediaGrid(session: session, sidebarSearch: search)
                     } label: {
-                        LibrarySectionRow(name: "Media", symbol: "folder", count: session.project.sources.filter { !$0.isBlank }.count)
+                        LibrarySectionRow(name: "Media", symbol: "folder", count: ProjectMediaGrid.shownSources(session.project.sources).count)
                     }
                     MarkersSection(session: session)
                     // Everything recorded in this project, even takes that were undone (REC-002).
@@ -209,61 +208,6 @@ struct LibrarySectionRow: View {
         .frame(height: 28)
     }
 }
-
-/// A media file: thumbnail, name and a status line ("4K · preview 62%").
-struct MediaItemRow: View {
-    let session: EditorSession
-    let source: SourceMedia
-
-    var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(source.kind == .screen ? Color(Theme.controlBackground) : Color(Theme.clipBackground))
-                .overlay(Image(systemName: source.kind == .screen ? "rectangle.on.rectangle"
-                               : source.kind == .image ? "photo" : MediaLibrary.contains(source.location.path) ? "film" : "person.fill")
-                    .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel)))
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color(Theme.separator), lineWidth: 0.5))
-                .frame(width: 48, height: 27)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(source.name).font(.system(size: 12.5)).lineLimit(1).truncationMode(.middle)
-                HStack(spacing: 6) {
-                    Text(status).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
-                    if case .building(let p) = source.proxy {
-                        ProgressView(value: p).progressViewStyle(.linear).frame(width: 46).controlSize(.mini)
-                    }
-                }
-            }
-        }
-        .frame(height: 44)
-        .help("\(source.name). Drag onto the timeline (onto the scenes for a new scene, above them for a layer), or right-click ▸ Add to Timeline.")
-        // Dragged as a file URL, like library files; the timeline finds it's already in the project.
-        .onDrag { NSItemProvider(object: (MediaFiles.url(for: source, package: session.packageURL) ?? URL(fileURLWithPath: "/")) as NSURL) }
-        .contextMenu {
-            Menu("Add to Timeline") {
-                Button("As a New Scene at the Playhead") { session.addToTimeline(source, asScene: true) }
-                    .disabled(source.kind == .audio)
-                Button("On a Layer at the Playhead") { session.addToTimeline(source, asScene: false) }
-            }
-            if let url = MediaFiles.url(for: source, package: session.packageURL) {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            }
-        }
-    }
-
-    private var status: String {
-        if source.kind == .image { return "Image · \(source.pixelWidth)×\(source.pixelHeight)" }
-        if source.kind == .audio { return "Sound" }
-        let res = source.kind == .screen ? "Screen"
-            : max(source.pixelWidth, source.pixelHeight) > 1920 ? "4K" : "\(min(source.pixelWidth, source.pixelHeight))p"
-        if source.kind == .screen { return "\(res) · speech-locked" }
-        switch source.proxy {
-        case .notNeeded: return res
-        case .building(let p): return "\(res) · preview \(Int(p * 100))%"
-        case .ready: return "\(res) · preview ready"
-        }
-    }
-}
-
 
 /// A sound in the shared library: icon, name, length. Drag it onto the timeline. (Videos and
 /// images are a grid: `LibraryMediaGrid`.)

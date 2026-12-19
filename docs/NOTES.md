@@ -799,3 +799,16 @@ row were the same picture, at the right times. Measured outside Sharpee (a bare 
 - Picture-and-sound sync still works: both sessions' samples are re-timed to the host clock.
   The clap check's measured delay may differ a little now; check sync again once.
 - `-testRecordLive 60` records with the real camera and microphone in a test instance.
+
+## The project's Media as a grid (2026-12-19)
+
+- The library grid became `MediaTileGrid`, fed `GridTile`s, so the library and the project's
+  Media share one grid (search, Show all, hover-play, preview, the one right-click menu).
+  `MediaGridFilter` (was `LibraryGridFilter`) sorts anything with a name and an "added" date.
+- A project source has no "added" date; its place in `project.sources` stands in (imports and
+  takes are appended, so the last is the newest).
+- Thumbnails for project files come from `MediaThumbnails` (made once per file, on first show);
+  the library still makes its own, with the same helpers.
+- A tall picture (a phone recording) made its tile taller: `.aspectRatio(.fill)` inside a
+  ZStack sizes the stack to the image. The tile is now a 16:9 black box with the picture as an
+  overlay, clipped; upright pictures (and their hover video) are shown whole, not cropped.
