@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import EditorCore
 
-/// Subtitle files in a chosen language (2026-12-19, Adam: "I have an English video, completely
+/// Subtitle files in a chosen language (2026-12-19: "I have an English video, completely
 /// English, but I want to export a Czech subtitle to an SRT file").
 @Suite struct SubtitleLanguageTests {
     /// Ten words, 1 s each with 0.5 s gaps: "w0 w1 w2." and "w3 … w9" (long enough for

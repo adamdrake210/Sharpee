@@ -354,7 +354,7 @@ import EditorCore
         _ = try await callTool(session, "undo")
         #expect(session.video.markers.isEmpty)
 
-        session.perform(.addMarker(session.videoID, Marker(at: .absolute(3), note: "Adam's")), label: "Add marker")
+        session.perform(.addMarker(session.videoID, Marker(at: .absolute(3), note: "the user's")), label: "Add marker")
         #expect(await refusal(session, "undo")?.contains("wasn't made by this agent") == true)
         #expect(session.video.markers.count == 1)
         // Another agent can't undo Grokbot's work either.
@@ -364,7 +364,7 @@ import EditorCore
     }
 
     @Test func skillsAndLibraryAreEmptyInTests() async throws {
-        // (The tests have their own empty library and skills folder, never Adam's.)
+        // (The tests have their own empty library and skills folder, never the user's.)
         let library = try await callToolForObject(sampleSession(), "list_library")
         #expect((library["media"] as? [Any])?.isEmpty == true)
         #expect(await refusal(sampleSession(), "read_skill", ["name": "No such skill"])?.hasPrefix("No skill called") == true)

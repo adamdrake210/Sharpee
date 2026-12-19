@@ -7,7 +7,7 @@ import EditorCore
 /// Claude's rewritten skill.
 @MainActor
 struct SkillFeedbackSessionTests {
-    @Test func theAIsCopyAndAdamsFixesAreFound() async throws {
+    @Test func theAIsCopyAndTheUsersFixesAreFound() async throws {
         let session = sampleSession()
         // An AI run copies the video (as Edit Whole Video with AI does) and cuts a sentence.
         let run = UUID()
@@ -18,7 +18,7 @@ struct SkillFeedbackSessionTests {
                                       origin: .agent(name: "Grokbot"), run: run)
         #expect(session.skillFeedback()?.changes.isEmpty == true)
 
-        // Adam then cuts two other words by hand.
+        // The user then cuts two other words by hand.
         session.perform(.deleteWords(copy, from: kept[10], through: kept[11]), label: "Cut words")
         let found = try #require(session.skillFeedback())
         #expect(found.edit.skill == "Talking-head monologue")

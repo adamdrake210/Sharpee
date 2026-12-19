@@ -4,7 +4,7 @@ import EditorCore
 @testable import VideoEditor
 
 /// While an agent's tool call waits (get_export can wait up to 50 s), the session used to stay
-/// in "agent mode": Adam's own edits were labelled as the agent's, and errors meant for him
+/// in "agent mode": the user's own edits were labelled as the agent's, and errors meant for them
 /// went to the agent instead of showing.
 @MainActor
 @Suite struct AgentWaitTests {
@@ -12,20 +12,20 @@ import EditorCore
         session.perform(.addMarker(session.videoID, Marker(at: .absolute(1), note: note)), label: "Add marker")
     }
 
-    @Test func whatAdamDoesWhileAnAgentWaitsForAnExportIsHis() async throws {
+    @Test func whatTheUserDoesWhileAnAgentWaitsForAnExportIsTheirs() async throws {
         let session = EditorSession.sample()
         session.exportJob.progress = 0.5                    // as if an export were running
         let call = Task { _ = try await AgentTools.run("get_export", ["wait": 10], session: session, agent: "Grokbot") }
         try await Task.sleep(for: .milliseconds(400))   // the agent is waiting now
 
-        addMarker(session, note: "Adam's")
-        session.lastError = "Studio Sound failed"       // a job of Adam's fails meanwhile
+        addMarker(session, note: "the user's")
+        session.lastError = "Studio Sound failed"       // a job of the user's fails meanwhile
         session.exportJob.progress = nil                    // the export ends; the call returns
         try await call.value
 
         #expect(session.editor.history.last?.label == "Add marker")
         #expect(session.editor.history.last?.origin == .user)
-        #expect(session.lastError == "Studio Sound failed")   // still shown to Adam
+        #expect(session.lastError == "Studio Sound failed")   // still shown to the user
         #expect(session.agentOrigin == nil)
     }
 

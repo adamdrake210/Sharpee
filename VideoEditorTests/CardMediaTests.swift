@@ -30,7 +30,7 @@ import EditorCore
     }
 
     @Test func recognisesCameraCards() {
-        #expect(MediaFiles.isOnCard(URL(fileURLWithPath: "/Volumes/Pocket4P/DCIM/DJI_001/DJI_0016.MP4")))
+        #expect(MediaFiles.isOnCard(URL(fileURLWithPath: "/Volumes/CAMERA/DCIM/100MEDIA/CLIP0016.MP4")))
         #expect(!MediaFiles.isOnCard(URL(fileURLWithPath: NSHomeDirectory() + "/Movies/DJI_0016.MP4")))
         // A DCIM folder copied onto this Mac's own disk isn't a card.
         #expect(!MediaFiles.isOnCard(URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/DCIM/DJI_0016.MP4")))

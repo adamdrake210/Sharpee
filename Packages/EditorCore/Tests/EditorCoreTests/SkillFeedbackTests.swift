@@ -3,7 +3,7 @@ import Testing
 @testable import EditorCore
 
 /// "Update Skill from My Changes" (AI-006): the AI's version rebuilt from the audit log, and
-/// Adam's changes since.
+/// the user's changes since.
 @Suite @MainActor struct SkillFeedbackTests {
     /// The simple project with an editor that keeps an audit log in memory, as the app does on disk.
     func makeLoggedEditor() -> (Editor, VideoID, [Word], () -> [Transaction]) {
@@ -16,7 +16,7 @@ import Testing
         return (editor, vid, words, { ProjectStore.readLog(lines) })
     }
 
-    @Test func theAIsVersionIsRebuiltAndAdamsChangesListed() throws {
+    @Test func theAIsVersionIsRebuiltAndTheUsersChangesListed() throws {
         let (editor, vid, words, log) = makeLoggedEditor()
         // The AI copies the video, cuts w2–w3 and adds a title; another run cuts w8 later.
         let copy = editor.project.video(vid)!.duplicated(name: "Long-form · Monologue")
@@ -27,7 +27,7 @@ import Testing
                          content: .title(text: "Hello", style: "Bold"))
         let layer = Layer(name: "Titles", kind: .title, items: [title])
         try editor.applyAsRun([.addLayer(copy.id, layer)], label: "Title", origin: ai, run: run)
-        // Adam puts w2–w3 back, cuts w7, and rewrites the title.
+        // The user puts w2–w3 back, cuts w7, and rewrites the title.
         try editor.apply(.restore(copy.id, source: editor.project.sources[0].id, range: TimeRange(3, 6)), label: "Restore")
         try editor.apply(.deleteWords(copy.id, from: words[7].id, through: words[7].id), label: "Cut")
         var renamed = title
@@ -60,7 +60,7 @@ import Testing
         let log = [
             tx(.addVideo(copy), agent, 0),
             tx(.deleteWords(copy.id, from: words[1].id, through: words[1].id), agent, 5),
-            tx(.deleteWords(copy.id, from: words[3].id, through: words[3].id), .user, 30),   // Adam
+            tx(.deleteWords(copy.id, from: words[3].id, through: words[3].id), .user, 30),   // the user
             tx(.deleteWords(copy.id, from: words[5].id, through: words[5].id), agent, 40),
         ]
         var project = p
@@ -71,7 +71,7 @@ import Testing
         #expect(kept.contains(words[3].id) && kept.contains(words[5].id))
     }
 
-    @Test func aVideoAdamMadeHimselfHasNoAIEdit() throws {
+    @Test func aVideoTheUserMadeThemselvesHasNoAIEdit() throws {
         let (editor, vid, _, log) = makeLoggedEditor()
         let copy = editor.project.video(vid)!.duplicated(name: "Mine")
         try editor.apply(.addVideo(copy), label: "Duplicate")
@@ -83,7 +83,7 @@ import Testing
         #expect(SkillFeedback.changes(from: p.video(vid)!, to: p.video(vid)!, project: p).isEmpty)
     }
 
-    @Test func zoomsAdamTookOffAreListed() throws {
+    @Test func zoomsTheUserTookOffAreListed() throws {
         var (p, vid, _) = makeSimpleProject()
         let ai = p.video(vid)!
         try p.apply(.setRangeZoom(vid, TimeRange(3, 6), Zoom()))

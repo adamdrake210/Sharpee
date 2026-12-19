@@ -4,7 +4,7 @@ import EditorCore
 @testable import VideoEditor
 
 /// Projects move whole between this Mac and the external drive, and the home screen says where
-/// each one is. (Adam records on the Mac, often away from the drive, and moves a project to the
+/// each one is. (The user records on the Mac, often away from the drive, and moves a project to the
 /// drive once it's edited.)
 @MainActor
 @Suite(.serialized)

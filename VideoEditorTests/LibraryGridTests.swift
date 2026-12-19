@@ -3,7 +3,7 @@ import EditorCore
 import Testing
 @testable import VideoEditor
 
-/// The library's videos and images as a grid (2026-12-18, Adam: "it's going to end up being
+/// The library's videos and images as a grid (2026-12-18: "it's going to end up being
 /// loads of videos"): the newest 10 first, the rest found by searching or with Show all.
 struct LibraryGridTests {
     /// "Clip 01" … "Clip 25", one a day, so Clip 25 is the newest; every third is a kitchen.
@@ -67,7 +67,7 @@ struct LibraryGridTests {
         #expect(MediaGridFilter.menuTarget(hovered: URL(fileURLWithPath: "/elsewhere.mp4"), in: entries) == nil)
     }
 
-    // MARK: The project's media (2026-12-19, Adam: "it's a big, long list… a lot of scrolling")
+    // MARK: The project's media (2026-12-19: "it's a big, long list… a lot of scrolling")
 
     private func source(_ name: String, _ kind: SourceKind) -> SourceMedia {
         SourceMedia(name: name, location: .referenced(path: "/m/\(name)", bookmark: nil), kind: kind,
@@ -109,7 +109,7 @@ struct LibraryGridTests {
         #expect(!image.isVideo && image.corner == nil)
     }
 
-    // MARK: The other sections as grids (2026-12-19, Adam: "grid layout is much better, can we
+    // MARK: The other sections as grids (2026-12-19: "grid layout is much better, can we
     // do it for Takes, Sounds and music, Combos, Title styles, Caption styles and layouts…")
 
     private func take(_ n: Int, _ mode: Recorder.Mode = .camera) -> Take {

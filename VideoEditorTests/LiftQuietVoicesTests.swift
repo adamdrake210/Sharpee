@@ -4,7 +4,7 @@ import EditorCore
 @testable import VideoEditor
 
 /// Lift quiet voices (AUD-003) through the real processing (`VoiceProcessor.render`): a
-/// recording with a loud voice and a much quieter one, like Adam and ChatGPT on a phone speaker
+/// recording with a loud voice and a much quieter one, like a speaker and ChatGPT on a phone speaker
 /// into the same microphone.
 struct LiftQuietVoicesTests {
     private let rate = 48_000.0
@@ -55,7 +55,7 @@ struct LiftQuietVoicesTests {
     }
 
     /// Regression: reads that returned part of a reading's samples were counted as whole
-    /// readings, so later readings drifted from their times (a lift landed on Adam's words
+    /// readings, so later readings drifted from their times (a lift landed on the speaker's words
     /// ~1 s after ChatGPT's at 101 s into a 10-minute take). A sound at 100–101 s must be
     /// read at exactly 100–101 s, at the app's rate and at a phone's.
     @Test(arguments: [48_000.0, 16_000.0]) func readingsStayOnTime(_ sampleRate: Double) throws {

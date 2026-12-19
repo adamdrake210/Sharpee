@@ -146,7 +146,7 @@ struct CameraSyncPromptTests {
         #expect(!Recorder.sameDevice(camera: "OsmoPocket4P UVC Camera", microphone: "RØDE PodMic USB"))
         #expect(!Recorder.sameDevice(camera: "MacBook Pro Camera", microphone: "RØDE PodMic USB"))
         // An iPhone's own camera and microphone travel together.
-        #expect(Recorder.sameDevice(camera: "Adam’s iPhone 16 Camera", microphone: "Adam’s iPhone 16 Microphone"))
+        #expect(Recorder.sameDevice(camera: "Sam’s iPhone 16 Camera", microphone: "Sam’s iPhone 16 Microphone"))
         #expect(!Recorder.sameDevice(camera: "", microphone: ""))
     }
 }

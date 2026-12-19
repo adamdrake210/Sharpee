@@ -3,7 +3,7 @@ import Testing
 import EditorCore
 @testable import VideoEditor
 
-/// Translated subtitle files on export (2026-12-19, Adam: "I have an English video, completely
+/// Translated subtitle files on export (2026-12-19: "I have an English video, completely
 /// English, but I want to export a Czech subtitle to an SRT file").
 @MainActor
 struct SubtitleLanguageAppTests {

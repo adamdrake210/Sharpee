@@ -11,7 +11,7 @@ import EditorCore
     @Test func aFewCzechLookingWordsDontMakeASentenceCzech() {
         // As whisper first heard it: one string was 96% "Czech" to Apple's recogniser.
         #expect(Transcriber.sentenceLanguage("Hej Čači PT, can you speak to me in Czech and judge my current Czech level, whether it's A1, A2, B1, B2, C1 or C2?") == .en)
-        #expect(Transcriber.sentenceLanguage("Ahoj, tady je Adam.") == .cs)
+        #expect(Transcriber.sentenceLanguage("Ahoj, tady je Petr.") == .cs)
         #expect(Transcriber.sentenceLanguage("Jasne, poďme na to.") == .cs)
         #expect(Transcriber.sentenceLanguage("So the first thing I want to do is get it to judge my current Czech level.") == .en)
     }

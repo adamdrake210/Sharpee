@@ -68,9 +68,9 @@ struct LibraryRelinkTests {
     }
 
     @Test func trashFoldersAreRecognised() {
-        #expect(MediaFiles.isInTrash(URL(fileURLWithPath: "/Volumes/Video Studio/.Trashes/501/Sharpee Library/a.mp4")))
+        #expect(MediaFiles.isInTrash(URL(fileURLWithPath: "/Volumes/Projects Drive/.Trashes/501/Sharpee Library/a.mp4")))
         #expect(MediaFiles.isInTrash(URL(fileURLWithPath: NSHomeDirectory() + "/.Trash/a.mp4")))
-        #expect(!MediaFiles.isInTrash(URL(fileURLWithPath: "/Volumes/Video Studio/Sharpee Library/a.mp4")))
+        #expect(!MediaFiles.isInTrash(URL(fileURLWithPath: "/Volumes/Projects Drive/Sharpee Library/a.mp4")))
     }
 
     /// The exact case that broke: the project already had the combo's files under their old

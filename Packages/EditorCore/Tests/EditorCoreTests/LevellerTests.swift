@@ -20,7 +20,7 @@ import Testing
 
     private func dB(_ gain: Double) -> Double { 20 * log10(gain) }
 
-    /// The case it's for: Adam at -20 dB, ChatGPT on the phone at -42 dB, then Adam again.
+    /// The case it's for: the speaker at -20 dB, ChatGPT on the phone at -42 dB, then the speaker again.
     @Test func liftsTheQuietVoiceToTheMainOne() {
         let me1 = words(0, 10), phone = words(12, 18), me2 = words(20, 30)
         let rms = readings(31, (me1 + phone + me2).map { w in (w.start, w.end, phone.contains(w) ? -42 : -20) })
@@ -29,7 +29,7 @@ import Testing
         #expect(abs(dB(Leveller.gain(at: 15.1, in: plan)) - 22) < 0.5)
         // Between its words too (no pumping)…
         #expect(abs(dB(Leveller.gain(at: 15.35, in: plan)) - 22) < 0.5)
-        // …but Adam's words and the pauses either side stay as they are.
+        // …but the speaker's words and the pauses either side stay as they are.
         #expect(Leveller.gain(at: 5.1, in: plan) == 1)
         #expect(Leveller.gain(at: 11, in: plan) == 1)
         #expect(Leveller.gain(at: 19, in: plan) == 1)
@@ -70,7 +70,7 @@ import Testing
         #expect(zip(plan, plan.dropFirst()).allSatisfy { $0.time <= $1.time })
     }
 
-    /// Regression (Adam's Take 4 at 243 s): "…správný. Wow. Super." with "Wow." at Adam's level
+    /// Regression (a real Take 4 at 243 s): "…správný. Wow. Super." with "Wow." at the speaker's level
     /// (-19 dB) among ChatGPT's quiet words. Judged with its neighbours it was lifted ~20 dB, to
     /// -11 dB. A word that's loud itself is never lifted.
     @Test func aLoudWordAmongQuietOnesIsNotLifted() {

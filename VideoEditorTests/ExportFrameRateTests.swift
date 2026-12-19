@@ -2,7 +2,7 @@ import AVFoundation
 import Testing
 @testable import VideoEditor
 
-/// Regression (2026-12-19, Adam: "I just exported it, and it was 8 GB"): a 4K take that lost
+/// Regression (2026-12-19: "I just exported it, and it was 8 GB"): a 4K take that lost
 /// some pictures averaged 29.43 fps, wasn't snapped to a standard rate, and the export used
 /// the file's shortest gap between two frames (1/150 s) instead: 150 fps at 90 Mb/s.
 struct ExportFrameRateTests {
