@@ -13,7 +13,7 @@ struct VideoEditorApp: App {
             Group {
                 if AppState.isRunningTests {
                     // Running the unit tests: no editor (its panes would save their sizes in
-                    // Adam's real settings, which AppKit writes to directly).
+                    // the user's real settings, which AppKit writes to directly).
                     Text("Running tests…")
                 } else if app.showingHome {
                     // All projects (the house button in the toolbar).
@@ -156,6 +156,9 @@ struct FileCommands: Commands {
 /// while typing (S, J, K, L, Delete…) are handled by the transcript and timeline views instead.
 struct EditorCommands: Commands {
     let session: EditorSession
+    /// Read so the subtitle items follow Settings ▸ Languages you speak.
+    @AppStorage(SpokenLanguages.key, store: .app) private var spokenCodes = ""
+    private var subtitleLanguages: [Language] { SpokenLanguages.subtitleLanguages(SpokenLanguages.parse(spokenCodes) ?? SpokenLanguages.fromMac) }
 
     var body: some Commands {
         CommandGroup(after: .saveItem) {
@@ -175,7 +178,7 @@ struct EditorCommands: Commands {
                 .disabled(!session.canTranscribeAgain)
             Button("Apply Vocabulary Fixes") { session.applyVocabularyFixes() }
             Button("Detect Languages Again") { session.detectLanguagesAgain() }
-                .help("Checks again which sentences are Czech and which English (the CS / EN tags), from the corrected text. Subtitles follow.")
+                .help("Checks again which of your languages each sentence is in (the EN / CS… tags), from the corrected text. Subtitles follow.")
             Divider()
             Button("Split at Playhead") { session.splitAtPlayhead() }
             Divider()
@@ -184,17 +187,18 @@ struct EditorCommands: Commands {
             // typing a "c" in a text field never adds captions.
             Button("Add Captions to Selection (C)") { session.addCaptionsToSelection() }
                 .disabled(!session.canAddCaptions)
-            Button("Add English Subtitles to Selection") { session.addCaptionsToSelection(translateTo: .en) }
-                .keyboardShortcut("c", modifiers: [.command, .option])
-                .disabled(!session.canAddCaptions)
-            Button("Add Czech Subtitles to Selection") { session.addCaptionsToSelection(translateTo: .cs) }
-                .disabled(!session.canAddCaptions)
+            // One per language: the user's own and English (`SpokenLanguages`); ⌥⌘C is the first.
+            ForEach(Array(subtitleLanguages.enumerated()), id: \.element) { i, language in
+                Button("Add \(language.name) Subtitles to Selection") { session.addCaptionsToSelection(translateTo: language) }
+                    .keyboardShortcut(i == 0 ? KeyboardShortcut("c", modifiers: [.command, .option]) : nil)
+                    .disabled(!session.canAddCaptions)
+            }
             Button("Caption Whole Video") { session.addCaptionsToWholeVideo() }
                 .disabled(!session.hasWords)
-            Button("English Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .en) }
-                .disabled(!session.hasWords)
-            Button("Czech Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: .cs) }
-                .disabled(!session.hasWords)
+            ForEach(subtitleLanguages, id: \.self) { language in
+                Button("\(language.name) Subtitles for Whole Video") { session.addCaptionsToWholeVideo(translateTo: language) }
+                    .disabled(!session.hasWords)
+            }
             Divider()
             // Over the selected words, or at the playhead.
             Button("Add Title (T)") { session.addTitle() }

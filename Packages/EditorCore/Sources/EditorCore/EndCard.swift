@@ -1,7 +1,7 @@
 import Foundation
 
 /// A branded end card for Shorts: a coloured screen for a few seconds with the channel's name
-/// and website, e.g. red with "Czech Learner" and "czech-learner.com".
+/// and website, e.g. red with "My Channel" and "mychannel.com".
 ///
 /// It lives in the library as the combo "End Card" (FLOW-001): a scene of the background
 /// colour with two titles over it, so it's inserted like any combo (and added at the end of
@@ -11,8 +11,8 @@ public struct EndCard: Codable, Sendable, Hashable {
     public var enabled = true
     /// Background colour as "#RRGGBB".
     public var background = "#EA3323"
-    public var title = "Czech Learner"
-    public var subtitle = "czech-learner.com"
+    public var title = "My Channel"
+    public var subtitle = "mychannel.com"
     /// Font family; the system font is used if it isn't installed.
     public var font = "Manrope"
     /// Text sizes in pixels on a frame whose shorter side is 1080.

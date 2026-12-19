@@ -65,7 +65,7 @@ nonisolated struct Translator {
         let numbered = sentences.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
         let prompt = """
         These are numbered sentences from the transcript of a YouTube video, in order. The speaker \
-        talks in Czech, in English, or a mix of both. Translate each sentence into natural, spoken \
+        may switch between languages. Translate each sentence into natural, spoken \
         \(language) for subtitles: keep the meaning and the tone, keep it short enough to read, \
         and keep names as they are. The transcript comes from speech recognition, so if a word looks \
         misheard, translate what was most likely said. A sentence already in \(language) is \
@@ -89,19 +89,18 @@ nonisolated struct Translator {
             "required": ["translations"],
             "additionalProperties": false,
         ]
-        let body: [String: Any] = [
+        // If a safety classifier declines, the API retries on a suitable model itself.
+        let body = ([
             "model": AssistantClient.model,
             "max_tokens": 16000,
             "output_config": ["effort": "medium", "format": ["type": "json_schema", "schema": schema]],
-            // If a safety classifier declines, the API retries on a suitable model itself.
-            "fallbacks": "default",
             "messages": [["role": "user", "content": prompt]],
-        ]
+        ] as [String: Any]).merging(AssistantClient.fallbackFields) { a, _ in a }
 
         let data: Data
         do {
             data = try await AssistantClient(apiKey: apiKey).send(try JSONSerialization.data(withJSONObject: body),
-                                                                  beta: "server-side-fallback-2026-07-01", timeout: 300)
+                                                                  beta: AssistantClient.fallbackBeta, timeout: 300)
         } catch AssistantClient.Failure.http(let status, let message) {
             throw Failure.http(status, message)
         }

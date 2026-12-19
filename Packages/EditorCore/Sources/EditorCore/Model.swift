@@ -153,9 +153,49 @@ public enum ProxyState: Codable, Sendable, Hashable {
     case ready
 }
 
-public enum Language: String, Codable, Sendable, CaseIterable {
-    case en, cs
+/// A spoken language, by its ISO 639-1 code ("en", "cs", "de"). Any language works; the
+/// ones a user speaks are set in Settings (the app's `SpokenLanguages`). Saved in the project
+/// as the bare code, so projects from when only "en" and "cs" existed open as before.
+public struct Language: RawRepresentable, Codable, Sendable, Hashable {
+    public let rawValue: String
+    /// "en-US", "EN" and "en" are all English.
+    public init(rawValue: String) {
+        let base = rawValue.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? rawValue
+        self.rawValue = base.lowercased()
+    }
+
+    public static let en = Language(rawValue: "en")
+    public static let cs = Language(rawValue: "cs")
+
     public var tag: String { rawValue.uppercased() }   // "EN" / "CS" in the UI
+
+    /// "English", "Czech", "German" (in English), or the code when it isn't a language.
+    public var name: String {
+        if rawValue == "zh" { return "Chinese (Mandarin)" }
+        return Locale(identifier: "en").localizedString(forLanguageCode: rawValue) ?? tag
+    }
+
+    /// True for a real ISO 639 language code (not "xx").
+    public var isKnown: Bool {
+        !rawValue.isEmpty && Locale(identifier: "en").localizedString(forLanguageCode: rawValue) != nil
+            && Locale.LanguageCode(rawValue).isISOLanguage
+    }
+
+    /// The most widely spoken languages (English, Mandarin, Hindi, Spanish, French): offered
+    /// for subtitles after the user's own languages.
+    public static let mostSpoken: [Language] = ["en", "zh", "hi", "es", "fr"].map(Language.init(rawValue:))
+
+    /// Every language with a two-letter code, by name (the "Other language" menus).
+    public static var all: [Language] {
+        Locale.LanguageCode.isoLanguageCodes.map(\.identifier).filter { $0.count == 2 }
+            .map(Language.init(rawValue:)).filter(\.isKnown).sorted { $0.name < $1.name }
+    }
+
+    /// The languages in `list` in the order given, each once.
+    public static func unique(_ list: [Language]) -> [Language] {
+        var seen = Set<Language>()
+        return list.filter { seen.insert($0).inserted }
+    }
 }
 
 public struct Transcript: Codable, Sendable {
@@ -202,7 +242,7 @@ public struct Word: Codable, Sendable, Identifiable, Hashable {
     public var text: String                  // corrected text (TXT-006)
     public var originalText: String          // what the transcriber heard
     public var range: TimeRange              // in source time
-    /// Detected per stretch, so Czech and English can mix in one video (Adam's decision, brief §2).
+    /// Detected per stretch, so two languages can mix in one video (brief §2).
     public var language: Language
     /// Last word of a sentence ("…has it.") — used for "until end of sentence" (OVL-010).
     public var sentenceEnd: Bool
@@ -473,7 +513,7 @@ public struct Zoom: Codable, Sendable, Hashable {
 /// Background blur (FX-001): the person stays sharp and everything behind them is blurred.
 public struct Blur: Codable, Sendable, Hashable {
     /// How blurry the background is: the blur's size in pixels of a 1080p frame (scaled for
-    /// other sizes). 10 was Adam's pick in the prototype (20 looked too blurry).
+    /// other sizes). 10 was picked in the prototype (20 looked too blurry).
     public var radius: Double = Blur.defaultRadius
     public init(radius: Double = Blur.defaultRadius) { self.radius = radius }
     public static let defaultRadius = 10.0
@@ -731,7 +771,7 @@ extension Project {
     public mutating func migrate() {
         if schemaVersion < 2 {
             // Before scenes, a split (S) left two pieces that play straight on from one
-            // another. Those were splits Adam made, so they become scene boundaries.
+            // another. Those were splits the user made, so they become scene boundaries.
             for v in videos.indices {
                 for i in videos[v].spine.indices.dropFirst() {
                     let a = videos[v].spine[i - 1], b = videos[v].spine[i]

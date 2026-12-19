@@ -2,7 +2,7 @@ import SwiftUI
 import EditorCore
 
 /// Camera layouts (REC-006, brief §5.6) for every project, like `TitleLibrary`: the built-in
-/// ones plus Adam's saved ones (stored in the app's preferences as JSON), and the one new
+/// ones plus the user's saved ones (stored in the app's preferences as JSON), and the one new
 /// Screen & Camera takes get.
 enum CameraLayoutLibrary {
     private static let savedKey = "CameraLayouts"

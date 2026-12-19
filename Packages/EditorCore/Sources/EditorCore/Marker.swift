@@ -1,6 +1,6 @@
 import Foundation
 
-/// Markers with instructions (FLOW-002): while watching, Adam drops a marker at a moment with
+/// Markers with instructions (FLOW-002): while watching, the user drops a marker at a moment with
 /// a short note ("rock intro here", "title: Why Czech is hard + boom", "caption this
 /// sentence"). "Run Markers" then has the AI carry out every marker still to do in one go,
 /// and each marker shows whether it was done or why it couldn't be.

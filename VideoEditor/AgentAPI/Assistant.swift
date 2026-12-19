@@ -164,9 +164,40 @@ final class AssistantRun {
 nonisolated struct AssistantClient {
     let apiKey: String
 
-    static let model = "claude-opus-5-5"
-    /// USD per million tokens (input, output) for `model`, for the costs shown (NFR-007).
-    static let price = (input: 4.0, output: 20.0)
+    /// The Claude models to choose from (Settings ▸ API Keys ▸ Model).
+    enum Model: String, CaseIterable, Identifiable {
+        case opus = "claude-opus-5-5", sonnet = "claude-sonnet-5-5", haiku = "claude-haiku-5-5"
+        var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .opus: "Claude Opus 5.5 (best)"
+            case .sonnet: "Claude Sonnet 5.5 (half the price)"
+            case .haiku: "Claude Haiku 5.5 (cheapest, simpler edits)"
+            }
+        }
+        /// USD per million tokens (input, output), for the costs shown (NFR-007).
+        var price: (input: Double, output: Double) {
+            switch self {
+            case .opus: (4, 20)
+            case .sonnet: (2, 10)
+            case .haiku: (0.1, 0.5)
+            }
+        }
+        /// Whether the API can retry on another model when a safety check declines a request
+        /// (`fallbacks`). Haiku has no such fallback, and the field is refused there.
+        var hasFallbacks: Bool { self != .haiku }
+    }
+
+    static let modelKey = "ClaudeModel"
+    /// The chosen model (Opus unless changed).
+    static var chosen: Model { UserDefaults.app.string(forKey: modelKey).flatMap(Model.init(rawValue:)) ?? .opus }
+    static var model: String { chosen.rawValue }
+    static var price: (input: Double, output: Double) { chosen.price }
+
+    /// For a request body: "retry on a suitable model if a safety classifier declines", when
+    /// the chosen model has that (with `fallbackBeta` as the request's beta header).
+    static var fallbackFields: [String: Any] { chosen.hasFallbacks ? ["fallbacks": "default"] : [:] }
+    static var fallbackBeta: String? { chosen.hasFallbacks ? "server-side-fallback-2026-07-01" : nil }
 
     /// What a reply cost in USD, from its `usage`. Cache writes cost 1.25× input, cache reads 0.05×.
     static func cost(_ usage: [String: Any]?) -> Double {

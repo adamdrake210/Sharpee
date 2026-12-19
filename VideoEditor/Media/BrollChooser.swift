@@ -69,20 +69,20 @@ struct BrollChooser {
     func choose(_ candidates: [Candidate], shot: String, said: String, portrait: Bool) async throws -> Choice {
         let data = try await AssistantClient(apiKey: apiKey).send(
             try JSONSerialization.data(withJSONObject: Self.body(candidates, shot: shot, said: said, portrait: portrait)),
-            beta: "server-side-fallback-2026-07-01", timeout: 120)
+            beta: AssistantClient.fallbackBeta, timeout: 120)
         return try Self.parse(data, count: candidates.count)
     }
 
     static func body(_ candidates: [Candidate], shot: String, said: String, portrait: Bool) -> [String: Any] {
         var content: [[String: Any]] = [["type": "text", "text": """
             You're choosing a B-roll cut-away for a YouTube video (\(portrait ? "an upright Short" : "a wide 16:9 video")). \
-            It plays full-frame over the speaker for a few seconds while he keeps talking. Over that stretch he says:
+            It plays full-frame over the speaker for a few seconds while they keep talking. Over that stretch they say:
             "\(said)"
             The editor asked for a shot of: \(shot)
 
             Below are \(candidates.count) stock clips, numbered, each as one still frame with a note. Pick the one that \
-            best illustrates what he's saying and looks good: natural, real footage, well lit, not cheesy or obviously \
-            staged, no text, logos or watermarks, nothing that contradicts his words. Answer 0 if none truly fits: a \
+            best illustrates what they're saying and looks good: natural, real footage, well lit, not cheesy or obviously \
+            staged, no text, logos or watermarks, nothing that contradicts their words. Answer 0 if none truly fits: a \
             poor or off-topic cut-away is worse than none. Give a short reason (one sentence).
             """]]
         for (i, c) in candidates.enumerated() {
@@ -96,13 +96,12 @@ struct BrollChooser {
             "required": ["clip", "reason"],
             "additionalProperties": false,
         ]
-        return [
+        return ([
             "model": AssistantClient.model,
             "max_tokens": 4000,
             "output_config": ["effort": "low", "format": ["type": "json_schema", "schema": schema]],
-            "fallbacks": "default",
             "messages": [["role": "user", "content": content]],
-        ]
+        ] as [String: Any]).merging(AssistantClient.fallbackFields) { a, _ in a }
     }
 
     /// Reads the reply: a number out of range counts as "none".

@@ -82,7 +82,7 @@ import Testing
         }
         var words = [w("Ahoj,"), w("jak"), w("se"), w("máš?", end: true), w("OK.", end: true),
                      w("I'm"), w("fine.", end: true)]
-        TranscriptAssembly.tagLanguages(&words) { text in
+        TranscriptAssembly.tagLanguages(&words, fallback: .cs) { text in
             text.contains("máš") ? .cs : text.contains("fine") ? .en : nil
         }
         #expect(words.map(\.language) == [.cs, .cs, .cs, .cs, .cs, .en, .en])

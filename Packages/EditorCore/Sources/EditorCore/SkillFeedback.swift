@@ -1,11 +1,11 @@
 import Foundation
 
 /// "Update Skill from My Changes" (AI-006, learn from corrections): after the AI edits a whole
-/// video with a skill (an editing template), Adam fixes things by hand. This finds what he
+/// video with a skill (an editing template), the user fixes things by hand. This finds what they
 /// changed, so Claude can rewrite the skill to need fewer of those fixes next time.
 ///
 /// Nothing is saved when the AI finishes. The video as the AI left it is rebuilt from the
-/// audit log (`log/operations.jsonl`): the AI's `addVideo` (its copy of Adam's video) plus the
+/// audit log (`log/operations.jsonl`): the AI's `addVideo` (its copy of the user's video) plus the
 /// run's later edits, replayed on the project. So it also works for videos edited before this
 /// existed. Then that version is compared with the video as it is now.
 public enum SkillFeedback {
@@ -19,7 +19,7 @@ public enum SkillFeedback {
     }
 
     /// Rebuilds the video `videoID` as the AI run that made it left it. nil when the log has no
-    /// AI run that created this video (e.g. Adam made it himself).
+    /// AI run that created this video (e.g. the user made it themselves).
     public static func aiEdit(of videoID: VideoID, project: Project, log: [Transaction]) -> AIEdit? {
         func creates(_ op: EditOperation) -> Video? {
             if case .addVideo(let v) = op, v.id == videoID { return v }
@@ -63,8 +63,8 @@ public enum SkillFeedback {
 
     // MARK: - What changed
 
-    /// Adam's changes from the AI's version `ai` to the video `now`, one line each, written to
-    /// him ("You put back…"): words put back or cut, zooms, and items (titles, captions, images,
+    /// The user's changes from the AI's version `ai` to the video `now`, one line each, written to
+    /// them ("You put back…"): words put back or cut, zooms, and items (titles, captions, images,
     /// B-roll, sounds) deleted, added or changed. Empty when nothing changed.
     public static func changes(from ai: Video, to now: Video, project: Project) -> [String] {
         let before = ResolvedVideo(project: project, video: ai)
@@ -182,20 +182,20 @@ public enum SkillFeedback {
 
     // MARK: - The request to Claude
 
-    /// What Claude is asked: the skill, the AI run's result as Adam corrected it, and his note.
+    /// What Claude is asked: the skill, the AI run's result as the user corrected it, and their note.
     /// Claude answers with JSON: `summary` (what it changed and why) and `body` (the new skill).
     public static func prompt(skill: Skill, changes: [String], note: String) -> String {
         """
-        You help improve an editing skill: written instructions an AI follows when it edits Adam's \
-        YouTube videos in his video editor (it cuts words and pauses, adds zooms, titles, captions, \
+        You help improve an editing skill: written instructions an AI follows when it edits the user's \
+        YouTube videos in their video editor (it cuts words and pauses, adds zooms, titles, captions, \
         B-roll and so on, using the editor's tools).
 
-        The AI edited a whole video following the skill below. Adam then corrected the result by \
-        hand. His corrections are listed below (written to him, as "you"; times are in the edited \
+        The AI edited a whole video following the skill below. The user then corrected the result by \
+        hand. Their corrections are listed below (written to them, as "you"; times are in the edited \
         video; words in [brackets] are the ones changed, with a few words around them for context).
 
         Rewrite the skill so that next time the AI's edit needs fewer of these corrections:
-        - Look for patterns (e.g. he put back many fillers, or most cuts near the end) and turn them \
+        - Look for patterns (e.g. they put back many fillers, or most cuts near the end) and turn them \
         into general rules. A one-off correction about this video's content isn't a rule: leave it out.
         - Keep everything the corrections don't contradict, and keep the skill's structure, voice \
         and level of detail. Change only what the corrections show; don't pad it.
@@ -211,7 +211,7 @@ public enum SkillFeedback {
         </corrections>
         \(note.isEmpty ? "" : "\n<adams_note>\n\(note)\n</adams_note>\n")
         Answer with `summary`: a short list of what you changed in the skill and why, one line per \
-        change, starting each with "- " (plain text, written to Adam as "you"); and `body`: the whole \
+        change, starting each with "- " (plain text, written to the user as "you"); and `body`: the whole \
         new skill text (Markdown, without the name/use-when header).
         """
     }
@@ -325,7 +325,7 @@ public enum SkillFeedback {
 }
 
 extension Origin {
-    /// The in-app assistant or an outside agent (not Adam, not the recorder).
+    /// The in-app assistant or an outside agent (not the user, not the recorder).
     public var isAI: Bool {
         switch self {
         case .assistant, .agent: true

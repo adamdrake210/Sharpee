@@ -6,9 +6,10 @@ struct APIKeysSettings: View {
     var body: some View {
         Form {
             APIKeyRow(name: "Anthropic (Claude)", placeholder: "sk-ant-…",
-                      usedFor: "Used by the command bar (⌘K), New Short with AI and subtitle translation (Claude, \(AssistantClient.model), through your Anthropic account).",
+                      usedFor: "Used by the command bar (⌘K), New Short with AI, B-roll choices and subtitle translation (Claude, through your Anthropic account). Without it, those are off; everything else works.",
                       getKey: ("console.anthropic.com", URL(string: "https://console.anthropic.com/settings/keys")!),
                       read: { APIKeyStore.key }, save: APIKeyStore.save)
+            ClaudeModelPicker()
             APIKeyRow(name: "Pixabay (B-roll)", placeholder: "Pixabay API key",
                       usedFor: "Used by Insert B-roll… (⇧⌘B) to search free stock video. Your key is shown on Pixabay's API page once you're logged in.",
                       getKey: ("pixabay.com/api/docs", URL(string: "https://pixabay.com/api/docs/")!),
@@ -73,4 +74,21 @@ private struct APIKeyRow: View {
     }
 
     private func refresh() { savedEnding = read().map { String($0.suffix(4)) } }
+}
+
+/// Which Claude model the AI features use (`AssistantClient.chosen`). Opus is the most
+/// capable; Sonnet and Haiku cost less.
+private struct ClaudeModelPicker: View {
+    @AppStorage(AssistantClient.modelKey, store: .app) private var model = AssistantClient.Model.opus.rawValue
+
+    var body: some View {
+        Section {
+            Picker("Model", selection: $model) {
+                ForEach(AssistantClient.Model.allCases) { Text($0.name).tag($0.rawValue) }
+            }
+        } footer: {
+            Text("The Claude model for every AI feature. Costs shown in the app follow it.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+    }
 }

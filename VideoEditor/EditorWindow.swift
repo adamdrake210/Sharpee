@@ -92,7 +92,7 @@ final class EditorSplitController: NSSplitViewController {
     }
 
     /// The first time the window opens there are no saved divider positions, so set the
-    /// handoff's laptop defaults. After that, `autosaveName` restores Adam's own sizes.
+    /// handoff's laptop defaults. After that, `autosaveName` restores the user's own sizes.
     private func applyDefaultSizesOnFirstLaunch() {
         let key = "EditorDefaultSizesApplied"
         guard !UserDefaults.app.bool(forKey: key) else { return }

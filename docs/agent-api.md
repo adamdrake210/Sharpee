@@ -217,7 +217,7 @@ name), then edit the copy, which it opens.
 `position: "bottom_right"`, `scale: 0.15`.
 
 **Captions.** `add_captions` with `from` / `to` (seconds) or `whole_video: true`. Add
-`translate_to: "en"` for English subtitles of Czech speech (`"cs"` for Czech subtitles of English speech) (translated in the background by the app).
+`translate_to` with a two-letter language code, e.g. `"en"` for English subtitles of Czech speech or `"es"` for Spanish ones (translated in the background by the app).
 
 **End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
 the video's `duration`.
@@ -341,7 +341,7 @@ Starts exporting a video of the open project to a movie file (1080p, from the or
 | `file` | string |  | Where to save it: a path ending in .mp4 or .mov (default: ~/Movies/<project> - <video>.mp4, numbered if taken) |
 | `format` | string |  | h264 plays everywhere (default); hevc makes smaller files: `h264` or `hevc` |
 | `subtitles` | boolean |  | Also write a .srt from the transcript (default true) |
-| `subtitle_languages` | array |  | Also write translated subtitles, one <name>.<code>.srt per language (e.g. ["cs"] for Czech), translated by Claude while the video exports. Default: the languages the video has translated captions in. Codes: `cs`, `en`, `zh`, `hi`, `es`, `fr` |
+| `subtitle_languages` | array |  | Also write translated subtitles, one <name>.<code>.srt per language, as two-letter ISO 639-1 codes (e.g. ["es"] for Spanish, ["cs"] for Czech), translated by Claude while the video exports. Default: the languages the video has translated captions in. Codes: `cs`, `en`, `zh`, `hi`, `es`, `fr` |
 
 ### `get_export`
 
@@ -567,7 +567,7 @@ Adds burned-in captions (in the default caption style) over a stretch of speech,
 | `from` | number |  | Start, seconds |
 | `style` | string |  | Caption style by name (see list_library; default: the user's default style) |
 | `to` | number |  | End, seconds |
-| `translate_to` | string (`en`, `cs`) |  | Subtitles translated into English (en) or Czech (cs); omit for the words as spoken |
+| `translate_to` | string |  | Subtitles translated into this language, a two-letter ISO 639-1 code (e.g. en, cs, es); omit for the words as spoken |
 | `whole_video` | boolean |  | Caption the whole video |
 
 ### `get_script`
@@ -594,7 +594,7 @@ Moves the playhead (shows the user that moment).
 
 ### `list_markers`
 
-The user's markers on the open video: instructions dropped at moments while watching ("rock intro here", "title: Why Czech is hard + boom", "caption this sentence"). Each has an id, time (seconds), note, status (todo, done, failed), the reply given when it was completed, and the words heard around it (▮ marks the marker's place). Carry out the todo ones, then call complete_marker for each.
+The user's markers on the open video: instructions dropped at moments while watching ("rock intro here", "title: Why this matters + boom", "caption this sentence"). Each has an id, time (seconds), note, status (todo, done, failed), the reply given when it was completed, and the words heard around it (▮ marks the marker's place). Carry out the todo ones, then call complete_marker for each.
 
 No arguments.
 

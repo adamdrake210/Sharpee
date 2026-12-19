@@ -369,8 +369,10 @@ extension TranscriptTextView {
         guard session.canAddCaptions else { return nil }
         let menu = NSMenu()
         menu.addItem(withTitle: "Add Captions", action: #selector(addCaptionsFromMenu(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: "Add English Subtitles", action: #selector(addEnglishFromMenu(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: "Add Czech Subtitles", action: #selector(addCzechFromMenu(_:)), keyEquivalent: "")
+        for language in SpokenLanguages.subtitleLanguages() {
+            let item = menu.addItem(withTitle: "Add \(language.name) Subtitles", action: #selector(addSubtitlesFromMenu(_:)), keyEquivalent: "")
+            item.representedObject = language.rawValue
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Record Screen over This…", action: #selector(recordScreenOverFromMenu(_:)), keyEquivalent: "")
         // LIB-004: this stretch, as it looks, into the library for every project.
@@ -408,8 +410,10 @@ extension TranscriptTextView {
         session.seek(to: v[0])
         session.insertFreeze(seconds: v[1])
     }
-    @objc func addEnglishFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .en) }
-    @objc func addCzechFromMenu(_ sender: Any?) { session.addCaptionsToSelection(translateTo: .cs) }
+    @objc func addSubtitlesFromMenu(_ sender: NSMenuItem) {
+        guard let code = sender.representedObject as? String else { return }
+        session.addCaptionsToSelection(translateTo: Language(rawValue: code))
+    }
 }
 
 extension TranscriptTextView: NSMenuItemValidation {

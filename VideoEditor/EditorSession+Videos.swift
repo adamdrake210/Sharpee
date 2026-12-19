@@ -125,8 +125,8 @@ struct VideoPrompts: ViewModifier {
 // MARK: - A Short made by the AI from a brief (SHORT-002, SHORT-003)
 
 extension EditorSession {
-    /// Asks Claude to make a Short from the long-form, following `brief` ("the bit about why we
-    /// stayed in Czechia, hook first"). It reads the transcript, picks the sentences and calls
+    /// Asks Claude to make a Short from the long-form, following `brief` ("the bit about my first
+    /// job, hook first"). It reads the transcript, picks the sentences and calls
     /// `create_short`; progress shows in the command bar. One undo step.
     func makeShortWithAI(brief: String, maxSeconds: Int = 60) {
         let long = videos.first { $0.kind == .longForm } ?? video
@@ -145,8 +145,8 @@ extension EditorSession {
         assistant.start(instruction, session: self)
     }
 
-    /// Edits the whole open video the way one of Adam's skills says (an editing template,
-    /// AI-001, e.g. "Talking-head monologue"): on a copy, so his version stays as it is. Progress
+    /// Edits the whole open video the way one of the user's skills says (an editing template,
+    /// AI-001, e.g. "Talking-head monologue"): on a copy, so their version stays as it is. Progress
     /// shows in the command bar; the edit is one undo step.
     func editWithSkill(_ skill: String) {
         let instruction = """
@@ -162,7 +162,7 @@ extension EditorSession {
     }
 
     /// Update Skill from My Changes (AI-006): the open video as the AI's "Edit Whole Video with
-    /// AI" run left it (rebuilt from the audit log), and what Adam has changed since. nil when no
+    /// AI" run left it (rebuilt from the audit log), and what the user has changed since. nil when no
     /// AI run made this video.
     func skillFeedback() -> (edit: SkillFeedback.AIEdit, changes: [String])? {
         // The log on disk covers earlier sessions too; without one (tests, a new project that
@@ -194,7 +194,7 @@ struct ShortBriefSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(Theme.controlBorder)))
                 .overlay(alignment: .topLeading) {
                     if brief.isEmpty {
-                        Text("e.g. the bit about why we stayed in Czechia, start with the healthcare line")
+                        Text("e.g. the bit about my first job, start with the line about the interview")
                             .font(.system(size: 13)).foregroundStyle(.tertiary).padding(6).allowsHitTesting(false)
                     }
                 }

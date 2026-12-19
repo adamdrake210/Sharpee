@@ -2,7 +2,7 @@ import Foundation
 
 /// "Lift quiet voices" (AUD-003): brings quiet speech up to the main voice, word by word. Made
 /// for a conversation recorded on one microphone where the other voice is much quieter, like
-/// ChatGPT on a phone speaker next to the RØDE (measured: Adam about -20 dB, the phone about
+/// ChatGPT on a phone speaker next to the RØDE (measured: the speaker about -20 dB, the phone about
 /// -42 dB). A compressor can't close a gap that big without squashing the main voice, but the
 /// transcript says exactly where each word is, so each word can be measured and lifted on its own.
 ///
@@ -47,7 +47,7 @@ public enum Leveller {
             guard let near = levels[i], near > quietest else { return 1 }
             // Whether to lift: the word must be quiet both itself and with its neighbours, so a
             // soft word among loud ones isn't lifted, and neither is a loud word among quiet
-            // ones (Adam saying "Wow" over ChatGPT).
+            // ones (the speaker saying "Wow" over ChatGPT).
             if main - max(raw[i] ?? near, near) <= normalRange { return 1 }
             // How much: from the neighbourhood, so a quiet stretch is lifted evenly.
             return pow(10, min(main - near, maxLift) / 20)

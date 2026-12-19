@@ -46,9 +46,32 @@ import Testing
     }
 
     @Test func theLanguagesOnOffer() {
-        #expect(SubtitleLanguage.choices.map(\.code) == ["cs", "en", "zh", "hi", "es", "fr"])
+        // The user's own languages first, then the most spoken, each once.
+        #expect(SubtitleLanguage.choices(spoken: [.cs, .en]).map(\.code) == ["cs", "en", "zh", "hi", "es", "fr"])
+        #expect(SubtitleLanguage.choices(spoken: [.init(rawValue: "de")]).map(\.code) == ["de", "en", "zh", "hi", "es", "fr"])
         #expect(SubtitleLanguage.choice("cs")?.spoken == .cs)
-        #expect(SubtitleLanguage.choice("es")?.spoken == nil)
+        #expect(SubtitleLanguage.choice("de")?.name == "German")
+        #expect(SubtitleLanguage.choice("xx") == nil)
         #expect(SubtitleLanguage(.en).name == "English")
+    }
+
+    /// Any language, not just English and Czech (open-sourcing, 2026-12-19). Projects keep
+    /// saving the bare code, so older ones open unchanged.
+    @Test func anyLanguageIsAPlainCode() throws {
+        let german = Language(rawValue: "de-AT")
+        #expect(german.rawValue == "de" && german.tag == "DE" && german.name == "German")
+        #expect(String(data: try JSONEncoder().encode([Language.cs]), encoding: .utf8) == "[\"cs\"]")
+        #expect(try JSONDecoder().decode([Language].self, from: Data("[\"en\",\"ja\"]".utf8)) == [.en, Language(rawValue: "ja")])
+        #expect(Language.all.contains(german) && !Language.all.contains(Language(rawValue: "xx")))
+    }
+
+    /// The recogniser's language snaps to the user's: Slovak counts as Czech for a Czech
+    /// speaker, an unexpected language becomes their first one.
+    @Test func theRecognisersLanguageSnapsToTheUsersLanguages() {
+        let de = Language(rawValue: "de")
+        #expect(Language(code: "sk", spoken: [.en, .cs]) == .cs)
+        #expect(Language(code: "de", spoken: [.en, .cs]) == .en)
+        #expect(Language(code: "de", spoken: [de]) == de)
+        #expect(Language(code: "it", spoken: [de, .en]) == de)
     }
 }

@@ -141,7 +141,8 @@ public enum Subtitles {
 }
 
 /// A language subtitle files can be exported in: the spoken language, or a translation
-/// (`<name>.cs.srt`). The export offers Czech, English and the most widely spoken languages.
+/// (`<name>.cs.srt`). Any language; the export offers the user's own languages and the most
+/// widely spoken ones first.
 public struct SubtitleLanguage: Hashable, Sendable, Identifiable {
     /// ISO 639-1, as in the file name ("cs", "zh").
     public let code: String
@@ -152,16 +153,17 @@ public struct SubtitleLanguage: Hashable, Sendable, Identifiable {
     public init(code: String, name: String) { self.code = code; self.name = name }
     public init(_ language: Language) { self.init(code: language.rawValue, name: language.name) }
 
-    /// Czech and English first (the languages Adam speaks in), then the five most spoken
-    /// languages in the world.
-    public static let choices = [
-        SubtitleLanguage(.cs), SubtitleLanguage(.en),
-        SubtitleLanguage(code: "zh", name: "Chinese (Mandarin)"), SubtitleLanguage(code: "hi", name: "Hindi"),
-        SubtitleLanguage(code: "es", name: "Spanish"), SubtitleLanguage(code: "fr", name: "French"),
-    ]
+    /// The languages the user speaks (Settings), then the five most spoken in the world.
+    public static func choices(spoken: [Language]) -> [SubtitleLanguage] {
+        Language.unique(spoken + Language.mostSpoken).map(SubtitleLanguage.init)
+    }
 
-    public static func choice(_ code: String) -> SubtitleLanguage? { choices.first { $0.code == code } }
+    /// The language with this code ("es"), or nil when it isn't a language.
+    public static func choice(_ code: String) -> SubtitleLanguage? {
+        let language = Language(rawValue: code.trimmingCharacters(in: .whitespaces))
+        return language.isKnown ? SubtitleLanguage(language) : nil
+    }
 
-    /// The transcript's language with this code, if it's one (Czech, English).
-    public var spoken: Language? { Language(rawValue: code) }
+    /// The same language as a transcript language (to tell which sentences are already in it).
+    public var spoken: Language { Language(rawValue: code) }
 }

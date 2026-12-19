@@ -17,7 +17,7 @@ struct TimelineMetrics {
     let zoomMarkerHeight: CGFloat
 
     // The scene row is taller than the mockup's, with a bigger waveform and a words strip
-    // (Adam's feedback, modelled on Descript), so pauses and speech are easy to see.
+    // (modelled on other text-based editors), so pauses and speech are easy to see.
     static let laptop = TimelineMetrics(rowHeaderWidth: 128, rulerHeight: 22, layerRow: 24, sceneRow: 104,
                                         audioRow: 46, waveformHeight: 32, wordsHeight: 15,
                                         clipLabelHeight: 16, zoomMarkerHeight: 12)

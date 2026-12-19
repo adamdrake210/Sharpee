@@ -2,7 +2,7 @@ import Foundation
 import EditorCore
 
 /// Text animation templates (LIB-009, CAP-008) for every project, like `TitleLibrary`:
-/// the built-in ones plus Adam's saved ones, stored in the app's preferences as JSON.
+/// the built-in ones plus the user's saved ones, stored in the app's preferences as JSON.
 /// The one new titles get is the last In/Out used (`EditorSession.lastTitleAnimation`).
 enum TextAnimationLibrary {
     private static let savedKey = "TextAnimationTemplates"

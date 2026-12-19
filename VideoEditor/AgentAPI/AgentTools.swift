@@ -105,8 +105,8 @@ enum AgentTools {
                               "file": string("Where to save it: a path ending in .mp4 or .mov (default: ~/Movies/<project> - <video>.mp4, numbered if taken)"),
                               "format": ["type": "string", "enum": ["h264", "hevc"], "description": "h264 plays everywhere (default); hevc makes smaller files"],
                               "subtitles": ["type": "boolean", "description": "Also write a .srt from the transcript (default true)"],
-                              "subtitle_languages": ["type": "array", "items": ["type": "string", "enum": SubtitleLanguage.choices.map(\.code)],
-                                                     "description": "Also write translated subtitles, one <name>.<code>.srt per language (e.g. [\"cs\"] for Czech), translated by Claude while the video exports. Default: the languages the video has translated captions in."]]),
+                              "subtitle_languages": ["type": "array", "items": ["type": "string"],
+                                                     "description": "Also write translated subtitles, one <name>.<code>.srt per language, as two-letter ISO 639-1 codes (e.g. [\"es\"] for Spanish, [\"cs\"] for Czech), translated by Claude while the video exports. Default: the languages the video has translated captions in."]]),
             Tool(name: "get_export",
                  description: "How the open project's export is going: running (with progress 0–1), finished (the file and its size), or failed (why). With wait, waits up to that many seconds (at most 50) for it to finish before answering.",
                  properties: ["wait": number("Seconds to wait for the export to finish (default 0, at most 50)")]),
@@ -145,7 +145,7 @@ enum AgentTools {
                  properties: ["text": string("The title's text (\\n for a new line)"),
                               "start": number("Seconds (default the playhead)"),
                               "end": number("Seconds (default start + 4)"),
-                              "style": ["type": "string", "enum": TitleLibrary.all.map(\.name), "description": "Title style (default: Adam's default style; saved styles are his own). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."],
+                              "style": ["type": "string", "enum": TitleLibrary.all.map(\.name), "description": "Title style (default: the user's default style; saved styles are the user's own). \"Bold lower · yellow\" puts the first letter (or the text before \" — \") in a yellow tile, good for \"Ř — the hardest sound\"; for plain text like \"Coming up...\" use \"Clean lower · white\" or \"Wide bar\"."],
                               "animation": ["type": "string", "enum": TextAnimationLibrary.all.map(\.name), "description": "How the title comes in and goes out (default: the user's last used)"]],
                  required: ["text"],
                  status: { _ in "Adding a title…" }),
@@ -240,7 +240,7 @@ enum AgentTools {
                  description: "Adds burned-in captions (in the default caption style) over a stretch of speech, or the whole video. With translate_to, they're subtitles in that language instead (translated by Claude in the background; also written to the .srt file on export).",
                  properties: ["from": number("Start, seconds"), "to": number("End, seconds"),
                               "whole_video": ["type": "boolean", "description": "Caption the whole video"],
-                              "translate_to": ["type": "string", "enum": ["en", "cs"], "description": "Subtitles translated into English (en) or Czech (cs); omit for the words as spoken"],
+                              "translate_to": ["type": "string", "description": "Subtitles translated into this language, a two-letter ISO 639-1 code (e.g. en, cs, es); omit for the words as spoken"],
                               "style": string("Caption style by name (see list_library; default: the user's default style)")],
                  status: { _ in "Adding captions…" }),
             Tool(name: "get_script",
@@ -257,7 +257,7 @@ enum AgentTools {
                  properties: ["time": number("Seconds")], required: ["time"],
                  status: { _ in "Moving the playhead…" }),
             Tool(name: "list_markers",
-                 description: "The user's markers on the open video: instructions dropped at moments while watching (\"rock intro here\", \"title: Why Czech is hard + boom\", \"caption this sentence\"). Each has an id, time (seconds), note, status (todo, done, failed), the reply given when it was completed, and the words heard around it (▮ marks the marker's place). Carry out the todo ones, then call complete_marker for each.",
+                 description: "The user's markers on the open video: instructions dropped at moments while watching (\"rock intro here\", \"title: Why this matters + boom\", \"caption this sentence\"). Each has an id, time (seconds), note, status (todo, done, failed), the reply given when it was completed, and the words heard around it (▮ marks the marker's place). Carry out the todo ones, then call complete_marker for each.",
                  properties: [:],
                  status: { _ in "Reading the markers…" }),
             Tool(name: "add_marker",
@@ -624,7 +624,7 @@ enum AgentTools {
         let length = min(end, duration) - start
         guard length >= 1 else { throw Failure("A cut-away needs at least 1 s (end after start).") }
         guard BrollSearch.hasAnyKey else {
-            throw Failure("There's no Pixabay or Coverr key, so B-roll can't be searched. Adam can add one in Settings ▸ API Keys.")
+            throw Failure("There's no Pixabay or Coverr key, so B-roll can't be searched. The user can add one in Settings ▸ API Keys.")
         }
         let portrait = s.wantsPortraitBroll
         let results: [BrollSearch.Result]
@@ -800,7 +800,7 @@ enum AgentTools {
         var codes: [String]?
         if let given = args["subtitle_languages"] as? [String] {
             for code in given where SubtitleLanguage.choice(code) == nil {
-                throw Failure("Subtitles can be translated into \(SubtitleLanguage.choices.map { "\($0.code) (\($0.name))" }.joined(separator: ", ")), not \(code).")
+                throw Failure("\(code) isn't a language code. Use two-letter ISO 639-1 codes, e.g. \(SubtitleLanguage.choices(spoken: SpokenLanguages.current).map { "\($0.code) (\($0.name))" }.joined(separator: ", ")).")
             }
             if !given.isEmpty, APIKeyStore.key == nil { throw Failure(Translator.Failure.noKey.localizedDescription) }
             codes = given
@@ -835,7 +835,7 @@ enum AgentTools {
         let codec: ExportCodec = (args["format"] as? String) == "hevc" ? .hevc : .h264
         // Default: the languages the video has translated captions in (their files always came along).
         let wanted = codes.map(Set.init) ?? SubtitleTranslations.captionLanguages(of: s.video)
-        let languages = SubtitleLanguage.choices.filter { wanted.contains($0.code) }
+        let languages = wanted.sorted().compactMap(SubtitleLanguage.choice)
         s.export(to: file, codec: codec, subtitles: (args["subtitles"] as? Bool) ?? true, languages: languages)
         guard s.exportJob.isRunning else { throw Failure(s.exportBlocker ?? "The export couldn't start.") }
         return ["started": true, "video": s.video.name, "file": file.path, "duration": round(s.resolved.duration),
@@ -1156,7 +1156,11 @@ enum AgentTools {
     }
 
     private static func addCaptions(_ args: [String: Any], session s: EditorSession) throws -> Any {
-        let language = (args["translate_to"] as? String).flatMap { Language(rawValue: $0) }
+        var language: Language?
+        if let code = args["translate_to"] as? String {
+            guard let l = SubtitleLanguage.choice(code)?.spoken else { throw Failure("\(code) isn't a language code. Use a two-letter ISO 639-1 code, e.g. en, cs, es.") }
+            language = l
+        }
         let style = try (args["style"] as? String).map(findCaptionStyle)
         if (args["whole_video"] as? Bool) == true {
             s.addCaptionsToWholeVideo(translateTo: language, style: style)

@@ -15,7 +15,7 @@ import EditorCore
 ///    whisper is shown an example of word-for-word speech (`verbatimStyle`), so it keeps
 ///    restarts, repeats and fillers instead of tidying them away.
 /// 4. Read whisper's JSON (one word per entry) and build the transcript (`TranscriptAssembly`).
-/// 5. Tag each sentence Czech or English from its text with Apple's language recogniser.
+/// 5. Tag each sentence with the user's language it is in, from its text with Apple's language recogniser.
 ///
 /// whisper.cpp runs as a separate program (Homebrew's `whisper-cli`) with Metal acceleration.
 /// `nonisolated`: all of this runs in the background, off the main thread.
@@ -25,6 +25,8 @@ nonisolated struct Transcriber {
     let workFolder: URL
     /// Names and words to spell right (TXT-010): a hint for whisper, and fixes afterwards.
     var vocabulary = Vocabulary()
+    /// The languages the speaker uses (Settings), read when the job is made.
+    var spoken: [Language] = SpokenLanguages.current
 
     enum Failure: LocalizedError {
         case whisperMissing, modelMissing(URL), whisperFailed(String)
@@ -81,14 +83,15 @@ nonisolated struct Transcriber {
         }
         progress(0.05)
 
-        let prompt = Self.prompt(vocabulary: vocabulary.prompt)
-        try await Self.runWhisper(whisper, files: files, prompt: prompt) { p in progress(0.05 + 0.9 * p) }
+        let prompt = Self.prompt(vocabulary: vocabulary.prompt, spoken: spoken)
+        let language = SpokenLanguages.whisperLanguage(spoken)
+        try await Self.runWhisper(whisper, files: files, prompt: prompt, language: language.rawValue) { p in progress(0.05 + 0.9 * p) }
 
         // Each chunk's words (nil if whisper wrote nothing for it).
         var results: [RecognizedChunk?] = files.map { file in
             (try? Data(contentsOf: URL(fileURLWithPath: file.path + ".json"))).flatMap { try? Self.parse($0) }
         }
-        try await Self.redoLoopingChunks(&results, files: files, whisper: whisper, prompt: prompt)
+        try await Self.redoLoopingChunks(&results, files: files, whisper: whisper, prompt: prompt, spoken: spoken)
         progress(0.98)
 
         var recognized: [RecognizedChunk] = []
@@ -100,8 +103,9 @@ nonisolated struct Transcriber {
             recognized.append(chunk)
         }
         // Word edges are matched to the pauses in the audio (WordTiming).
-        var words = TranscriptAssembly.words(from: recognized, levels: levels, levelsStart: audio.startTime)
-        TranscriptAssembly.tagLanguages(&words, detect: Self.sentenceLanguage)
+        var words = TranscriptAssembly.words(from: recognized, levels: levels, levelsStart: audio.startTime, spoken: spoken)
+        let spoken = spoken
+        TranscriptAssembly.tagLanguages(&words, fallback: language) { Self.sentenceLanguage($0, among: spoken) }
         // "Misheard as" fixes from the vocabulary (the words keep what was heard).
         vocabulary.correct(&words)
         progress(1)
@@ -112,32 +116,38 @@ nonisolated struct Transcriber {
     /// chunk. whisper learnt from tidied-up subtitles, so on its own it leaves out restarts
     /// ("I think I'm going to go with more- I think I'm going to go along…"), repeats and
     /// fillers, which are exactly the words to cut when editing. Shown speech written word for
-    /// word, in English and Czech, it keeps them (tested on The C1 Plan and an all-Czech video;
-    /// it also stopped the made-up Czech loops there).
-    static let verbatimStyle = "Um, so, I- I think, uh, I am going to, I am going to go with, like, the- the plan. Ahoj, tak, no, já jsem, já jsem Adam, ehm."
+    /// word, it keeps them (tested on a long English video and an all-Czech one; the Czech
+    /// example also stopped made-up Czech loops). The examples of languages the user doesn't
+    /// speak are left out.
+    static let verbatimStyle = "Um, so, I- I think, uh, I am going to, I am going to go with, like, the- the plan."
+    static let verbatimStyleIn: [Language: String] = [.cs: "Ahoj, tak, no, já jsem, já jsem tady, ehm."]
 
-    /// Any vocabulary (names and words to spell right), then the style example. The example
-    /// goes last: whisper reads only the end of a long prompt, and the end is what it continues.
-    static func prompt(vocabulary: String?) -> String {
-        [vocabulary, verbatimStyle].compactMap { $0 }.joined(separator: " ")
+    /// Any vocabulary (names and words to spell right), then the style examples. They go
+    /// last: whisper reads only the end of a long prompt, and the end is what it continues.
+    static func prompt(vocabulary: String?, spoken: [Language] = [.en]) -> String {
+        ([vocabulary, verbatimStyle] + spoken.map { verbatimStyleIn[$0] }).compactMap { $0 }.joined(separator: " ")
     }
 
-    /// Step 3b: whisper, told Czech, sometimes gets stuck repeating made-up Czech over English
-    /// speech (`WhisperLoops`), e.g. when a chunk starts with "And…" ("a" is Czech too). Such a
-    /// chunk is recognised again in the language spoken around it (the chunks before and
-    /// after), and the new words are kept if they loop less.
+    /// Step 3b: whisper, told e.g. Czech, sometimes gets stuck repeating made-up Czech over
+    /// English speech (`WhisperLoops`), e.g. when a chunk starts with "And…" ("a" is Czech
+    /// too). Such a chunk is recognised again in the language spoken around it (the chunks
+    /// before and after), and the new words are kept if they loop less.
     static func redoLoopingChunks(_ results: inout [RecognizedChunk?], files: [URL], whisper: URL,
-                                  prompt: String?) async throws {
+                                  prompt: String?, spoken: [Language]) async throws {
         let first = results          // the first answers (a closure can't read an inout parameter)
         let text = { (i: Int) -> [String] in first.indices.contains(i) ? (first[i]?.words.map(\.text) ?? []) : [] }
         let looping = results.indices.filter { WhisperLoops.isLooping(text($0)) }
         guard !looping.isEmpty else { return }
 
-        // The language around each looping chunk; English unless its neighbours are clearly Czech.
+        // The language around each looping chunk. Unless its neighbours are clearly in the
+        // language whisper was told, it's the speaker's other language (usually English).
+        let told = SpokenLanguages.whisperLanguage(spoken)
+        let other = spoken.first { $0 != told } ?? told
         var byLanguage: [String: [Int]] = [:]
         for i in looping {
             let around = [i - 1, i + 1].filter { !looping.contains($0) }.flatMap(text).joined(separator: " ")
-            byLanguage[sentenceLanguage(around) == .cs ? "cs" : "en", default: []].append(i)
+            let heard = sentenceLanguage(around, among: spoken) ?? other
+            byLanguage[heard.rawValue, default: []].append(i)
         }
         for (language, indices) in byLanguage {
             // Copies with their own names, so the first answers aren't overwritten.
@@ -148,9 +158,9 @@ nonisolated struct Transcriber {
                 try FileManager.default.copyItem(at: files[i], to: copy)
                 retries.append(copy)
             }
-            // Czech again needs something different to get out of the loop: no carried-over
-            // context and a beam search.
-            let extra = language == "cs" ? ["-mc", "0", "-bs", "5"] : []
+            // The same language again needs something different to get out of the loop: no
+            // carried-over context and a beam search.
+            let extra = language == told.rawValue ? ["-mc", "0", "-bs", "5"] : []
             try await runWhisper(whisper, files: retries, prompt: prompt, language: language, extra: extra) { _ in }
             for (i, copy) in zip(indices, retries) {
                 guard let data = try? Data(contentsOf: URL(fileURLWithPath: copy.path + ".json")),
@@ -162,33 +172,37 @@ nonisolated struct Transcriber {
         }
     }
 
-    /// Czech or English for one sentence, or nil when the text doesn't say clearly (short
-    /// sentences like "OK." or "A.I.", names). Uses Apple's NaturalLanguage framework, limited
-    /// to the two languages Adam speaks.
+    /// Which of the user's languages one sentence is in, or nil when the text doesn't say
+    /// clearly (short sentences like "OK." or "A.I.", names). Uses Apple's NaturalLanguage
+    /// framework, limited to the languages the user speaks; with just one, it's that one.
     ///
     /// Each clause (split at , ; :) is recognised on its own and votes by its length, because
     /// the recogniser weighs a few accented words heavily: "Hej Čači PT, can you speak to me
     /// in Czech and judge my level…" came out 96% Czech as one string.
-    static func sentenceLanguage(_ text: String) -> Language? {
+    static func sentenceLanguage(_ text: String, among spoken: [Language] = SpokenLanguages.current) -> Language? {
+        guard spoken.count > 1 else { return spoken.first }
         func letters<S: StringProtocol>(_ s: S) -> Int { s.unicodeScalars.filter(CharacterSet.letters.contains).count }
         let total = letters(text)
         guard total > 0 else { return nil }
-        var czech = 0.0, english = 0.0
+        // NaturalLanguage names Chinese by script ("zh-Hans"); every other code is the same.
+        let constraints = spoken.flatMap { $0 == Language(rawValue: "zh")
+            ? [NLLanguage.simplifiedChinese, .traditionalChinese] : [NLLanguage(rawValue: $0.rawValue)] }
+        var score: [Language: Double] = [:]
         for clause in text.split(whereSeparator: { ",;:".contains($0) }) {
             let n = Double(letters(clause))
             guard n > 0 else { continue }
             let recognizer = NLLanguageRecognizer()
-            recognizer.languageConstraints = [.czech, .english]
+            recognizer.languageConstraints = constraints
             recognizer.processString(String(clause))
-            let hypotheses = recognizer.languageHypotheses(withMaximum: 2)
-            czech += n * (hypotheses[.czech] ?? 0)
-            english += n * (hypotheses[.english] ?? 0)
+            for (language, p) in recognizer.languageHypotheses(withMaximum: constraints.count) {
+                score[Language(rawValue: language.rawValue), default: 0] += n * p
+            }
         }
-        guard czech + english > 0 else { return nil }
-        let confidence = max(czech, english) / (czech + english)
+        let sum = score.values.reduce(0, +)
+        guard sum > 0, let best = score.max(by: { $0.value < $1.value }) else { return nil }
         // A word or two says little ("A.I." is 78% "Czech"), so short text must be very sure.
-        guard confidence >= (total < 6 ? 0.9 : 0.7) else { return nil }
-        return czech > english ? .cs : .en
+        guard best.value / sum >= (total < 6 ? 0.9 : 0.7) else { return nil }
+        return best.key
     }
 
     // MARK: Audio
@@ -264,18 +278,19 @@ nonisolated struct Transcriber {
     // MARK: whisper.cpp
 
     /// Runs whisper-cli over all chunk files in one go (the model loads once).
-    static func runWhisper(_ exe: URL, files: [URL], prompt: String? = nil, language: String = "cs",
+    static func runWhisper(_ exe: URL, files: [URL], prompt: String? = nil, language: String,
                            extra: [String] = [], progress: @escaping @Sendable (Double) -> Void) async throws {
         let process = Process()
         process.executableURL = exe
         var args = [
             "-m", modelURL.path,
-            // Always decode as Czech. whisper's own language detection is unreliable for a
-            // speaker with an accent (on Adam's all-Czech video it said "English" for 15 of 23
-            // chunks), and whatever language it's told, it *writes* in, i.e. it translated those
-            // chunks. Told "Czech", it still writes English speech in English (tested on a
-            // 5-minute English video), and Czech words inside English come out better.
-            // (A chunk that went wrong is redone in English: `redoLoopingChunks`.)
+            // Always one fixed language (`SpokenLanguages.whisperLanguage`). whisper's own
+            // language detection is unreliable for a speaker with an accent (on an all-Czech
+            // video it said "English" for 15 of 23 chunks), and whatever language it's told, it
+            // *writes* in, i.e. it translated those chunks. Told "Czech", it still writes
+            // English speech in English (tested on a 5-minute English video), and Czech words
+            // inside English come out better. (A chunk that went wrong is redone in the other
+            // language: `redoLoopingChunks`.)
             "-l", language,
             "-ojf",                // write <file>.json next to each input, with token details
             "-ml", "1", "-sow",    // one entry per word, split at word boundaries

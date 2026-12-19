@@ -144,7 +144,7 @@ public struct Captions: Codable, Sendable, Hashable {
 
     /// Default positions (x is the centre, y the bottom of the text). Translated subtitles sit
     /// low, near the bottom edge; captions sit above them, so both can show at once without
-    /// overlapping (Adam often uses both).
+    /// overlapping (both are often used together).
     public static let captionsTransform = Transform(x: 0.5, y: 0.80)
     public static let subtitlesTransform = Transform(x: 0.5, y: 0.955)
     public var defaultTransform: Transform { translateTo == nil ? Self.captionsTransform : Self.subtitlesTransform }
@@ -229,9 +229,13 @@ public enum CaptionCues {
         return out
     }
 
-    /// A sentence's language is its majority language.
+    /// A sentence's language is its most common language (on a tie, its first word's).
     static func language(_ words: [(time: TimeRange, word: Word)]) -> Language {
-        words.filter { $0.word.language == .cs }.count * 2 > words.count ? .cs : .en
+        var counts: [Language: Int] = [:]
+        for w in words { counts[w.word.language, default: 0] += 1 }
+        let first = words.first?.word.language ?? .en
+        let most = counts.values.max() ?? 0
+        return counts[first] == most ? first : counts.first { $0.value == most }?.key ?? first
     }
 
     static func text(_ words: [(time: TimeRange, word: Word)]) -> String {
@@ -351,7 +355,11 @@ extension Subtitles {
     /// `<name>.cs.srt`, CAP-006), as SRT text. Languages with no subtitles are left out.
     public static func translatedFiles(project: Project, video: Video) -> [Language: String] {
         var files: [Language: String] = [:]
-        for language in Language.allCases {
+        var languages = Set<Language>()
+        for layer in video.layers {
+            for item in layer.items { if case .captions(let c) = item.content, let l = c.translateTo { languages.insert(l) } }
+        }
+        for language in languages {
             let cues = translatedCues(project: project, video: video, language: language)
             if !cues.isEmpty { files[language] = srt(cues) }
         }
@@ -420,7 +428,4 @@ extension Project {
     }
 }
 
-extension Language {
-    /// "English", "Czech".
-    public var name: String { self == .en ? "English" : "Czech" }
-}
+

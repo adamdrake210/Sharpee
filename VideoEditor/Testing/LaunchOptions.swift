@@ -248,7 +248,7 @@ enum LaunchOptions {
         }
         // -testPasteImage "12|/path/a.png;20|/path/b.jpg": puts each file's image (as TIFF,
         // like Preview does) on a private test pasteboard and pastes it at that time, as ⌘V
-        // with an image copied. (Never the real clipboard: that's Adam's.)
+        // with an image copied. (Never the real clipboard: that's the user's.)
         for spec in (defaults.string(forKey: "testPasteImage") ?? "").split(separator: ";") {
             let parts = spec.split(separator: "|").map(String.init)
             guard parts.count == 2, let t = Double(parts[0]), let image = NSImage(contentsOfFile: parts[1]),
@@ -795,6 +795,11 @@ enum LaunchOptions {
 
     /// Exports once everything above (voice copies, faces, blur outlines) is ready.
     private static func applyExport(_ app: AppState, _ defaults: UserDefaults) async {
+        // -testExportPanel YES: opens the Export popover (to see its subtitle languages).
+        if defaults.bool(forKey: "testExportPanel") {
+            try? await Task.sleep(for: .seconds(1))
+            app.session.showExportPanel = true
+        }
         if let path = defaults.string(forKey: "exportTo") {
             try? await Task.sleep(for: .seconds(1))
             // Wait for Studio Sound copies to be ready.

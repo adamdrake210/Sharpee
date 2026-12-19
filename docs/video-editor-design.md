@@ -146,7 +146,7 @@ struct SourceMedia: Codable {
 }
 
 struct Transcript: Codable {
-  var language: Language                    // .en / .cs
+  var language: Language                    // any ISO 639-1 code ("en", "cs"…)
   var words: [Word]                         // in source order
 }
 struct Word: Codable, Identifiable {

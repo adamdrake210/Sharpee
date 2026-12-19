@@ -1,7 +1,7 @@
 import SwiftUI
 import EditorCore
 
-/// Update Skill from My Changes… (toolbar ▸ project name, AI-006): lists what Adam changed
+/// Update Skill from My Changes… (toolbar ▸ project name, AI-006): lists what the user changed
 /// since the AI's "Edit Whole Video with AI" run, asks Claude to rewrite the skill from it, and
 /// shows the new skill to check (and edit) before saving.
 struct SkillFeedbackSheet: View {

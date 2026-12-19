@@ -57,7 +57,8 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 ## Transcript editing
 
-- **Automatic transcription** — every recording without a transcript is transcribed in the background with whisper.cpp in ~25 s chunks, Czech or English per sentence, word for word (restarts and fillers kept) [TXT-001, TXT-005]. `VideoEditor/Media/Transcriber.swift`, `EditorCore/Transcription.swift`, `EditorCore/AudioChunker.swift`
+- **Automatic transcription** — every recording without a transcript is transcribed in the background with whisper.cpp in ~25 s chunks, in the user's languages (any; with two, tagged per sentence), word for word (restarts and fillers kept) [TXT-001, TXT-005]. `VideoEditor/Media/Transcriber.swift`, `EditorCore/Transcription.swift`, `EditorCore/AudioChunker.swift`
+- **Languages you speak** — Settings ▸ General: any languages (default: the Mac's first two); transcription, the language tags (click → next language), the subtitle menus and export follow them. `VideoEditor/SpokenLanguages.swift`, `VideoEditor/SpokenLanguagesEditor.swift`, `EditorCore/Model.swift` (`Language`)
 - **Looping-chunk recovery** — a chunk where whisper repeats a phrase is recognised again in the neighbouring language. `EditorCore/Transcription.swift`, `VideoEditor/Media/Transcriber.swift`
 - **Transcribe Again** — Edit Video ▸ Transcribe Again re-transcribes every recording; anchored titles, markers and corrected words carry over. `VideoEditor/EditorSession.swift`
 - **Edit video by text** — select words and Delete to cut them; cut markers in the text restore on click [TXT-002]. `VideoEditor/TranscriptTextView.swift`, `VideoEditor/TranscriptTextView+Interaction.swift`, `EditorCore/Script.swift`
@@ -125,13 +126,13 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Captions on a selection** — C, right-click ▸ Add Captions, or Edit Video ▸ Add Captions to Selection; Caption Whole Video for all; text always comes from the transcript [CAP-001, CAP-002, QUICK-004]. `VideoEditor/EditorSession+Captions.swift`, `EditorCore/Captions.swift`
 - **English subtitles** — ⌥⌘C (selection) or Edit Video ▸ English Subtitles for Whole Video; Claude translates in the background, only changed sentences re-sent [CAP-005, CAP-007]. `VideoEditor/Media/Translator.swift`, `VideoEditor/EditorSession+Captions.swift`
 - **Fix one subtitle by hand** — inspector ▸ Subtitle at the playhead (◀ ▶ through sentences), Save, or Translate Again for one sentence [CAP-005]. `VideoEditor/CaptionInspector.swift`
-- **Caption styles** — as spoken / English / Czech; on video or file only; Clean white, Boxed, Bold pop, Subtitle, Shorts subtitle plus saved; static or word by word; size, words per caption, font (any installed, variable weights), colours, outline, shadow, box; Save Style…, Make Default [CAP-003, CAP-004]. `VideoEditor/CaptionInspector.swift`, `VideoEditor/EditorSession+Captions.swift`, `VideoEditor/StyleControls.swift`
+- **Caption styles** — as spoken / the user's languages / English; on video or file only; Clean white, Boxed, Bold pop, Subtitle, Shorts subtitle plus saved; static or word by word; size, words per caption, font (any installed, variable weights), colours, outline, shadow, box; Save Style…, Make Default [CAP-003, CAP-004]. `VideoEditor/CaptionInspector.swift`, `VideoEditor/EditorSession+Captions.swift`, `VideoEditor/StyleControls.swift`
 - **Caption styles in the library** — Library ▸ Caption styles (built-in and saved, ★ = default): click one to restyle the selected captions, or to caption the selected words in it; right-click ▸ Make Default (or for subtitles), Delete Style; agents: add_captions `style`, update_item `caption_style` [LIB-009, CAP-004]. `VideoEditor/LibrarySidebar.swift`, `VideoEditor/EditorSession+LibraryStyles.swift`
 - **Spoken-word highlight** — word-by-word captions can colour, box, underline and enlarge (15%) the spoken word. `VideoEditor/Media/CaptionRenderer.swift`, `VideoEditor/CaptionInspector.swift`
 - **Captions box width** — drag the dashed box's side handles or Look ▸ Box width (15–100%), saved with the style. `VideoEditor/CaptionInspector.swift`, `VideoEditor/PreviewOverlays.swift`
 - **Resize captions coverage** — drag a captions block's start or end; snaps to words. `VideoEditor/TimelineView.swift`
 - **Voiceover captions** — with Words from: Voiceover, captions follow the voiceover's words (also in the .srt). `EditorCore/Captions.swift`, `EditorCore/TranscriptLayer.swift`
-- **SRT files** — export can write `.srt` from the edited transcript (as spoken), plus `<name>.<code>.srt` in each ticked language (Czech, English, Mandarin, Hindi, Spanish, French), translated by Claude alongside the export and kept in `cache/subtitles/`; agents: export_video `subtitle_languages` [CAP-006, CAP-007]. `EditorCore/Subtitles.swift`, `VideoEditor/Media/SubtitleTranslations.swift`, `VideoEditor/ExportPanel.swift`
+- **SRT files** — export can write `.srt` from the edited transcript (as spoken), plus `<name>.<code>.srt` in each ticked language (the user's own, English, Mandarin, Hindi, Spanish, French, or any other), translated by Claude alongside the export and kept in `cache/subtitles/`; agents: export_video `subtitle_languages` [CAP-006, CAP-007]. `EditorCore/Subtitles.swift`, `VideoEditor/Media/SubtitleTranslations.swift`, `VideoEditor/ExportPanel.swift`
 
 ## Effects (zoom, Ken Burns, blur, colour, green screen, transitions)
 
@@ -217,7 +218,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 ## AI assistant and agent API
 
-- **Command bar (Ask Claude)** — ⌘K or "Ask AI or run a command": Claude (Opus 5.5, own API key) carries out an instruction with the agent tools; shows steps, answer, cost and Undo; one undo step [QUICK-008, FLOW-003, partial]. `VideoEditor/CommandBar.swift`, `VideoEditor/AgentAPI/Assistant.swift`
+- **Command bar (Ask Claude)** — ⌘K or "Ask AI or run a command": Claude (Opus 5.5, or Sonnet/Haiku from Settings; own API key) carries out an instruction with the agent tools; shows steps, answer, cost and Undo; one undo step [QUICK-008, FLOW-003, partial]. `VideoEditor/CommandBar.swift`, `VideoEditor/AgentAPI/Assistant.swift`
 - **Agent API (MCP + REST)** — local server at `127.0.0.1:47800` (`/mcp`, `/api`), bearer token; Settings ▸ AI ▸ Agent API: Copy Command, on/off, port, new token [AI-002, AI-003, AI-007, AI-008]. `VideoEditor/AgentAPI/AgentServer.swift`, `VideoEditor/AgentAPI/LocalServer.swift`
 - **Agent tools** — get_overview, get_transcript, create_short, insert_clips, copy_items, duplicate_video, switch_video, list_projects, open_project, export_video, get_export, list_skills, read_skill, list_library, save_to_library, add_media, add_title, update_item, delete_items, cut, insert_combo, shorten_pauses, set_scene, zoom, add_captions, seek, list_markers, add_marker, complete_marker, undo. `VideoEditor/AgentAPI/AgentTools.swift`; guide in `docs/agent-api.md`
 - **Agent runs as one undo step** — an agent's consecutive calls within 2 minutes are one undo step, labelled with its name (`X-Agent-Name`) in History; toolbar shows the last agent [AI-009]. `VideoEditor/AgentAPI/AgentServer.swift`, `EditorCore/Editor.swift`
@@ -243,9 +244,9 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 ## Settings
 
-- **General tab** — media library folder, vocabulary, default zoom, export loudness target, Shorts pacing. `VideoEditor/SettingsView.swift`, `VideoEditor/VocabularyEditor.swift`, `VideoEditor/EditorSession+Videos.swift` (`ShortsPacingSettings`)
+- **General tab** — media library folder, languages you speak, vocabulary, default zoom, export loudness target, Shorts pacing. `VideoEditor/SettingsView.swift`, `VideoEditor/VocabularyEditor.swift`, `VideoEditor/EditorSession+Videos.swift` (`ShortsPacingSettings`)
 - **AI tab** — editing skills and the agent API. `VideoEditor/SkillsSettings.swift`, `VideoEditor/AgentAPI/AgentServer.swift` (`AgentAPISettings`)
-- **API Keys tab** — Anthropic and Pixabay keys: saved status (last four chars), paste, Remove, link to get one. `VideoEditor/APIKeysSettings.swift`
+- **API Keys tab** — the Claude model (Opus 5.5, Sonnet 5.5, Haiku 5.5); Anthropic, Pixabay and Coverr keys: saved status (last four chars), paste, Remove, link to get one. `VideoEditor/APIKeysSettings.swift`
 - **App defaults** — settings stored via `UserDefaults.app` (a separate emptied domain under tests). `VideoEditor/AppDefaults.swift`
 
 ## Testing and debug launch switches

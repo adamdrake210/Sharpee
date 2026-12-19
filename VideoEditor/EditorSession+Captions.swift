@@ -2,7 +2,7 @@ import Foundation
 import EditorCore
 
 /// Caption styles shared by every project (CAP-004: design a style once, reuse it by default).
-/// Built-in styles plus Adam's saved ones, and which style new captions and new translated
+/// Built-in styles plus the user's saved ones, and which style new captions and new translated
 /// subtitles get. Stored in the app's preferences as JSON.
 @MainActor
 enum CaptionLibrary {

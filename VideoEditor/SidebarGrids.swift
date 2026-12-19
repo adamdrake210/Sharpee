@@ -1,7 +1,7 @@
 import SwiftUI
 import EditorCore
 
-// The sidebar's sections as grids of small tiles (2026-12-19, Adam: "grid layout is much better,
+// The sidebar's sections as grids of small tiles (2026-12-19: "grid layout is much better,
 // can we do it for Takes, Sounds and music, Combos, Title styles, Caption styles and layouts and
 // Text animations"). Takes use the media grid (`MediaTileGrid`, with thumbnails and hover-play);
 // the rest use `SidebarTileGrid` below, with a small picture of each style.

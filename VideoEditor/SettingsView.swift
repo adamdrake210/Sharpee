@@ -55,11 +55,19 @@ struct SettingsView: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Section {
+                SpokenLanguagesEditor()
+            } header: {
+                Text("Languages you speak")
+            } footer: {
+                Text("What your videos are spoken in. Transcription listens for these; with two, each sentence is tagged with its language (EN, CS…), and a click on a tag switches it. Subtitles offer them first. Changing them affects new transcriptions (or Edit Video ▸ Transcribe Again).")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Section {
                 VocabularyEditor()
             } header: {
                 Text("Vocabulary")
             } footer: {
-                Text("Names, Czech words and terms to spell right, for every project. Each new transcription gets them as a hint, and the \"misheard as\" spellings are fixed automatically. For transcripts made earlier: Edit Video ▸ Apply Vocabulary Fixes. Tip: correct a word in the transcript, then right-click it ▸ Add to Vocabulary.")
+                Text("Names, foreign words and terms to spell right, for every project. Each new transcription gets them as a hint, and the \"misheard as\" spellings are fixed automatically. For transcripts made earlier: Edit Video ▸ Apply Vocabulary Fixes. Tip: correct a word in the transcript, then right-click it ▸ Add to Vocabulary.")
                     .font(.system(size: 11)).foregroundStyle(.secondary)
             }
             Section {

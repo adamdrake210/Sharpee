@@ -127,12 +127,18 @@ public enum Script {
         let resolved = resolved ?? ResolvedVideo(project: project, video: video)
         if let layer = video.transcriptLayer, video.layer(layer) != nil {
             let words = resolved.layerWords(layer, project: project)
-            let langs = Set(words.map(\.word.language))
-            return (words.count, Language.allCases.filter { langs.contains($0) })
+            return (words.count, byUse(words.map(\.word.language)))
         }
-        var langs = Set<Language>()
-        for id in resolved.keptWords { if let w = resolved.transcriptWord(id) { langs.insert(w.language) } }
-        return (resolved.keptWords.count, Language.allCases.filter { langs.contains($0) })
+        let langs = resolved.keptWords.compactMap { resolved.transcriptWord($0)?.language }
+        return (resolved.keptWords.count, byUse(langs))
+    }
+
+    /// Each language once, the most used first (on a tie, the one heard first).
+    static func byUse(_ languages: [Language]) -> [Language] {
+        var counts: [Language: Int] = [:]
+        for l in languages { counts[l, default: 0] += 1 }
+        let order = Language.unique(languages)
+        return order.sorted { counts[$0]! != counts[$1]! ? counts[$0]! > counts[$1]! : order.firstIndex(of: $0)! < order.firstIndex(of: $1)! }
     }
 }
 

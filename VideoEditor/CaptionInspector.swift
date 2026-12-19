@@ -92,8 +92,10 @@ struct CaptionInspector: View {
                 if lang != nil { session.translate(item.id) }
             })) {
                 Text("As spoken").tag(Language?.none)
-                Text("English").tag(Language?.some(.en))
-                Text("Czech").tag(Language?.some(.cs))
+                // The user's languages and English, plus this item's own if it's another.
+                ForEach(Language.unique(SpokenLanguages.subtitleLanguages() + [captions.translateTo].compactMap { $0 }), id: \.self) {
+                    Text($0.name).tag(Language?.some($0))
+                }
             }
             .pickerStyle(.segmented).labelsHidden()
 

@@ -52,10 +52,12 @@ extension EditorSession {
         return Self.languageOps(old: project.transcripts[t].words, new: new)
     }
 
-    /// A click on a CS / EN tag: the words it labels switch to the other language. (The
-    /// transcript view passes the words between this tag and the next.)
-    func switchLanguage(of words: [WordID], from language: Language) {
-        let other: Language = language == .cs ? .en : .cs
+    /// A click on a language tag (EN, CS…): the words it labels switch to the user's next
+    /// language (`SpokenLanguages`). (The transcript view passes the words between this tag
+    /// and the next.)
+    func switchLanguage(of words: [WordID], from language: Language, spoken: [Language] = SpokenLanguages.current) {
+        let other = SpokenLanguages.next(after: language, in: spoken)
+        guard other != language else { return }
         // One op per recording, from its first to its last word here.
         var spans: [Int: ClosedRange<Int>] = [:]
         for id in words {
@@ -67,7 +69,7 @@ extension EditorSession {
             return .setLanguage(from: w[span.lowerBound].id, through: w[span.upperBound].id, other)
         }
         guard !ops.isEmpty else { return }
-        perform(ops, label: other == .cs ? "Mark as Czech" : "Mark as English")
+        perform(ops, label: "Mark as \(other.name)")
     }
 
     /// Transcript ▸ Detect Languages Again: every sentence of the recordings in this project is
@@ -79,7 +81,7 @@ extension EditorSession {
         var changed = 0
         for transcript in project.transcripts where !transcript.words.isEmpty {
             var new = transcript.words
-            TranscriptAssembly.tagLanguages(&new, fallback: new[0].language, detect: Transcriber.sentenceLanguage)
+            TranscriptAssembly.tagLanguages(&new, fallback: new[0].language) { Transcriber.sentenceLanguage($0) }
             changed += zip(transcript.words, new).filter { $0.language != $1.language }.count
             ops += Self.languageOps(old: transcript.words, new: new)
         }

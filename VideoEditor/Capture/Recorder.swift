@@ -194,7 +194,7 @@ final class Recorder {
         return !Self.sameDevice(camera: camera, microphone: mic)
     }
 
-    /// A camera and microphone that are one device ("Adam's iPhone Camera" and "Adam's iPhone
+    /// A camera and microphone that are one device ("Sam's iPhone Camera" and "Sam's iPhone
     /// Microphone"), whose picture and sound arrive together.
     static func sameDevice(camera: String, microphone: String) -> Bool {
         func base(_ name: String) -> String {

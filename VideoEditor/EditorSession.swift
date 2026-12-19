@@ -178,8 +178,8 @@ final class EditorSession {
     }
 
     /// Runs `body` with the agent's call paused: for a tool that waits (for an export to
-    /// finish, or to read a file). While it waits, what Adam does is his own: his edits aren't
-    /// labelled with the agent's name, and his errors show as alerts instead of going to the
+    /// finish, or to read a file). While it waits, what the user does is their own: their edits aren't
+    /// labelled with the agent's name, and their errors show as alerts instead of going to the
     /// agent. (Without this, everything during a 50-second wait counted as the agent's.)
     func pausingAgent<T>(_ body: () async throws -> T) async rethrows -> T {
         // An error the agent caused before the wait is still the agent's.
@@ -193,7 +193,7 @@ final class EditorSession {
         defer {
             agentOrigin = origin
             agentRun = run
-            lastErrorBeforeAgent = lastError      // errors from the wait are Adam's
+            lastErrorBeforeAgent = lastError      // errors from the wait are the user's
         }
         return try await body()
     }

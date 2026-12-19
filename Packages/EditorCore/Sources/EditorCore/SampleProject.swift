@@ -10,7 +10,7 @@ public enum SampleProject {
     /// Script markup: `[1.2]` = a pause of 1.2 s, `{…}` = words that get cut, `@cs` / `@en` =
     /// language switch, a blank line = new paragraph.
     static let recording1 = """
-    Hi, I'm Adam, and this channel is about learning Czech as an adult. [0.9] Today's video is a bit different, because it's about the one thing nobody warned me about.
+    Hi, I'm Sam, and this channel is about learning Czech as an adult. [0.9] Today's video is a bit different, because it's about the one thing nobody warned me about.
 
     {Um, so, you know,} When I moved to Prague, I could order a coffee and ask for directions. [0.7] But every time I opened my mouth, people switched to English. It wasn't my grammar. It was my accent, and that's why I started learning Czech in the first place. {um, you know,} So today we're going to talk about [1.2] why Czech is so hard for English speakers. And I don't mean the grammar — well, partly the grammar — I mean the sounds.
 

@@ -1,7 +1,7 @@
 import Foundation
 import EditorCore
 
-/// Update Skill from My Changes (AI-006): one Claude call that rewrites a skill from Adam's
+/// Update Skill from My Changes (AI-006): one Claude call that rewrites a skill from the user's
 /// corrections to the AI's edit (`SkillFeedback` finds them and writes the request).
 nonisolated enum SkillUpdater {
     struct Answer: Equatable {
@@ -23,16 +23,15 @@ nonisolated enum SkillUpdater {
     }
 
     static func ask(skill: Skill, changes: [String], note: String, apiKey: String) async throws -> Answer {
-        let body: [String: Any] = [
+        let body = ([
             "model": AssistantClient.model,
             "max_tokens": 16000,
             // Medium: it has to spot patterns in the corrections, not just list them.
             "output_config": ["effort": "medium", "format": ["type": "json_schema", "schema": SkillFeedback.answerSchema]],
-            "fallbacks": "default",
             "messages": [["role": "user", "content": SkillFeedback.prompt(skill: skill, changes: changes, note: note)]],
-        ]
+        ] as [String: Any]).merging(AssistantClient.fallbackFields) { a, _ in a }
         let data = try await AssistantClient(apiKey: apiKey).send(try JSONSerialization.data(withJSONObject: body),
-                                                                  beta: "server-side-fallback-2026-07-01", timeout: 300)
+                                                                  beta: AssistantClient.fallbackBeta, timeout: 300)
         return try parse(data)
     }
 

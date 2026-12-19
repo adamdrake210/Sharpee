@@ -884,3 +884,31 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
   The bit rate grows with the frame rate, so the file was 5× the size for duplicate frames.
 - Now `LoadedSource.frameDuration(fps:)` snaps to the nearest standard rate within 3%,
   otherwise rounds the average (at most 60). `minFrameDuration` isn't used any more.
+
+## Any language, and the Claude model as a setting (2026-12-19)
+
+Preparing to open-source Sharpee: the code assumed one speaker who talks English and Czech.
+
+- `Language` was `enum { en, cs }`. It's now a struct around an ISO 639-1 code
+  (`RawRepresentable`), so it still saves as the bare `"en"` / `"cs"` and every existing
+  project opens unchanged. `Language.en` / `.cs` still exist as constants for tests and the
+  sample project. Names come from `Locale(identifier: "en").localizedString(forLanguageCode:)`.
+- The user's languages are a setting (`SpokenLanguages`, key `SpokenLanguages`, "en,cs").
+  Until it's set, it's the Mac's first two languages (`Locale.preferredLanguages`), which gives
+  English + Czech on a Mac set up that way, with no migration.
+- whisper is told the user's language that isn't English (the old "always Czech" trick,
+  generalised): it still writes English as English. Sentence tagging limits
+  `NLLanguageRecognizer` to the user's languages; NaturalLanguage names Chinese by script
+  (`zh-Hans`), so "zh" maps to both scripts. With one language, every sentence is simply that.
+- A tag click goes to the user's *next* language (with two, the other one).
+- The Czech whisper style example ("Ahoj, tak, no, já jsem…") is only in the prompt when the
+  user speaks Czech. Other languages get the English example only; more could be added in
+  `Transcriber.verbatimStyleIn`.
+- Export: nothing is ticked by default now (it was Czech). Adam's own setting was written as
+  "cs" so nothing changed for him.
+- The model: `AssistantClient.Model` (Opus 5.5, Sonnet 5.5, Haiku 5.5) in Settings ▸ API Keys,
+  with each one's price for the costs shown. Haiku 5.5 has no server-side refusal fallback,
+  so the `fallbacks` field and its beta header are only sent for Opus and Sonnet
+  (`AssistantClient.fallbackFields` / `fallbackBeta`).
+- Opening the Settings window from a launch switch didn't work (`showSettingsWindow:` isn't
+  handled any more); a ⌘, key event posted to the test instance's pid does.

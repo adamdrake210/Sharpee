@@ -67,6 +67,6 @@ public struct Skill: Sendable, Hashable, Identifiable {
         - Cut long pauses, "ehm"s and false starts inside the chosen stretch.
         - Captions on the whole Short, word by word, in my default caption style.
         - A title at the start only if the hook needs it (2–5 words).
-        - Name the Short after its topic (e.g. "Why Czech healthcare is great").
+        - Name the Short after its topic (e.g. "Why I quit my job").
         """)
 }

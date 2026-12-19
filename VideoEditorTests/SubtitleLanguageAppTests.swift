@@ -11,9 +11,12 @@ struct SubtitleLanguageAppTests {
 
     /// An English-only video doesn't offer English again; a mixed one offers every language.
     @Test func theSpokenLanguageIsntOfferedAgain() {
-        #expect(!ExportPanel.offered(spoken: [.en]).contains { $0.code == "en" })
-        #expect(ExportPanel.offered(spoken: [.en]).first?.code == "cs")
-        #expect(ExportPanel.offered(spoken: [.en, .cs]).count == SubtitleLanguage.choices.count)
+        let mine: [Language] = [.en, .cs]
+        #expect(!ExportPanel.offered(spoken: [.en], mine: mine).contains { $0.code == "en" })
+        #expect(ExportPanel.offered(spoken: [.en], mine: mine).first?.code == "cs")
+        #expect(ExportPanel.offered(spoken: [.en, .cs], mine: mine).count == SubtitleLanguage.choices(spoken: mine).count)
+        // A language ticked from "Other language…" stays on offer.
+        #expect(ExportPanel.offered(spoken: [.en], mine: mine, ticked: "cs,ja").last?.code == "ja")
     }
 
     /// Only sentences with no translation yet go to Claude, and not those already spoken in
@@ -53,8 +56,8 @@ struct SubtitleLanguageAppTests {
     /// The agent's export_video takes subtitle_languages, and refuses one it can't do.
     @Test func exportVideoRefusesAnUnknownLanguage() async {
         let session = sampleSession()
-        let refused = await refusal(session, "export_video", ["subtitle_languages": ["de"]])
-        #expect(refused?.contains("not de") == true)
+        let refused = await refusal(session, "export_video", ["subtitle_languages": ["xx"]])
+        #expect(refused?.contains("xx isn't a language code") == true)
         #expect(refused?.contains("cs (Czech)") == true)
         #expect(AgentTools.tool("export_video") != nil)
     }

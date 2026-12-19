@@ -28,7 +28,7 @@ struct MarkerNoteSheet: View {
                                            : "New marker at \(Timecode.string(draft?.time ?? 0, decimals: 1))")
                     .font(.system(size: 13, weight: .semibold))
             }
-            TextField("What should happen here? e.g. \"title: Why Czech is hard + boom\"", text: $note, axis: .vertical)
+            TextField("What should happen here? e.g. \"title: Why this matters + boom\"", text: $note, axis: .vertical)
                 .lineLimit(2...6)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)

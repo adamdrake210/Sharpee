@@ -182,7 +182,7 @@ struct LibraryMediaGrid: View {
 }
 
 /// The project's own media (everything imported or recorded, except sounds) as a grid, like the
-/// library's (2026-12-19, Adam: the long list meant a lot of scrolling).
+/// library's (2026-12-19: the long list meant a lot of scrolling).
 struct ProjectMediaGrid: View {
     let session: EditorSession
     let sidebarSearch: String

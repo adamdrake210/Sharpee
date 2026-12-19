@@ -30,7 +30,7 @@ extension EditorSession {
         return TimeRange(a, b)
     }
 
-    /// A name for a clip: its first few words ("Ahoj já jsem Adam…"), or the project's name
+    /// A name for a clip: its first few words ("Hi, I'm Sam, and today…"), or the project's name
     /// and where it starts.
     func suggestedClipName(for range: TimeRange) -> String {
         let words = resolved.keptWords.lazy

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Adam's custom vocabulary (TXT-010): names, Czech words and tech terms the transcriber
+/// The user's custom vocabulary (TXT-010): names, foreign words and tech terms the transcriber
 /// should spell right. Shared by every project (the app stores it in its preferences).
 ///
 /// - Every term is given to whisper as a hint ("prompt"), so it tends to write them correctly.

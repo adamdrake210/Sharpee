@@ -4,14 +4,14 @@ import Foundation
 //
 // The recogniser (whisper.cpp) runs on the audio in chunks of about 25 seconds, cut at pauses.
 // Each chunk gives a list of words with times relative to the chunk. Afterwards each sentence
-// is tagged Czech or English from its text (`tagLanguages`), because Adam's videos mix both
+// is tagged with its language from its text (`tagLanguages`), because a video can mix two
 // (brief §2). The code here is pure (no audio, no processes), so it's unit-tested.
 
 /// One recognised chunk of a recording.
 public struct RecognizedChunk: Sendable, Hashable {
     /// Where the chunk starts in the source, in seconds.
     public var offset: Double
-    /// Language code the recogniser detected, e.g. "cs" or "en".
+    /// Language code the recogniser detected, e.g. "en" or "cs".
     public var languageCode: String
     /// Words with times relative to the chunk start.
     public var words: [RecognizedWord]
@@ -42,10 +42,10 @@ public enum TranscriptAssembly {
     /// With `levels` (the recording's loudness), word edges are matched to the audio
     /// (`WordTiming.refine`); `levelsStart` is the source time of the first level frame.
     public static func words(from chunks: [RecognizedChunk], levels: AudioChunker.Levels? = nil,
-                             levelsStart: Double = 0) -> [Word] {
+                             levelsStart: Double = 0, spoken: [Language] = []) -> [Word] {
         var words: [Word] = []
         for chunk in chunks.sorted(by: { $0.offset < $1.offset }) {
-            let language = Language(code: chunk.languageCode)
+            let language = Language(code: chunk.languageCode, spoken: spoken)
             var chunkWords: [Word] = []
             var onsets: [Bool] = []
             for raw in chunk.words {
@@ -100,7 +100,7 @@ public enum TranscriptAssembly {
 
     /// Sets each sentence's language from its text. `detect` returns the language of a
     /// sentence, or nil when it can't tell (e.g. "OK."); those keep the previous sentence's.
-    public static func tagLanguages(_ words: inout [Word], fallback: Language = .cs,
+    public static func tagLanguages(_ words: inout [Word], fallback: Language,
                                     detect: (String) -> Language?) {
         var current = fallback
         var start = 0
@@ -129,12 +129,18 @@ public enum TranscriptAssembly {
 }
 
 extension Language {
-    /// Maps a recogniser language code to the languages the app knows. Anything that isn't
-    /// Czech is treated as English for now (Slovak, often confused with Czech, counts as Czech).
-    public init(code: String) {
-        switch code.lowercased() {
-        case "cs", "sk": self = .cs
-        default: self = .en
+    /// The language of a recogniser's code, snapped to the user's `spoken` languages: the
+    /// same language if they speak it, a close neighbour the recogniser often confuses with
+    /// it (Slovak for Czech), and otherwise their first language.
+    public init(code: String, spoken: [Language]) {
+        let heard = Language(rawValue: code)
+        let neighbours: [String: String] = ["sk": "cs", "cs": "sk", "nn": "no", "nb": "no", "no": "nb"]
+        if spoken.contains(heard) || spoken.isEmpty {
+            self = heard
+        } else if let n = neighbours[heard.rawValue].map(Language.init(rawValue:)), spoken.contains(n) {
+            self = n
+        } else {
+            self = spoken[0]
         }
     }
 }

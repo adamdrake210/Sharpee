@@ -105,13 +105,19 @@ directly from a terminal may not open a window):
 - Every edit saves `project.json` and appends to `log/operations.jsonl`.
 - **Transcription** starts by itself for every recording without a transcript, one at a time
   (progress in the transcript and the jobs indicator). The audio is cut into ~25 s chunks at
-  pauses; whisper writes what's spoken (Czech or English, never translated) and each
-  sentence is tagged CS or EN. The transcript is **word for word**: restarts ("I'm going to go
+  pauses; whisper writes what's spoken (in your languages, never translated) and, when you
+  speak two, each sentence is tagged with its language (EN, CS…). The transcript is **word for word**: restarts ("I'm going to go
   with more- I'm going to go along…"), repeats and fillers are kept, so they can be selected
-  and cut. If whisper gets stuck repeating a phrase in a chunk (made-up
+  and cut. If whisper gets stuck repeating a phrase in a chunk (e.g. made-up
   Czech over English speech, e.g. a chunk starting with "And…"), that chunk is recognised
   again in the language spoken around it. A transcript isn't an edit: it isn't undoable and
   survives undo.
+- **Languages you speak (Settings ▸ General):** the languages your videos are in, any
+  language. Until you change them, your Mac's first two languages (System Settings ▸ General
+  ▸ Language & Region). With English and another language, whisper is told the other one (it
+  still writes English as English, and words of the other language inside English come out
+  better); with one, that one. The subtitle menus and the Export popover offer your languages
+  first.
 - **Edit Video ▸ Transcribe Again** re-transcribes every recording; titles anchored to words and
   corrected words carry over.
 - **Copy (transcript header):** *Copy Script* copies the edited script as plain text; *Copy
@@ -119,7 +125,7 @@ directly from a terminal may not open a window):
   starts a chapter named by its text ("Use as chapter" in the title inspector turns that off);
   "0:00 Intro" is added when the first title comes later. If YouTube won't show them (fewer
   than 3, or one shorter than 10 s), it says why.
-- **Vocabulary (Settings ▸ General ▸ Vocabulary, all projects):** names, Czech words and terms to spell
+- **Vocabulary (Settings ▸ General ▸ Vocabulary, all projects):** names, foreign words and terms to spell
   right, each optionally with what it's often misheard as ("Czech" ← "check"). New
   transcriptions get the words as a hint to whisper, and the misheard spellings are fixed
   automatically (text only; the word remembers what was heard). Quickest way to add one:
@@ -148,14 +154,15 @@ optional `.srt` subtitle file from the edited transcript (in the language spoken
 background (progress in the jobs indicator; Cancel in the Export popover). Captions are drawn
 into the video. Titles, videos and images on layers are exported too.
 
-**Subtitles in other languages:** under **Subtitles files**, tick **Also translated into:**
-Czech, English, Chinese (Mandarin), Hindi, Spanish or French (the language the whole video is
-spoken in isn't offered again). Each ticked language gets a `<name>.<code>.srt` (`.cs.srt`,
+**Subtitles in other languages:** under **Subtitles files**, tick **Also translated into:** your
+own languages (Settings ▸ General ▸ Languages you speak), then English, Chinese (Mandarin),
+Hindi, Spanish and French, or any other with **Other language…** (the language the whole video
+is spoken in isn't offered again). Each ticked language gets a `<name>.<code>.srt` (`.cs.srt`,
 `.es.srt`…) with the same timings as the spoken one, translated by Claude while the video exports
 (needs the Anthropic API key in Settings ▸ API Keys; a few cents for a 10-minute video). The
 translations are kept in the project (`cache/subtitles/`), so exporting again only translates
 what changed, and sentences of translated captions aren't translated again. The ticks are
-remembered; Czech is ticked to start with. If the translation fails, the video is still saved
+remembered (none to start with). If the translation fails, the video is still saved
 and the error says why.
 
 **Loudness (AUD-006):** the meter in the toolbar shows how loud the edit is (integrated LUFS,
@@ -527,14 +534,14 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   **Framing** slider; that scene then keeps that crop (**Follow Face** goes back). The Framing
   section also switches following off for the whole Short (centre crop).
 - **Let the AI make one (SHORT-002):** project name ▸ **New Short with AI…**, describe it ("the bit
-  about why we stayed in Czechia, start with the healthcare line") and pick a length. Claude
+  about my first job, start with the line about the interview") and pick a length. Claude
   reads the long-form's transcript, picks whole sentences (a strong line from later can open it
   as a hook) and makes the Short; the command bar shows the steps, and one ⌘Z removes it.
   Agents can do the same with the `create_short` tool (word numbers or times, in play order),
   and other tools can ask with `POST /api/shorts {"brief": "…", "max_seconds": 45}` (SHORT-003),
   which waits and returns the Short's name, length and Claude's reasoning.
-- **End card:** the combo **End Card** in the library (a red scene with "Czech Learner" over
-  "czech-learner.com", 5 s). Put the playhead at the end of any video and insert it (; or the
+- **End card:** the combo **End Card** in the library (a red scene with "My Channel" over
+  "mychannel.com", 5 s). Put the playhead at the end of any video and insert it (; or the
   library) to add it. Every new Short made with AI gets it at the end too (delete or rename the
   combo to stop that). Its titles are ordinary titles: change the text, font or size in the
   inspector, then Edit combo ▸ Update to keep the change. (It was made once from the old
@@ -735,7 +742,8 @@ pauses while you type and carries on when you press Return.
 - Click **Ask AI or run a command** in the toolbar (or press **⌘K**), type an instruction and
   press Return: "put the logo512 from the library in the bottom right corner of the whole
   video", "title 'Why Czech is hard' here", "cut from 12 to 15 seconds", "zoom this scene 115%".
-- Claude (Opus 5.5, through your Anthropic API key in Settings) carries it out with the same
+- Claude (Opus 5.5 unless you pick Sonnet or Haiku in Settings ▸ API Keys ▸ Model, through
+  your Anthropic API key) carries it out with the same
   tools as external agents (below), straight away. The bar shows each step, Claude's answer,
   what it cost, and **Undo**: everything one instruction changed is one undo step, labelled in
   History.
@@ -814,10 +822,10 @@ Both show in the preview and the export.
 
 ## Captions and translated subtitles
 
-- **Which way subtitles translate** follows the **CS / EN tags** in the transcript: Czech
-  subtitles translate the sentences tagged EN, English subtitles those tagged CS. A tag that's
-  wrong: **click it** to switch the stretch it labels (up to the next tag) to the other
-  language. Correcting a word checks its sentence's language again, and **Edit Video ▸ Detect
+- **Which way subtitles translate** follows the **language tags** in the transcript (EN, CS…,
+  shown when you speak two languages): e.g. Czech subtitles translate the sentences tagged EN
+  and leave those tagged CS as spoken. A tag that's wrong: **click it** to switch the stretch it
+  labels (up to the next tag) to your next language. Correcting a word checks its sentence's language again, and **Edit Video ▸ Detect
   Languages Again** re-checks every sentence from the corrected text (one undo step).
 - **Changed sentences translate by themselves:** once subtitles have been translated, a
   sentence that loses its translation (a corrected word, a cut inside it, a switched tag) is
@@ -833,12 +841,13 @@ Both show in the preview and the export.
 - **Captions on a selection:** select words in the transcript and press **C** (or right-click
   ▸ Add Captions, or Edit Video ▸ Add Captions to Selection). **Caption Whole Video** does the
   lot (for Shorts).
-- **English or Czech subtitles:** right-click ▸ Add English Subtitles (⌥⌘C) / Add Czech
-  Subtitles, or Edit Video ▸ English (or Czech) Subtitles for Whole Video. Claude (`claude-opus-5-5`) translates them in the background;
+- **Subtitles in your languages:** right-click ▸ Add English Subtitles / Add Czech Subtitles…
+  (one per language you speak, plus English; the first is ⌥⌘C), or Edit Video ▸ … Subtitles
+  for Whole Video. Claude (the model in Settings ▸ API Keys) translates them in the background;
   add your Anthropic API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences
   that changed since the last translation are sent again.
 - Caption text always comes from the transcript, so corrections and cuts show up straight away.
-- **Inspector:** as spoken / English / Czech; on the video or subtitle file only; style
+- **Inspector:** as spoken / your languages / English; on the video or subtitle file only; style
   (Clean white, Boxed, Bold pop, Subtitle, plus saved ones), static or word by word, size,
   words per caption, weight, colours, outline, shadow, capitals, box, position. **Save Style…**
   keeps a style for every project; **Make Default** makes new captions (or new translated

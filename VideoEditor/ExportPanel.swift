@@ -13,8 +13,10 @@ struct ExportPanel: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("ExportCodec", store: .app) private var codec = ExportCodec.h264.rawValue
     @AppStorage("ExportSubtitles", store: .app) private var subtitles = true
-    /// The languages ticked last time, as codes ("cs,es"). Czech to start with.
-    @AppStorage("ExportSubtitleLanguages", store: .app) private var languageCodes = "cs"
+    /// The languages ticked last time, as codes ("cs,es"). None to start with.
+    @AppStorage("ExportSubtitleLanguages", store: .app) private var languageCodes = ""
+    /// Read so the offered languages follow Settings ▸ Languages you speak.
+    @AppStorage(SpokenLanguages.key, store: .app) private var spokenCodes = ""
     @AppStorage("YouTubeLoudness", store: .app) private var youTubeReady = true
     @AppStorage("LoudnessTarget", store: .app) private var target = -14.0
 
@@ -70,11 +72,18 @@ struct ExportPanel: View {
             Text("Also translated into:").font(.system(size: 12))
             LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
                       alignment: .leading, spacing: 4) {
-                ForEach(Self.offered(spoken: spoken)) { language in
+                ForEach(offered(spoken: spoken)) { language in
                     Toggle(language.name, isOn: ticked(language))
                         .toggleStyle(.checkbox).font(.system(size: 12))
                 }
             }
+            // Any other language: ticked, it joins the list above.
+            Menu("Other language…") {
+                ForEach(Language.all.filter { l in !offered(spoken: spoken).contains { $0.code == l.rawValue } }, id: \.self) { l in
+                    Button(l.name) { ticked(SubtitleLanguage(l)).wrappedValue = true }
+                }
+            }
+            .menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
             Text(APIKeyStore.key == nil && !chosen(spoken: spoken).isEmpty
                  ? "Translating needs your Anthropic API key (Settings ▸ API Keys)."
                  : "Translated by Claude while the video exports, and kept: exporting again only translates what changed.")
@@ -84,15 +93,23 @@ struct ExportPanel: View {
         }
     }
 
-    /// The languages to offer: all of them, except the one the whole video is spoken in.
-    static func offered(spoken: [Language]) -> [SubtitleLanguage] {
-        SubtitleLanguage.choices.filter { spoken.count != 1 || $0.spoken != spoken[0] }
+    /// The languages to offer: the user's own, the most spoken ones and any other ticked
+    /// before, except the one the whole video is spoken in.
+    static func offered(spoken: [Language], mine: [Language] = SpokenLanguages.current, ticked: String = "") -> [SubtitleLanguage] {
+        let extra = ticked.split(separator: ",").compactMap { SubtitleLanguage.choice(String($0)) }
+        return Language.unique(SubtitleLanguage.choices(spoken: mine).map(\.spoken) + extra.map(\.spoken))
+            .map(SubtitleLanguage.init)
+            .filter { spoken.count != 1 || $0.spoken != spoken[0] }
+    }
+
+    private func offered(spoken: [Language]) -> [SubtitleLanguage] {
+        Self.offered(spoken: spoken, mine: SpokenLanguages.parse(spokenCodes) ?? SpokenLanguages.fromMac, ticked: languageCodes)
     }
 
     /// The ticked languages that are on offer for this video.
     private func chosen(spoken: [Language]) -> [SubtitleLanguage] {
         let codes = Set(languageCodes.split(separator: ",").map(String.init))
-        return Self.offered(spoken: spoken).filter { codes.contains($0.code) }
+        return offered(spoken: spoken).filter { codes.contains($0.code) }
     }
 
     private func ticked(_ language: SubtitleLanguage) -> Binding<Bool> {
