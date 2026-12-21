@@ -1,0 +1,21 @@
+Sharpee
+Copyright 2026 Adam Drake
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The name "Sharpee" and the Sharpee logo and app icon (docs/Sharpee-Brand/) identify this
+project. The Apache License does not grant permission to use them for another product
+(section 6); please use your own name and icon for a fork you distribute.
+
+Third-party software and content
+--------------------------------
+Sharpee has no bundled third-party code. It uses these, installed or provided separately:
+
+- whisper.cpp (`whisper-cli`), MIT License, https://github.com/ggml-org/whisper.cpp.
+  Installed by the user (e.g. Homebrew); run as a separate program for transcription.
+- Whisper model weights (ggml-large-v3-turbo), MIT License (OpenAI Whisper), downloaded by the
+  user from https://huggingface.co/ggerganov/whisper.cpp.
+- The logo artwork uses the fonts Archivo Black and Inter, both under the SIL Open Font
+  License 1.1. The fonts themselves are not included.
+- Stock footage, music and images found through Pixabay, Coverr and Openverse are not part of
+  this repository. Each keeps its own licence; Sharpee records the attribution each needs.
