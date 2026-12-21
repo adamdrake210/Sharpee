@@ -10,13 +10,13 @@ Rough, chronological. The polished version goes in SPIKE_REPORT.md.
   permission (Step 9) is tied to the code signature; ad-hoc builds lose the grant on every rebuild.
 
 ## Test files
-There's no raw 30-minute or 4K footage on disk. Adam records into Descript (webcam or iPhone via
+There's no raw 30-minute or 4K footage on disk. The author records into Descript (webcam or iPhone via
 Continuity Camera, plus a Rode USB mic). Descript is a web app in an Electron shell and uploads
 originals to its cloud. Locally it only keeps cached renders in Chromium storage
 (`~/Library/Application Support/Descript/Partitions/descript2/File System/`, opaque file names,
 1080p30 H.264 ~13.8 Mbps; their durations match the finished exports exactly).
 
-So the test files were built from Adam's iPhone originals:
+So the test files were built from iPhone originals:
 
 | | A | B |
 |---|---|---|
@@ -36,7 +36,7 @@ must do it identically. Candidates: let AVFoundation convert (compositor `suppor
 = false`, the default) or take HDR frames and tone-map in Core Image ourselves. To measure.
 
 **Caveat: B is synthetic.** Its decode cost is realistic (4K HEVC 10-bit) but it has no real 4K
-detail, so the "200% zoom from 4K is sharper" test can't show a real gain. If Adam later records
+detail, so the "200% zoom from 4K is sharper" test can't show a real gain. If the author later records
 real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
 
 ## Log
@@ -64,7 +64,7 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
 - **First numbers (A, 1080p HEVC HLG, plain playback, 20 s from 5:00):** 619 frames in 20.5 s =
   30.1 fps, **0 dropped**, compositor **1.03 ms median / 3.07 ms p95** (max 8.6), CPU ~10%,
   memory ~200 MB. The compositor time includes waiting for the GPU.
-- **Bug found by Adam (black picture, audio fine, fps 0): the compositor must never fail a request
+- **Bug found by hand (black picture, audio fine, fps 0): the compositor must never fail a request
   just because there's no source frame.** File A's first video frame is at **0.043 s** (HEVC with
   B-frames has a reordering delay, so the first PTS isn't 0). At t=0 and t=1/30 the compositor gets
   `sourceFrame == nil`. I finished those requests with an error, which made AVPlayer log
@@ -106,7 +106,7 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
   - the max is always the **first (cold) seek, ~130 ms**; the other 49 have median 10.8 ms, p95 13.2 ms, max 13.8 ms
   - completion handler: median ~7.7 ms, p95 10–14 ms
 - **Scrub (simulated 60 Hz drag over 60 s of video in 3 s):** ~**56 distinct frames/s** while
-  dragging; release → exact frame 5–22 ms. Should feel instant (Adam to confirm by hand).
+  dragging; release → exact frame 5–22 ms. Should feel instant (to confirm by hand).
 - The M5's hardware HEVC decoder is fast enough that even a 28-frame GOP doesn't hurt exact
   seeks: decoding up to ~27 frames to reach the target costs ~10 ms. Long-GOP sources may not need
   proxies for seeking at 1080p. (4K is Step 8.)
@@ -119,7 +119,7 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
   and toggling mid-animation continues from the current value (no jump). This is the shape the real
   model should have: effects are data on the timeline, not UI state.
 - Ease-in is quadratic (p²) as the brief says. For a zoom, ease-in-out might look nicer; it's a
-  one-line swap. Adam to judge by eye.
+  one-line swap. To judge by eye.
 - **Single resample:** fill-scale × zoom is one Lanczos scale (`CILanczosScaleTransform`), then
   centre and crop. For 1080p sources at 100% the Lanczos step is skipped entirely (scale = 1).
 - When paused, AVPlayer doesn't re-ask the compositor for a frame because *our* state changed.
@@ -172,11 +172,11 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
     | zoom + title | 2.93–3.19 / 6.6–7.4 ms | 14–16% | ~251 MB |
 
     The title costs **~0.2–0.3 ms/frame**, within run-to-run noise, and no extra memory.
-- Gotcha (Adam testing): a `TextField` in the main window took keyboard focus for good, so
+- Gotcha (found in hand testing): a `TextField` in the main window took keyboard focus for good, so
   Space and Z (plain-key `.keyboardShortcut`s) typed into it instead of playing or zooming. The
   title editor moved into a popover that commits on Enter. The real app needs deliberate focus
   handling: transport shortcuts must work unless a text field is actually being edited.
-- Adam also saw the title render as something like `<…UUID 0x…>` and very wide. I couldn't
+- The title was also seen render as something like `<…UUID 0x…>` and very wide. I couldn't
   reproduce it: a launched app logs `[title] rendered "Why Czech is hard"`. It probably came
   through the old text field binding; to recheck after the popover change.
 
@@ -252,12 +252,11 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
   `.balanced`'s p95 hits 33 ms under load, so it's on the edge with other work running.
 - Takeaway so far: **precomputed `.accurate` masks are the best option**: best quality, cheapest
   playback, deterministic for export. Use live `.balanced` (or `.fast`) until the masks are ready.
-- **Blur strength slider (Adam's request):** even `.balanced` looked too blurry to Adam. The
+- **Blur strength slider (requested):** even `.balanced` looked too blurry. The
   quality level only sets mask precision; strength is a separate Gaussian sigma (0–60 canvas px),
   now on a slider, with the default lowered from 20 to 10. **The cost doesn't depend on radius**
   (`.balanced` 14.0–14.8 ms median at radius 4, 20 and 60), because Core Image downsamples
-  internally for large blurs. So the real app can expose strength freely. Adam prefers
-  `.balanced` quality.
+  internally for large blurs. So the real app can expose strength freely. `.balanced` quality is the preferred look.
 
 ### Step 6: Split, delete, rebuild
 - Edits change only the edit list (`segments`). `S` splits the segment under the playhead; `D`
@@ -309,7 +308,7 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
   inline on the caller's thread.
 - Benchmarks at the end of this step ran with the VM using ~24% CPU (see Step 5 note).
 
-### Extra (Adam's request): test timeline
+### Extra (requested): test timeline
 - Not in the brief (timeline UI is out of scope). Added because cuts are impossible to check
   without one. Minimal: ruler, film strip per kept segment, yellow cut markers, red playhead,
   click/drag to scrub (same chase-time seeking), pinch / ⌘-scroll to zoom around the mouse,
@@ -408,12 +407,12 @@ real 4K (iPhone 4K30 HEVC is ~40–50 Mbps, longer GOP), rerun Step 8.
     cached masks and compute any missing ones before or while exporting.
   - Output sizes match the 18 Mbps target (18.0–18.2 Mbps). HEVC brings no size win at a fixed
     bitrate; it would at a lower bitrate for the same quality (not measured).
-- Exported files are in `~/Movies/spike_test/exports/`. Adam checked them in QuickTime (2026-11-25);
+- Exported files are in `~/Movies/spike_test/exports/`. They were checked in QuickTime (2026-11-25);
   the two 30-min files were then deleted.
 
 ### Step 8: 4K (file B) direct vs proxies
 
-Machine: Docker Desktop's VM still running (Adam needs it), at ~25% CPU, so the numbers are
+Machine: Docker Desktop's VM still running (it was needed), at ~25% CPU, so the numbers are
 from a lightly loaded machine.
 
 - **Proxies** (`Proxy.swift`): AVAssetReader decodes to 10-bit 4:2:0, and AVAssetWriter at
@@ -539,7 +538,7 @@ from a lightly loaded machine.
   16.0–16.7 ms (p95 20–29 ms) with live `.balanced` blur, the same as without capture. CPU
   51–54%, GPU 53–67%.
 - **Permission:** the first run failed with SCStreamErrorDomain −3801 ("user declined TCCs")
-  until Adam enabled Screen Recording for the app. The app is signed with Adam's Developer ID,
+  until Screen Recording was enabled for the app. The app is signed with a Developer ID,
   so the grant survives rebuilds (ad-hoc signing would lose it on every build). Launch with
   `open` so the app itself, not the terminal, is the one asking.
 

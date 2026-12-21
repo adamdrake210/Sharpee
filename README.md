@@ -109,7 +109,7 @@ directly from a terminal may not open a window):
   speak two, each sentence is tagged with its language (EN, CS…). The transcript is **word for word**: restarts ("I'm going to go
   with more- I'm going to go along…"), repeats and fillers are kept, so they can be selected
   and cut. If whisper gets stuck repeating a phrase in a chunk (e.g. made-up
-  Czech over English speech, e.g. a chunk starting with "And…"), that chunk is recognised
+  words in your other language over English speech, e.g. a chunk starting with "And…"), that chunk is recognised
   again in the language spoken around it. A transcript isn't an edit: it isn't undoable and
   survives undo.
 - **Languages you speak (Settings ▸ General):** the languages your videos are in, any
@@ -126,7 +126,7 @@ directly from a terminal may not open a window):
   "0:00 Intro" is added when the first title comes later. If YouTube won't show them (fewer
   than 3, or one shorter than 10 s), it says why.
 - **Vocabulary (Settings ▸ General ▸ Vocabulary, all projects):** names, foreign words and terms to spell
-  right, each optionally with what it's often misheard as ("Czech" ← "check"). New
+  right, each optionally with what it's often misheard as ("Sharpee" ← "sharpie"). New
   transcriptions get the words as a hint to whisper, and the misheard spellings are fixed
   automatically (text only; the word remembers what was heard). Quickest way to add one:
   correct a word, then right-click it ▸ **Add to Vocabulary** (the heard spelling becomes a
@@ -677,7 +677,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 
 While watching, press **M** (in the transcript or timeline; also Edit Video ▸ Add Marker) to
 drop a marker at the playhead and type (or dictate, Edit ▸ Start Dictation) what should happen
-there: "rock intro here", "title: Why Czech is hard + boom", "caption this sentence". Playback
+there: "rock intro here", "title: Why this matters + boom", "caption this sentence". Playback
 pauses while you type and carries on when you press Return.
 
 - Markers show as flags on the timeline ruler with their note (click: go there, double-click:
@@ -741,7 +741,7 @@ pauses while you type and carries on when you press Return.
 
 - Click **Ask AI or run a command** in the toolbar (or press **⌘K**), type an instruction and
   press Return: "put the logo512 from the library in the bottom right corner of the whole
-  video", "title 'Why Czech is hard' here", "cut from 12 to 15 seconds", "zoom this scene 115%".
+  video", "title 'Why this matters' here", "cut from 12 to 15 seconds", "zoom this scene 115%".
 - Claude (Opus 5.5 unless you pick Sonnet or Haiku in Settings ▸ API Keys ▸ Model, through
   your Anthropic API key) carries it out with the same
   tools as external agents (below), straight away. The bar shows each step, Claude's answer,
@@ -800,10 +800,10 @@ undoable.
   voice, with a strength (default 90%; less keeps a little of the room). **Even out loud and
   quiet words** (AUD-003) is a gentle compressor that also keeps pauses quiet. **Lift quiet
   voices** is for a conversation on one microphone where the other voice is much quieter (e.g.
-  ChatGPT on a phone speaker next to the RØDE): using the transcript, it turns up each word
+  an AI voice on a phone speaker next to the microphone): using the transcript, it turns up each word
   that's well below your voice (more than 6 dB, up to +24 dB) to match it, carrying the lift
   across short gaps so it doesn't pump; pauses between sentences and your own words stay as they
-  are. On Adam's takes it closed an 18–22 dB gap to 0–3 dB (0–1 dB with Even out on too, which is
+  are. On test takes it closed an 18–22 dB gap to 0–3 dB (0–1 dB with Even out on too, which is
   the best combination). Re-transcribing doesn't remake the copy: switch it off and on. All three
   belong to the recording, so they apply to every scene cut from it. Switching them on makes a cleaned
   copy of the recording's sound in the background (Jobs shows "Studio Sound"; about a second
@@ -841,7 +841,7 @@ Both show in the preview and the export.
 - **Captions on a selection:** select words in the transcript and press **C** (or right-click
   ▸ Add Captions, or Edit Video ▸ Add Captions to Selection). **Caption Whole Video** does the
   lot (for Shorts).
-- **Subtitles in your languages:** right-click ▸ Add English Subtitles / Add Czech Subtitles…
+- **Subtitles in your languages:** right-click ▸ Add English Subtitles, Add German Subtitles…
   (one per language you speak, plus English; the first is ⌥⌘C), or Edit Video ▸ … Subtitles
   for Whole Video. Claude (the model in Settings ▸ API Keys) translates them in the background;
   add your Anthropic API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences

@@ -1,7 +1,7 @@
 # Video Editor: Main Window Design Handoff
 
 **For:** Claude Code, building the native macOS app (SwiftUI, with AppKit for the transcript and timeline)
-**From:** Claude Design, working with Adam · 2026-11-26
+**From:** Claude Design · 2026-11-26
 **Status:** the main window layout is **approved** (side-by-side variant). The other screens are not designed yet; see §10.
 
 Read this together with `DESIGN_BRIEF.md` (the product brief). **Where they disagree, this doc wins for the main window. The brief wins everywhere else.**
@@ -240,7 +240,7 @@ Fonts are the system fonts: SF Pro for text, SF Mono via `.monospaced` for timec
    The inspector then switches to that item.
 4. **Anchored items follow speech:** cutting words before an anchor moves the item with them. "Move with speech" off pins it to absolute time.
 
-## 7. Decisions confirmed with Adam (brief §12)
+## 7. Decisions confirmed (brief §12)
 
 | Topic | Decision |
 |---|---|
@@ -288,7 +288,7 @@ Fonts are the system fonts: SF Pro for text, SF Mono via `.monospaced` for timec
 - [ ] Text in the accent colour and all secondary text pass 4.5:1 contrast in both modes.
 - [ ] VoiceOver labels exist on every icon-only button (the mockup HTML has them as `aria-label`).
 
-## 10. Not designed yet (use the brief; ask Adam before inventing anything big)
+## 10. Not designed yet (use the brief; ask the maintainer before inventing anything big)
 
 Brief deliverables 2–8:
 - the interactive transcript prototype (selection across recordings, the selection popup, inline correction, restoring cuts);

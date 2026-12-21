@@ -4,8 +4,8 @@ Running log of surprises and decisions made while building. Newest at the bottom
 
 ## 2026-11-26: repo set-up, EditorCore, main-window shell
 
-- **New repo** `~/Documents/personal/video-editor-app`. The spike stays in
-  `~/Documents/personal/video_editor` for reference. Docs moved into `docs/` (spike docs in
+- **New repo** (this repo). The spike code stays in a separate, unpublished folder, for
+  reference only. Docs moved into `docs/` (spike docs in
   `docs/spike/`).
 - **Build order:** M1 (EditorCore) together with the main-window shell, so the UI is built on the
   real model from day one. The shell runs on `SampleProject`, which recreates the mockup's state
@@ -20,7 +20,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   the same, so cut → restore leaves no trace.
 - **Undo** keeps whole-project snapshots (value types, copy-on-write), capped at 200 steps;
   `Editor.revision` tells views when to rebuild cached data.
-- **Amethyst** (tiling window manager on Adam's Mac) resizes every new window, so
+- **Amethyst** (tiling window manager on the author's Mac) resizes every new window, so
   `-windowSize` has no effect there and first-launch pane defaults are applied to the initial
   size. Large windows (≥ 2200 pt) get the handoff's external-display pane sizes; the timeline
   uses its larger row sizes only when the pane is also tall enough.
@@ -77,7 +77,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 
 ## 2026-11-26: transcription language fix, drag selection
 
-- **whisper translated half of Adam's all-Czech video into English.** Its language detection
+- **whisper translated half of an all-Czech test video into English.** Its language detection
   said "English" for 15 of 23 chunks (p 0.38–0.85), probably because of the accent, and whisper
   *writes* in whatever language it's set to. Comparing decodes: told "Czech", Czech chunks score
   far higher than told "English" (avg log-prob −0.15…−0.31 vs −0.45…−0.75), and English speech
@@ -97,7 +97,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   timeline updated dozens of times a second, and the transcript repainted a turn later. Now
   only real changes are stored and the transcript repaints in the same event.
 - Test script `~/tmp/vea-media.sh` now saves and restores the app's settings (it used to wipe
-  Adam's last-project and pane sizes).
+  the last-project and pane sizes).
 
 ## 2026-11-26/27: word timing, pause tools, timeline media
 
@@ -113,17 +113,17 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Existing projects need **Transcribe Again** for the new timing and pause data.
 - **Timeline:** real thumbnails (`AVAssetImageGenerator`, on demand, memory cache) and the
   real waveform (10 ms loudness, cached in `cache/waveforms/`).
-- **Adam's feedback (Descript as the model for the timeline):** taller audio row; pause
+- **Feedback (Descript as the model for the timeline):** taller audio row; pause
   durations ("1.0s") drawn on the timeline gaps; snippets of the spoken words on the timeline
   so you can see what's said where. Also wanted: selecting and deleting stretches that aren't
   speech (no words to select in the transcript).
 - macOS briefly blocked access to ~/Documents mid-session ("Operation not permitted");
-  restored by Adam.
+  restored.
 
 ## 2026-11-27: timeline editing pass
 
 - **Scene row is taller** than the mockup (104 pt laptop / 144 pt external) with a words strip
-  and a bigger waveform, as Adam asked (Descript-style). Pause lengths are drawn on the hatched
+  and a bigger waveform, as asked (Descript-style). Pause lengths are drawn on the hatched
   gaps; words are skipped where they'd collide (zoom in to see them all).
 - **New selection `.range`** (timeline seconds). Scene row: click = seek, drag = range,
   double-click = the clip's range. Ruler/empty rows scrub. Delete → `deleteRange`, which cuts
@@ -132,7 +132,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - **Trim:** drag a segment edge (5 pt grab zone, resize cursor). Preview shades what goes
   (orange) or comes back (blue); applied on mouse-up as `trimSegment` (one undo step).
 - Interaction was built and compiles; only the drawing was checked by screenshot (driving the
-  mouse would move Adam's pointer).
+  mouse would move the author's pointer).
 
 ## 2026-11-27: export
 
@@ -164,7 +164,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Translation calls the Messages API directly with URLSession (no Swift SDK): structured JSON
   output, `fallbacks: "default"` for refusals, retries on 429/5xx, cost from `usage`. Not yet
   run against the real API (no key on the dev machine).
-- Tested on a 60 s clip of Adam's Czech video: clean and Bold pop word-by-word captions in the
+- Tested on a 60 s clip of a test video in Czech: clean and Bold pop word-by-word captions in the
   preview and in the exported file.
 
 ## Scenes and crossfades (2026-11-27)
@@ -180,9 +180,9 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - SwiftUI has its own `Transition` type: write `EditorCore.Transition` in SwiftUI files.
 
 ## Media library and layer media (2026-11-27)
-- Adam's like-and-subscribe overlays are green-screen H.264 (no alpha), so FX-003 keying came
+- Like-and-subscribe overlays are green-screen H.264 (no alpha), so FX-003 keying came
   with the library. A 64³ `CIColorCubeWithColorSpace` keyed on hue ± range, with saturation and
-  brightness gates and spill suppression, gives a clean edge on his overlay. Auto-on when all
+  brightness gates and spill suppression, gives a clean edge on such an overlay. Auto-on when all
   four corners of a frame are clearly green.
 - Each layer video gets a stretch of a composition track; overlapping ones get separate tracks
   ("lanes"). Instructions list the lane tracks they overlap in `requiredSourceTrackIDs`, or the
@@ -271,7 +271,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   and drags. While it's dragged or restyled the view shows the change on top until it's saved,
   like a moved image's ghost.
 - **Steps skip sound layers:** ⌘] past a music layer changed nothing on screen.
-- **Shortcuts:** ⌘] / ⌘[ as in Descript (Adam), replacing ⇧] / ⇧[; ⇧⌘] / ⇧⌘[ stay front/back.
+- **Shortcuts:** ⌘] / ⌘[ as in Descript, replacing ⇧] / ⇧[; ⇧⌘] / ⇧⌘[ stay front/back.
 - Checked live with `-testTitles`, `-testPasteImage`, `-testFullScreen YES` and `-testStack back`:
   preview and export both show the image over the title, and the title over the image after
   Move Back.
@@ -335,7 +335,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - `exportBlocker` is now "an export is running" + `renderBlocker` (everything else), so a clip
   can be saved while a full export runs.
 - Live-testing gotcha: synthetic clicks (CGEvent) land on whatever window is on top at that
-  point, which can be Adam's own Sharpee or Chrome on the same display. Check with the
+  point, which can be the author's own Sharpee or Chrome on the same display. Check with the
   window list (front to back) before clicking, or test the logic in a unit test instead.
 
 ## Takes list (2026-12-09)
@@ -399,7 +399,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   camera is plugged in (skipped without one); it fails on the old code with the Osmo.
 
 ## Camera cards and missing files (2026-12-09)
-- Adam imported a clip straight off the Osmo Pocket (mounted as `/Volumes/Pocket4P`), then
+- A clip was imported straight off the Osmo Pocket (mounted as `/Volumes/Pocket4P`), then
   plugged the Osmo in as a webcam: the card vanished and the scene went black and silent.
   Files on a card are now copied into `media/` (`MediaFiles.isOnCard`: `volumeIsRemovable`,
   or a `DCIM` folder under `/Volumes/`; an external SSD isn't removable, so it stays referenced).
@@ -439,7 +439,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   until the session runs is what keeps the chosen format.
 
 ## The same crash again, from the preview (2026-12-14)
-- Adam's recording session on 12-13 crashed several times, mostly when reopening the recorder
+- A recording session on 12-13 crashed several times, mostly when reopening the recorder
   after a take to record onto the end. Crash report: the same exception in `startRunning` on
   the capture queue, while the main thread was in `AVCaptureVideoPreviewLayer(session:)`
   (`CameraPreview.makeNSView`), which adds the layer to the session and commits a configuration.
@@ -473,15 +473,15 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - A template is a skill (Markdown in the Skills folder) written as ordered steps. **Edit Whole
   Video with AI** runs the ⌘K assistant on it with effort "medium" and up to 60 rounds (25 is
   enough for a command, not for ~35 cuts + captions + B-roll + hook). It always duplicates the
-  video first, so Adam's version stays as it is.
+  video first, so the original version stays as it is.
 - Step order matters and the skill says so: tidy (cuts, pauses) first, re-read the transcript
   (times change), captions and B-roll next (they anchor to words, so they move with later
   inserts), then the hook at 0 and the intro after it.
-- Trial on "Are Accents a problem" (8:14, mostly English): 34 tool calls in about 5 minutes,
+- Trial on a test project (8:14, mostly English): 34 tool calls in about 5 minutes,
   $0.43. Claude rejected two B-roll clips by their tags (a bird, a coffee machine) and tried
   again. Those downloads stay in `media/` after delete_items (about 10 MB each): unused files
   aren't cleaned up yet.
-- Adam's first verdict: too clipped, especially near the end; in a monologue the "um"s are
+- First verdict: too clipped, especially near the end; in a monologue the "um"s are
   fine. The skill now keeps fillers, cuts only false starts and repeats (about 10 at most),
   leaves the last third alone and only shortens pauses over 1.2 s (to 0.6).
 - Undoing one AI cut: right-click the orange cut line on the timeline ▸ Restore "…" (the
@@ -497,7 +497,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   menus and export were English-only. Added the menu items, and export now writes one
   `<name>.<lang>.srt` per language (`Subtitles.translatedFiles`). The translation prompt no
   longer says the speaker talks "mostly in Czech".
-- Checked live on the trial copy of "Are Accents a problem": a ~17 s stretch translated for
+- Checked live on the trial copy of a test project: a ~17 s stretch translated for
   $0.006. A long sentence spread over several spoken cues is split into pieces too
   ("accent really is." → "přízvuk doopravdy je."), as for English.
 
@@ -508,7 +508,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   and Settings show one) and a `PATCH /videos/:id/stats/downloads` for each clip used. Its
   docs disagree on whether a key is self-serve (Profile ▸ API) or by emailing them; the pricing
   page lists API access from the $5/month Basic plan.
-- Tested live with Adam's key (2026-12-12). The real API differs from the docs: `duration` is
+- Tested live with a real key (2026-12-12). The real API differs from the docs: `duration` is
   text ("24.858167"), so the first version failed on every answer, unnoticed because Pixabay's
   clips still filled the sheet (a source that fails is skipped quietly). The video addresses
   aren't signed: `cdn.coverr.co/videos/<slug>/1080p.mp4`, 1080p, no watermark. A HEAD request
@@ -539,13 +539,13 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Nothing is saved when an AI run ends. The AI's version is rebuilt from `log/operations.jsonl`:
   the AI's `addVideo` of the copy, then the run's later edits replayed on the current project
   (transcripts and sources only grow, so old edits still apply; a step that doesn't is skipped).
-  So it works on copies made before this feature, e.g. the C1 Plan Short.
+  So it works on copies made before this feature, e.g. an older test Short.
 - Run ids weren't in the log: `applyAsRun` logged each call as a fresh transaction without one,
   and the first call's id was set only after `onApply` had fired. Fixed; older logs fall back to
   "the same AI's edits that follow straight on, no one else's in between, < 10 min apart".
 - Undo isn't logged, so an AI step the AI undid itself (its `undo` tool) is still replayed. Rare;
   logging undos would fix it.
-- Changes are compared by state, not by replaying Adam's edits: words by kept/cut (grouped into
+- Changes are compared by state, not by replaying the user's edits: words by kept/cut (grouped into
   runs, with 5 words of context and the place in the video), zooms per word, items by id. Items
   are compared by anchor, not time, so a restored cut doesn't make every later title look
   "moved". A deleted item plus the same kind added over the same stretch is one "replaced" line
@@ -553,7 +553,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Not compared yet: colour, blur, transitions, scene volume, Ken Burns, markers.
 - The skill comes from the copy's name ("… · skill"); a renamed copy (the C1 Short) falls back to
   the first skill, so check the picker.
-- Live on the C1 Plan Short: 7 changes, Claude's rewrite of "Shorts editing" made general rules
+- Live on a test Short: 7 changes, Claude's rewrite of "Shorts editing" made general rules
   (caption placement, check captions, title length) and left out the one-off title wording; $0.062.
 
 ## Speed changes and freeze frames (2026-12-12)
@@ -596,9 +596,9 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Only the library is searched, so a camera clip that moved elsewhere is still "missing".
 
 ## Lift quiet voices: a transcript-guided leveller (2026-12-14)
-- "ai language learning": ChatGPT on the phone speaker into the RØDE sat ~20 dB under Adam
-  (Adam -20, phone -42, room -55…-65 dB). Even out (threshold -30, +8 dB) can't close that, and a
-  compressor strong enough would squash Adam; selection volume tops out at +6 dB.
+- A test project: ChatGPT on the phone speaker into the RØDE sat ~20 dB under the speaker
+  (voice -20, phone -42, room -55…-65 dB). Even out (threshold -30, +8 dB) can't close that, and a
+  compressor strong enough would squash the voice; selection volume tops out at +6 dB.
 - `Leveller` (EditorCore) measures every transcribed word (80th percentile of 10 ms RMS readings),
   takes the median with up to two neighbours in the same stretch, finds the main voice (the level
   70% of speech time is under) and lifts words more than 6 dB below it, up to +24 dB. Pauses
@@ -608,7 +608,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   - `readings` counted a part-filled 10 ms reading at the end of each file read as a whole one;
     AVAudioFile reads return odd sizes, so readings drifted (3.4× too many on a 16 kHz file) and
     a lift landed ~1 s late at 101 s. The sum now carries across reads.
-  - The neighbour median lifted a loud word among quiet ones ("…správný. Wow. Super.", Adam at
+  - The neighbour median lifted a loud word among quiet ones ("…správný. Wow. Super.", the speaker at
     -19 dB among ChatGPT's -45) by 20 dB. Now whether to lift uses the louder of the word itself
     and its neighbourhood; how much uses the neighbourhood (so a quiet stretch lifts evenly).
 - Measured on Takes 1–4: gap 18–22 dB → 0–3 dB lift only, 0–1 dB with Even out; room in pauses
@@ -617,8 +617,8 @@ Running log of surprises and decisions made while building. Newest at the bottom
 
 ## Joining scenes across takes (2026-12-15)
 - A change of recording always started a scene (`Video.startsScene`), so Join only worked on
-  splits made with S, and only from the transition popover. Adam wanted to ⇧-click two scenes
-  and join them, which in his projects are usually different takes.
+  splits made with S, and only from the transition popover. The wish was to ⇧-click two scenes
+  and join them, which in typical projects are usually different takes.
 - New `Segment.joinsScene`: the piece carries on the previous scene despite the source change.
   Setting `startsScene = true` (a split) clears it (`didSet`), so every place that makes a
   boundary already undoes a join. `continuation()` clears it; freeze frames and replaceScene
@@ -632,7 +632,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 
 ## Freezes in the preview were holes in the recording (2026-12-15)
 
-"ai language learning" froze for half a second at 0:18 every time. It wasn't playback: Take 1
+A test project froze for half a second at 0:18 every time. It wasn't playback: Take 1
 had **no pictures** for 0.47 s there (found by sorting the file's picture times; HEVC gives
 them in decode order, so unsorted they look full of gaps). It had 11 such holes, 7 s in all;
 the takes recorded straight onto the Kingston (through the Dell monitor's USB) lost 1–7 s
@@ -651,7 +651,7 @@ each, older takes on the Mac's disk ~0–1 s. `RecordingWriter` threw a picture 
 
 ## The encoder stalled for a second at a time (2026-12-17)
 
-Take 3 of "1 thing to learn a language fluently" (4K HEVC from the Osmo Pocket 4P, plugged
+Take 3 of a 12-minute test project (4K HEVC from the Osmo Pocket 4P, plugged
 straight into the Mac, onto the Mac's own disk) lost 81 pictures in 11 places, 0.1–0.5 s each.
 The camera sent them all (no `didDrop`, and CMIO only logged its usual timing jitter) and the
 disk wrote 41 Mbit/s easily: the HEVC encoder stopped taking pictures for about a second at a
@@ -667,7 +667,7 @@ time. The Mac had 16.6 GB of swap in use (Docker, Slack, Chrome), the likely rea
 
 ## Projects on the Mac or the drive (2026-12-15)
 
-Adam records away from the drive, so recordings always go onto the Mac, and a whole project
+Recording happens away from the drive, so recordings always go onto the Mac, and a whole project
 moves to the drive once edited. A project is one folder, so "move the files" = move the folder.
 
 - The move copies file by file in 8 MB pieces (progress), into "<name>.moving" (not a
@@ -693,9 +693,9 @@ moves to the drive once edited. A project is one folder, so "move the files" = m
   path check and the library fallback get their turn.
 
 ## Language tags and subtitles (2026-12-15)
-- "ai language learning": Czech subtitles showed an English question as spoken. whisper wrote
+- A test project: Czech subtitles showed an English question as spoken. whisper wrote
   "Hej Čači PT, can you speak to me in Czech…", and Apple's NLLanguageRecognizer gave that
-  string 96% Czech (a few accented words outweigh many English ones). Adam corrected the words,
+  string 96% Czech (a few accented words outweigh many English ones). The words were corrected,
   but tags were only ever set at transcription. Now `sentenceLanguage` recognises each clause
   (split at , ; :) and weights by letters; text under 6 letters needs 90% ("A.I." was 78% Czech).
   On all 343 sentences of the project only that one sentence changes.
@@ -711,7 +711,7 @@ moves to the drive once edited. A project is one folder, so "move the files" = m
 
 ## A take that kept recording after it was stopped (2026-12-13, fixed 2026-12-15)
 
-"ai language learning" was 16.6 GB: Take 2.mov was 34 min long, but the take was stopped and
+A test project was 16.6 GB: Take 2.mov was 34 min long, but the take was stopped and
 placed at 10:04 (the log: Record "Take 2" at 11:20). Its file carried on recording through
 Takes 3, 4 and 5 (same scenes; the phone's clock reads 11:33 in both) until about 11:44. A
 finished `RecordingWriter` refuses pictures, so another camera capture must have kept feeding
@@ -730,7 +730,7 @@ a writer that never finished. The exact trigger wasn't found; every way in is no
 
 ## The library as a grid (2026-12-18)
 
-Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't scale.
+Lots of B-roll is expected in the library, and a list of 48 pt rows doesn't scale.
 
 - Videos and images are a `LazyVGrid` (adaptive, 88 pt minimum: two columns in the narrowest
   sidebar, three in the widest) inside the List's disclosure group. Sounds stay a list: they
@@ -752,7 +752,7 @@ Adam expects lots of B-roll in the library, and a list of 48 pt rows doesn't sca
   keeps the hovered and previewing tile); the menu starts with the file's name, so it's clear
   which one it's for. Rows that are each their own List row (sounds) can keep their own menus.
 - Thumbnails are now made at 320 px (were 192) so they're sharp at tile size on Retina.
-- Not checked live: hovering and clicking need the real pointer, which belongs to Adam's
+- Not checked live: hovering and clicking need the real pointer, which belongs to the author's
   session. The grid, order, badges and Show all were checked in a screenshot.
 - `twoWritersCantWriteOneFile` failed now and then: which of two writers claims the file first
   is a race. It now expects exactly one to win.
@@ -802,8 +802,8 @@ row were the same picture, at the right times. Measured outside Sharpee (a bare 
 
 ## The phone's sound (2026-12-18)
 
-Adam's first Duolingo takes: the phone was silent while recording (iOS sends the sound to the
-Mac while its screen is captured), and on playback the app's sounds were much louder than his
+The first Duolingo takes: the phone was silent while recording (iOS sends the sound to the
+Mac while its screen is captured), and on playback the app's sounds were much louder than the
 voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the phone's level.
 
 - The recorder's Phone & Camera options have a **Phone sound** slider (0–100%, remembered,
@@ -814,14 +814,14 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
 - The scene inspector's Audio section is titled **Phone sound** on a phone scene and says the
   voice is on the camera layer; the Voice section (Studio Sound…) isn't shown there, since that
   sound is the app's. A phone scene is a recorded `.screen` source named "… phone".
-- Hearing the phone: Adam needs to (the phone goes silent). The phone's capture session has an
+- Hearing the phone was needed (the phone goes silent). The phone's capture session has an
   `AVCaptureAudioPreviewOutput`, which plays its sound straight to the Mac's output; **Hear the
   phone on this Mac** (on to start) sets its volume to 1 or 0. Without headphones the
   microphone hears it too. Not tried with the phone plugged in yet.
 - **The voice was silent in the preview** on the Duolingo phone scene: the camera's sound (mono,
   on a layer) went onto the composition track the intro's music (stereo, on a layer) had used
   earlier, and AVPlayer goes silent when a track switches kinds of sound, the same trap as the
-  scenes' sound ("The C1 Plan"). Layer sounds now get their own track per sound file, reused
+  scenes' sound (seen in a real long video). Layer sounds now get their own track per sound file, reused
   only by later items from the same file (`SceneAudioTracksTests`).
 
 ## The project's Media as a grid (2026-12-19)
@@ -877,7 +877,7 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
 
 ## An 8 GB export at 150 fps (2026-12-19)
 
-- "Gotta Move Faster" (12 minutes, 1080p) exported at 7.7 GB: H.264 at 150 fps and 90 Mb/s.
+- A 12-minute test take (1080p) exported at 7.7 GB: H.264 at 150 fps and 90 Mb/s.
   The export takes its frame rate from the first recording. Its 4K take had lost some pictures
   (the Osmo on USB 2), so it averaged 29.43 fps, outside the old ±0.05 snap. The fallback was
   the track's `minFrameDuration`, which is the *shortest* gap between two frames (1/150 s).
@@ -904,8 +904,8 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
 - The Czech whisper style example ("Ahoj, tak, no, já jsem…") is only in the prompt when the
   user speaks Czech. Other languages get the English example only; more could be added in
   `Transcriber.verbatimStyleIn`.
-- Export: nothing is ticked by default now (it was Czech). Adam's own setting was written as
-  "cs" so nothing changed for him.
+- Export: nothing is ticked by default now (it was Czech). The existing setting was written as
+  "cs" so nothing changed for existing users.
 - The model: `AssistantClient.Model` (Opus 5.5, Sonnet 5.5, Haiku 5.5) in Settings ▸ API Keys,
   with each one's price for the costs shown. Haiku 5.5 has no server-side refusal fallback,
   so the `fallbacks` field and its beta header are only sent for Opus and Sonnet

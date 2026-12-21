@@ -1,49 +1,49 @@
 # Video Editor: UI/UX Design Brief
 
-**For:** Claude Design, working with Adam
-**Owner:** Adam
+**For:** Claude Design
+**Owner:** the maintainer
 **Status:** ready for design (2026-11-26)
 **Attach with this brief:**
 - `video-editor-requirements.md`: every feature, with IDs such as `TXT-002`. This brief refers to them by ID.
 - `video-editor-design.md`: the technical design. §8 has a first layout sketch and the shortcut list.
 - `SPIKE_REPORT.md`: performance measurements from the prototype. §7 below sums up what they mean for the UI.
 
-**Where this brief disagrees with the attached docs, this brief wins.** It contains Adam's newer decisions (§2), which haven't been folded into the docs yet.
+**Where this brief disagrees with the attached docs, this brief wins.** It contains newer decisions (§2), which haven't been folded into the docs yet.
 
 ---
 
 ## 1. What we're designing
 
-A **native macOS video editor for one person**: Adam, a YouTuber who makes talking-head videos in **English and Czech**, plus Shorts cut from them.
+A **native macOS video editor for one person**: a YouTuber who makes talking-head videos, often in **two languages**, plus Shorts cut from them.
 
 It's modelled on **Descript**: the transcript is the main way to edit (delete words → the video is cut), with a timeline, layers, titles, captions, effects and a built-in recorder.
 
 Three things make it different from Descript, and the design should make them feel obvious:
 1. **It's fast.** Descript feels sluggish. Here every click, cut and jump responds at once. The prototype showed the engine can do this, so the UI must never add waiting.
-2. **The AI edits at Adam's direction** (CTX-006). Adam decides; an LLM does the slow parts. He gives instructions at an exact spot ("title saying X with the quiet boom here") through a command bar, markers or the selection popup. External agents can also edit through an API. Every AI change is one undo step, and the cost of each run is shown.
+2. **The AI edits at the user's direction** (CTX-006). The user decides; an LLM does the slow parts. They give instructions at an exact spot ("title saying X with the quiet boom here") through a command bar, markers or the selection popup. External agents can also edit through an API. Every AI change is one undo step, and the cost of each run is shown.
 3. **Repetitive edits take one action** (NFR-005). Examples are captioning a sentence in a saved style, a 111% zoom, inserting a saved "combo" (such as title plus sound effect), pasting several items at once, and recording a screen share over a stretch of the video.
 
-Everything runs locally on Adam's Mac. There are no accounts, cloud, collaboration or onboarding.
+Everything runs locally on the user's Mac. There are no accounts, cloud, collaboration or onboarding.
 
-## 2. Decisions Adam has made since the docs were written
+## 2. Newer decisions made since the docs were written
 
 | Topic | Decision | What it means for the design |
 |---|---|---|
-| **Deleted words** | **They disappear** from the transcript. | There's no struck-through text. Design a small, subtle cut marker where words were removed, so Adam can see a cut is there and restore it (hover or click to reveal and restore). Undo is the main way back. |
+| **Deleted words** | **They disappear** from the transcript. | There's no struck-through text. Design a small, subtle cut marker where words were removed, so the user can see a cut is there and restore it (hover or click to reveal and restore). Undo is the main way back. |
 | **Editing modes** | **One mode.** Typing over a word corrects its text. Deleting a selection cuts the video. | There's no mode switch. Correcting and cutting must still be clearly different actions (TXT-007): double-click or Enter edits a word inline, with a visibly different look, and Delete cuts. Fixing a typo must never cut the video by accident. |
 | **Multiple recordings** | **One long transcript, one scene**, which can hold several recordings one after another, **plus as many layers as needed**, the same as Descript. | The transcript reads as one continuous script across recordings, with a subtle divider where one recording ends and the next starts. Layers stack on top (titles, captions, images, screen shares, camera bubbles, sounds). |
-| **Layouts** | The default for a screen recording is **screen full frame, camera bubble bottom-right**. Adam also wants to **create other layouts with AI help**. | Layouts are **named presets**, such as "screen + bubble", "side by side" and "camera only". Apply one in one click. Adam can **describe a new layout** to the AI ("screen on the left two-thirds, me on the right in a rounded box"), see it, adjust it by hand and save it to the library. |
+| **Layouts** | The default for a screen recording is **screen full frame, camera bubble bottom-right**. The user can also **create other layouts with AI help**. | Layouts are **named presets**, such as "screen + bubble", "side by side" and "camera only". Apply one in one click. The user can **describe a new layout** to the AI ("screen on the left two-thirds, me on the right in a rounded box"), see it, adjust it by hand and save it to the library. |
 | **Language** | Videos **will mix Czech and English**, so the language is **detected automatically** rather than set per project. | Show the detected language unobtrusively, for example per paragraph or stretch, and allow a manual override where detection is wrong. There's no language picker at project creation. Captions and subtitles follow the detected language (CAP-005, V2). |
 | **Proxy format** (design doc decision 9) | Spike result: **Auto proxies in HEVC**, with ProRes as a setting. | It's mostly invisible to the user; see §7. |
 | **Layer order shortcuts** (2026-12-08) | **⌘] / ⌘[** as in Descript, not Shift+] / Shift+[, plus **Move Forward / Move Back** on right-click. | Applies wherever the older docs and the handoff say ⇧] / ⇧[. |
-| **Who designs** | **Claude Design**, working with Adam. | See §11 for deliverables. |
+| **Who designs** | **Claude Design**, working with the project owner. | See §11 for deliverables. |
 
 ## 3. Design principles
 
-1. **Never make Adam wait.** There are no modal spinners for routine actions. Background jobs run quietly while he edits (§7).
+1. **Never make the user wait.** There are no modal spinners for routine actions. Background jobs run quietly while they edit (§7).
 2. **Speed of small operations is the point.** Every common edit is one action: a shortcut, the selection popup, right-click, a combo or the command bar. Count the clicks for the actions in NFR-005 and make each one take one.
-3. **AI and hand editing side by side** (AI-010). Adam can always step in. AI changes look like normal edits, are labelled in history, and can be reverted as one step.
-4. **Anchored to speech.** Titles, captions, images and screen shares are attached to words. When Adam cuts a sentence, things after it move with the speech. The UI should make this attachment visible, for example by showing what an item is attached to when it's selected.
+3. **AI and hand editing side by side** (AI-010). The user can always step in. AI changes look like normal edits, are labelled in history, and can be reverted as one step.
+4. **Anchored to speech.** Titles, captions, images and screen shares are attached to words. When the user cuts a sentence, things after it move with the speech. The UI should make this attachment visible, for example by showing what an item is attached to when it's selected.
 5. **A proper Mac app.** Use the standard window, toolbar, sidebars, inspector, menus, sheets, popovers, SF Symbols and system fonts. Support light and dark mode. It should look native, not like a web app.
 6. **Keyboard-first, with everything discoverable.** Every frequent action has a shortcut. The command bar (⌘K) can run any action by name, so nothing has to be memorised.
 7. **Calm, content-first visuals.** The video and the words are the stars. The chrome around them is quiet.
@@ -78,12 +78,12 @@ Show the layout at a **laptop size (1512×982)** and on a **large external displ
 
 ## 5. V1 workflows, designed in full
 
-These are listed roughly in the order Adam will use them. The requirement IDs point to the detail in the requirements doc.
+These are listed roughly in the order the user will use them. The requirement IDs point to the detail in the requirements doc.
 
 ### 5.1 Projects, import and media (PROJ-001–005, NFR-008)
 - **Start window:** recent projects, including ones on an unplugged drive shown as "offline", plus New and Open.
 - **Import** recordings by dragging them in or using a file picker. Files are referenced where they are and not copied.
-- After import, **background jobs** start: transcription, thumbnails, waveforms, a preview copy for 4K, blur preparation and audio clean-up. Show progress without blocking anything. Adam can watch and cut as soon as the transcript appears.
+- After import, **background jobs** start: transcription, thumbnails, waveforms, a preview copy for 4K, blur preparation and audio clean-up. Show progress without blocking anything. The user can watch and cut as soon as the transcript appears.
 - **Media offline:** a moved file or unplugged drive shows a badge and a **Relink** action. Pick a folder, and all matches are relinked at once. The transcript of offline media stays visible and editable.
 - **Collect Media** and **Archive Project**, from the File menu: sheets showing size, destination and free space. Deleting anything afterwards needs a clear confirmation with a summary.
 - A project can hold **several videos**: one long-form plus Shorts (PROJ-001). V1 only needs the long-form, but leave room for a **video switcher** in the toolbar (see §6).
@@ -120,13 +120,13 @@ These are listed roughly in the order Adam will use them. The requirement IDs po
 - **Images:** paste from the clipboard (⌘V) as a small, centred overlay by default, with presets for full screen and corners (OVL-001/004/005/012).
 
 ### 5.5 AI at the cursor (FLOW-003, QUICK-008, AI-009/011, NFR-007)
-- **Command bar (⌘K)** floats over the preview and is tied to the playhead or selection. Adam types or dictates an instruction ("title 'Why Czech is hard' with the boom") or an action name ("zoom 120", "remove gaps"). As he types, it suggests matching combos, styles and actions.
+- **Command bar (⌘K)** floats over the preview and is tied to the playhead or selection. The user types or dictates an instruction ("title 'Why this matters' with the boom") or an action name ("zoom 120", "remove gaps"). As they type, it suggests matching combos, styles and actions.
 - **While the AI works:** design the in-progress state, with the result applied as one change. Show the **cost** of the run, such as "$0.004".
 - **Errors:** a readable message when the AI couldn't do something, with nothing half-applied.
 - **AI runs history:** a list of AI and agent runs, each with "revert to before this run" (AI-009). It could sit in a popover or the library sidebar.
 - **External agents** (MCP) edit the same project live. Show their changes the same way, labelled with the agent's name, and use a subtle indicator when an agent is connected or working.
 
-### 5.6 Layouts (REC-006, plus Adam's new decision in §2)
+### 5.6 Layouts (REC-006, plus the newer decision in §2)
 - A **layout** decides how the visual sources are arranged: for example screen full frame with a camera bubble, side by side, or camera only.
 - Apply a layout from the inspector or library in one click. Adjust the bubble's size, corner, margin and shape (rounded or circle) directly on the preview.
 - **Make a layout with AI:** describe it, get a preview of it applied to the current frame, tweak it by hand and save it as a named layout.
@@ -160,7 +160,7 @@ These are listed roughly in the order Adam will use them. The requirement IDs po
   - a small floating control with the timer, pause and stop, which stays on top and isn't captured;
   - an option to hide the editor window;
   - a global shortcut (⌘⇧R) to start and stop, and ⌘⇧P to pause.
-- **Record screen over this (REC-010), the most common case:** select a stretch of transcript, choose "Record screen over this", then pick the screen or window. After the countdown, **the video plays with its audio while the screen is recorded**. Recording stops at the end of the selection or when Adam presses stop. The result lands as a **speech-locked screen layer** over exactly that stretch. The mic is off by default; if Adam switches it on, show a hint to use headphones.
+- **Record screen over this (REC-010), the most common case:** select a stretch of transcript, choose "Record screen over this", then pick the screen or window. After the countdown, **the video plays with its audio while the screen is recorded**. Recording stops at the end of the selection or when the user presses stop. The result lands as a **speech-locked screen layer** over exactly that stretch. The mic is off by default; if the user switches it on, show a hint to use headphones.
 - **Afterwards:** a recording with a mic is transcribed automatically and its words appear in the transcript (the "Transcribing…" state). Right-click to **switch between scene and layer** (REC-005).
 - **Takes** in the library list everything recorded in the project, including undone or unplaced takes. Takes are never deleted automatically.
 - **Warnings:** low disk space, missing permissions (with what to enable, and a note that a restart may be needed), and dropped frames.
@@ -206,12 +206,12 @@ Keep settings small:
 The V1 layout must leave room for these, so show **where** each lives and roughly how it's reached:
 - **Shorts** (SHORT-001–005, EXP-002):
   - a video switcher (long-form plus several Shorts in one project);
-  - a text box to describe the Short Adam wants;
+  - a text box to describe the Short the user wants;
   - a vertical 9:16 preview with a crop that follows the speaker and can be adjusted.
   - Corrections to shared text appear in every video, but edits stay per video (PROJ-002/003).
 - **Markers** (FLOW-002): press M while watching to add a note at that moment, typed or dictated. A marker list shows each one's status (to do, done or couldn't do), and **Run markers** carries them all out as one AI run.
-- **Editing formulas** (AI-001, AI-004–006): pick a formula per video, apply it, and fold Adam's corrections back into it.
-- **Suggestions from the edit log** (FLOW-004), such as "save this as a combo?", which Adam accepts or rejects.
+- **Editing formulas** (AI-001, AI-004–006): pick a formula per video, apply it, and fold the user's corrections back into it.
+- **Suggestions from the edit log** (FLOW-004), such as "save this as a combo?", which the user accepts or rejects.
 - **Image search** (⌘I, OVL-007–011): a modal grid of commercially usable Creative Commons images, plus an automatic image-credits list.
 - **Translated subtitles** (CAP-005/007): Czech and English subtitle tracks.
 - **Later:** stock B-roll search and AI B-roll suggestions.
@@ -222,7 +222,7 @@ The V1 layout must leave room for these, so show **where** each lives and roughl
 |---|---|
 | **Playback, jumps and cuts are instant:** jumping to a point takes under 50 ms, and re-building after a cut is too quick to notice. | Design for direct manipulation everywhere. No "applying…" states for edits. |
 | **Import starts background jobs:**<br>• thumbnails: seconds<br>• 4K preview copy: about 4 min per 30 min of 4K<br>• blur preparation: about 25 min per 30 min of video<br>• transcription: not measured yet, expect minutes | Design a quiet **jobs indicator**, such as a toolbar item with a popover listing each job and its progress. Editing is never blocked. |
-| **Blur looks rougher until preparation finishes**, because the live version is lower quality. | Show a small "draft blur" state on the preview or inspector so Adam doesn't judge the final look too early. |
+| **Blur looks rougher until preparation finishes**, because the live version is lower quality. | Show a small "draft blur" state on the preview or inspector so the user doesn't judge the final look too early. |
 | **Export of blurred video waits for blur preparation** to be fast and look right. | See §5.11. |
 | **4K footage is previewed from a 1080p copy**, but export uses the 4K original. | Mostly invisible. Library items show a status such as "4K · preview ready". An **HQ** toggle (⌘⇧H) previews from the original to check sharpness on big zooms. |
 | **The preview is always full 1080p quality.** | No preview-quality menu is needed. |
@@ -286,11 +286,11 @@ Add a shortcut for **jumping to the next or previous cut, gap or marker**. All s
 - A full audio mixer, EQ chains or music production.
 - Recording system audio, since the mic is the only audio input for now.
 - Remote guests or multi-person recording.
-- Paid AI credits. The LLM runs on Adam's own keys and cost is shown per run.
+- Paid AI credits. The LLM runs on the user's own keys and cost is shown per run.
 
 ## 11. Deliverables from Claude Design
 
-Work in roughly this order, checking in with Adam after each:
+Work in roughly this order, checking in with the maintainer after each:
 1. **Main editor window**, high fidelity, in light and dark mode, at laptop and external-display sizes, showing a realistic mid-edit state: a transcript with cuts and gaps, several layers, a title selected and the inspector open.
 2. **Transcript interactions** (§8 items 1–3) as an **interactive prototype**. This is where the product succeeds or fails.
 3. **Command bar and AI states** (§5.5), including progress, result, error and cost.
@@ -309,9 +309,9 @@ Work in roughly this order, checking in with Adam after each:
 
 The design will be built in **SwiftUI**, with the transcript and timeline as custom **AppKit** views for speed. Use native macOS controls and SF Symbols wherever possible. Custom drawing should only be needed for the transcript, the timeline and the overlays on the preview.
 
-## 12. Questions the design should answer (propose, then check with Adam)
+## 12. Questions the design should answer (propose, then check with the maintainer)
 
-- Should the bottom area give more room to the transcript or the timeline by default, and how does Adam switch focus quickly between them?
+- Should the bottom area give more room to the transcript or the timeline by default, and how does the user switch focus quickly between them?
 - How are **layers that contain speech** shown? For example, a recording added as a layer with "replace" audio: does its text appear in the main transcript?
 - How visible should the **language** marking be in a mixed Czech/English transcript?
 - Where do the **AI runs history** and the **agent-connected indicator** live?

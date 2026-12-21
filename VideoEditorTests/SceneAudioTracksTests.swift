@@ -5,7 +5,7 @@ import EditorCore
 @testable import VideoEditor
 
 /// The scenes' sound is on one composition track per sound file: AVPlayer goes silent when a
-/// single track switches from a mono recording to a stereo clip (as in "The C1 Plan").
+/// single track switches from a mono recording to a stereo clip (as in a real long video).
 @MainActor @Suite struct SceneAudioTracksTests {
     /// A short silent sound file with `channels` channels.
     func soundFile(_ name: String, channels: AVAudioChannelCount) throws -> URL {
@@ -30,7 +30,7 @@ import EditorCore
         var video = Video(name: "Long-form")
         video.spine = [Segment(source: mono.id, range: TimeRange(0, 1)), Segment(source: stereo.id, range: TimeRange(0, 2)),
                        Segment(source: mono.id, range: TimeRange(1, 2))]
-        video.spine[1].volume = 0                    // the intro muted, as in The C1 Plan
+        video.spine[1].volume = 0                    // the intro muted, as in a real long video
         project.videos = [video]
         let resolved = ResolvedVideo(project: project, video: video)
         let loaded = [mono.id: try await LoadedSource.load(monoURL), stereo.id: try await LoadedSource.load(stereoURL)]

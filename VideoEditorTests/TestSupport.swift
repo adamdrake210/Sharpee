@@ -3,11 +3,11 @@ import Testing
 import EditorCore
 @testable import VideoEditor
 
-/// Calls an agent tool as Grokbot would (through `AgentTools.run`, like the MCP and REST
+/// Calls an agent tool as TestAgent would (through `AgentTools.run`, like the MCP and REST
 /// servers) and returns its result.
 @MainActor @discardableResult
 func callTool(_ session: EditorSession, _ name: String, _ args: [String: Any] = [:],
-              agent: String = "Grokbot", run: UUID? = nil) async throws -> Any {
+              agent: String = "TestAgent", run: UUID? = nil) async throws -> Any {
     try await AgentTools.run(name, args, session: session, agent: agent, run: run)
 }
 

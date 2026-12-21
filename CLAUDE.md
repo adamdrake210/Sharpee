@@ -1,19 +1,18 @@
 # Sharpee
 
-Sharpee, Adam's personal Descript-style video editor: a native macOS app (Swift, SwiftUI + AppKit,
-macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's direction.
+Sharpee, a Descript-style video editor: a native macOS app (Swift, SwiftUI + AppKit,
+macOS 26+), single user, local only. Edit by transcript; an LLM edits at the user's direction.
 
 ## Docs (read before working on an area)
 - `docs/video-editor-requirements.md`: every feature, with IDs (`TXT-002`, `REC-010`…).
 - `docs/video-editor-design.md`: architecture, data model, operations, build plan (§11).
-- `docs/DESIGN_BRIEF.md`: UI/UX brief. §2 holds Adam's newer decisions, which **override**
+- `docs/DESIGN_BRIEF.md`: UI/UX brief. §2 holds the newer decisions, which **override**
   the requirements and design docs where they disagree.
 - `docs/handoff/HANDOFF.md` + `tokens.json` + `mockups/`: the approved main-window design.
   For the main window, the handoff wins over the brief.
 - `docs/agent-api.md`: the guide for AI agents (MCP/REST); its tool reference matches `GET /api`.
 - `docs/NOTES.md`: surprises and decisions made while building.
 - `docs/spike/`: the M0 spike brief, report and notes (measured performance and gotchas).
-  The spike code lives in `~/Documents/personal/video_editor` (reference only).
 
 ## Layout
 - `Packages/EditorCore/`: model, operations, `Editor` (undo), resolver, script tokens,
@@ -43,8 +42,9 @@ macOS 26+), single user, local only. Edit by transcript; an LLM edits at Adam's 
   every new operation.
 - Transcript and timeline are custom AppKit views; everything else SwiftUI.
 - Colours and sizes come from `Theme.swift` (generated from `docs/handoff/tokens.json`).
-- Apple frameworks only unless Adam agrees (whisper.cpp is already agreed for M2).
-- Adam is new to Swift: keep code simple, comment non-obvious Apple-framework choices.
+- Apple frameworks only: no third-party dependencies (whisper.cpp's `whisper-cli`, installed by
+  the user, is the one exception).
+- Keep code simple and readable for people new to Swift; comment non-obvious Apple-framework choices.
 - Keep `docs/NOTES.md` updated with surprises and decisions made while building.
 
 ## Build and run

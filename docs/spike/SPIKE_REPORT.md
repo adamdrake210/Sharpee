@@ -19,7 +19,7 @@ git history for one commit per step.
 |---|---|
 | Machine | MacBook Pro Mac17,2, **Apple M5**, 24 GB RAM |
 | OS / tools | macOS 26.3.1, Xcode 26.6, Swift 6.3.2 |
-| Load during tests | Docker Desktop's VM running (~25% CPU, sometimes up to ~60%) in most runs; Adam needs it. Numbers are from a lightly loaded machine, not a pristine one. |
+| Load during tests | Docker Desktop's VM running (~25% CPU, sometimes up to ~60%) in most runs; it was needed. Numbers are from a lightly loaded machine, not a pristine one. |
 
 | | A (1080p) | B (4K) |
 |---|---|---|
@@ -48,7 +48,7 @@ from the seek call to *our compositor finishing that exact frame*.
 | Plain playback | 1080p | 30.0 / 0 | 1.65 / 2.80 | **7.5 / 9.8 ms** | 27% | 34% | 287 MB | incl. our own HDR→SDR tone map |
 | + zoom + title | 1080p | 30.0 / 0 | 3.07 / 5.40 | – | 25% | 43% | 331 MB | Lanczos ~1.2 ms, title ~0.3 ms |
 | + blur `.fast` | 1080p | 30.0 / 0 | 8.43 / 12.30 | – | 36% | 52% | 378 MB | Vision 3.7 ms; blocky edges |
-| + blur `.balanced` | 1080p | 30.0 / 0 | 16.31 / 18.79 | – | 41% | 49% | 376 MB | Vision 10.9 ms; Adam's preferred look |
+| + blur `.balanced` | 1080p | 30.0 / 0 | 16.31 / 18.79 | – | 41% | 49% | 376 MB | Vision 10.9 ms; preferred look |
 | + blur `.accurate` | 1080p | **23.4 / 124** ✗ | 41.97 / 47.28 | – | 51% | 46% | 364 MB | Vision 37 ms > 33 ms budget |
 | + blur precomputed masks | 1080p | 29.9 / 0 | 5.95 / 9.45 | – | 62%* | 33% | 441 MB | mask lookup 0.4 ms; `.accurate` quality |
 | All effects | 4K direct | 30.1 / 0 | 20.1 / 28.1 | 27.2 / 48.4 ms | 57% | 40% | 456 MB | smooth, but only ~5 ms p95 headroom |
@@ -235,7 +235,7 @@ recorded frames per run and compared with what the sync map predicted.
 
 ---
 
-## 7. Plain-words summary for Adam
+## 7. Plain-words summary
 
 The Mac can do everything the editor needs, comfortably.
 

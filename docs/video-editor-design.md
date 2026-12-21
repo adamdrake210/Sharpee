@@ -1,6 +1,6 @@
 # Sharpee — Design
 
-Status: **Draft v1.4** for Adam's review
+Status: **Draft v1.4**
 Last updated: 2026-11-24
 Companion to: `claude/video-editor-requirements.md`. Requirement IDs (e.g. `QUICK-001`) are referenced throughout.
 
@@ -202,7 +202,7 @@ struct Item: Codable, Identifiable {
 ```
 **Coordinates:** every `Transform`, `ZoomEffect`, `SourceFit` and `ReframeTrack` uses normalised units (the frame is 0…1 in both axes), so nothing in the model depends on whether a source is 1080p or 4K, or whether the preview is showing a proxy (principle 5).
 
-**Stacking order (QUICK-010):** `layers` is ordered back to front. The spine is always at the very back and audio layers don't take part in visual stacking. "Move forward / move back" (Cmd+] / Cmd+[, or right-click; Shift+] / Shift+[ until 2026-12-08) moves the selected item's layer one step in this array. This is the Descript behaviour Adam uses to get captions in front of an image. Text and pictures stack strictly by layer (titles and captions are not always on top), and a step skips sound layers, so the picture always changes. See §4.1 `moveLayer` and §8.3.
+**Stacking order (QUICK-010):** `layers` is ordered back to front. The spine is always at the very back and audio layers don't take part in visual stacking. "Move forward / move back" (Cmd+] / Cmd+[, or right-click; Shift+] / Shift+[ until 2026-12-08) moves the selected item's layer one step in this array. This is the Descript behaviour the user relies on to get captions in front of an image. Text and pictures stack strictly by layer (titles and captions are not always on top), and a step skips sound layers, so the picture always changes. See §4.1 `moveLayer` and §8.3.
 
 ### 3.3 Anchors: how things stay attached to speech
 ```swift
@@ -285,7 +285,7 @@ struct RecordedTrack: Codable {
 - The session remembers how it was placed, so **"Switch to layer / Switch to scene"** (REC-005) is one operation that moves the same material between the two placements.
 
 ### 3.8 Screen shares recorded over playback: speech-locked layers (REC-010)
-This is the **most common** recording case: Adam plays a stretch of an existing scene, hears himself talking, and records his screen showing what he's talking about. The screen layer must stay matched to those exact words, even if he edits the scene afterwards.
+This is the **most common** recording case: the user plays a stretch of an existing scene, hears themselves talking, and records their screen showing what they're talking about. The screen layer must stay matched to those exact words, even if they edit the scene afterwards.
 
 ```swift
 struct PlaybackSync: Codable {
@@ -306,7 +306,7 @@ struct SpeechLock: Codable { var sync: PlaybackSync }
   - cut a sentence underneath it → the matching bit of screen recording is cut too, so the screen still shows the right thing for the next words;
   - shorten a gap → the screen recording is trimmed by the same amount at that point;
   - restore words → the matching screen footage comes back (it was recorded, so it exists).
-- Shortening or removing parts of a speech-locked layer by hand still works: it simply trims spans. **"Unlock from speech"** in the inspector turns it into a normal layer if Adam wants to move it freely.
+- Shortening or removing parts of a speech-locked layer by hand still works: it simply trims spans. **"Unlock from speech"** in the inspector turns it into a normal layer if the user wants to move it freely.
 - Default audio for this item is **`.keepScene`**: the scene's own audio continues, and the screen share is visual only.
 
 ---
@@ -431,7 +431,7 @@ Each transaction is appended to `log/operations.jsonl` with its origin, label, o
 | Export | Original | **Original**, downscaled once to 1080p in the compositor |
 
 - **Proxies:** on import, any source larger than 1080p gets a **1080p proxy** generated in the background (AVFoundation, hardware-accelerated). The proposed format is **ProRes 422 Proxy**: it's intra-frame, so every frame is a keyframe, and scrubbing and frame-accurate seeking are instant, which matters most for transcript editing that jumps around. The cost is disk space, roughly 18–20 GB per hour at 1080p30, kept in `cache/` and deletable any time. A setting offers **HEVC proxies** instead (much smaller, slightly less snappy scrubbing). _(Format to confirm; see §13.)_ Screen recordings at Retina resolution (e.g. 3456×2234) count as ">1080p" and get proxies too.
-- **Why not always edit the 4K original?** Apple Silicon decodes 4K HEVC in hardware fine for plain playback, but transcript editing means constant random seeks across a long-GOP file, plus per-frame compositing and blur. Proxies make that consistently smooth. The spike (§11, M0) measures both. If originals turn out smooth enough on Adam's Mac, proxies become opt-in ("Auto / Always / Never" in settings).
+- **Why not always edit the 4K original?** Apple Silicon decodes 4K HEVC in hardware fine for plain playback, but transcript editing means constant random seeks across a long-GOP file, plus per-frame compositing and blur. Proxies make that consistently smooth. The spike (§11, M0) measures both. If originals turn out smooth enough on the user's Mac, proxies become opt-in ("Auto / Always / Never" in settings).
 - **Proxies when the original is offline:** if the project is open but the external drive with the 4K originals isn't connected, editing continues from the proxies (if they were kept). Export asks for the originals.
 - **Sharpness bonus from 4K:** because the export samples the **original**, a 4K source has twice the pixels the 1080p canvas needs in each direction:
   - zooms up to **200%** (QUICK-006, FX-004) export with no loss of sharpness. The usual 111% is effortless.
@@ -496,11 +496,11 @@ music/sfx items ─► [per-item gain] ─────────────�
 - **Permissions:** camera, microphone and screen recording all need macOS privacy permission. The recorder checks each before showing the panel and explains what to enable if one is missing.
 
 **Recording a screen share over playback (REC-010): the most common case**
-1. Adam puts the playhead on a word, or **selects a stretch of the transcript**, and chooses **Record screen over this** (selection popup, recorder panel, or Cmd+Shift+R with a selection).
-2. The recorder opens in **Screen only** mode with **Add as layer**, **mic off**, and **audio: keep scene** preselected. He picks the screen, window or area.
-3. After the countdown, **scene playback and screen capture start together.** He hears the scene's audio through his speakers or headphones and does the matching thing on screen.
+1. The user puts the playhead on a word, or **selects a stretch of the transcript**, and chooses **Record screen over this** (selection popup, recorder panel, or Cmd+Shift+R with a selection).
+2. The recorder opens in **Screen only** mode with **Add as layer**, **mic off**, and **audio: keep scene** preselected. They pick the screen, window or area.
+3. After the countdown, **scene playback and screen capture start together.** They hear the scene's audio through their speakers or headphones and do the matching thing on screen.
 4. **Sync:** the `Capture` module drives the preview `AVPlayer` itself. It records the host time at which playback actually started (from the player's timebase) and the host time of the first screen frame, plus the player's position over time. From these it builds the `PlaybackSync.map` (§3.8): which part of the screen recording lines up with which source range of the scene, including across cuts in the edited scene.
-5. Recording stops when he presses stop, or automatically when playback reaches the **end of the selection**.
+5. Recording stops when the user presses stop, or automatically when playback reaches the **end of the selection**.
 6. On stop, the screen share is inserted as a **speech-locked layer** with `audioMode = .keepScene`, starting exactly at the word where playback began. It also defaults to full frame (a screen share normally replaces the picture while it plays), and can be resized to a corner like any layer.
 7. **Pausing** during an over-playback recording also pauses the scene playback, so they stay locked together.
 8. If the mic is switched on in this mode, a hint suggests **headphones**, because otherwise the speakers' playback would be picked up by the mic.
@@ -514,7 +514,7 @@ music/sfx items ─► [per-item gain] ─────────────�
 4. **Switch placement later (REC-005):** `switchRecordingPlacement` removes the material from one placement and inserts it into the other at the same point, as one undoable transaction.
 5. **Undo** removes the placement but keeps the files in `recordings/`, listed in the Media library's **Takes**, so a take is never lost by accident. Deleting a take's files is an explicit action.
 
-**Recorder UI:** a panel opened from the toolbar (**● Record ▾ Camera / Screen & Camera / Screen only**) with device pickers, the placement choice (**Insert into scene / Add as layer**, last choice remembered), an audio-mode choice for layers, a **"Play scene while recording"** toggle (on by default for Screen only + Add as layer), a live preview with the PiP layout, and the mic meter. Agents can't start a recording (that needs Adam at the Mac), but they can place, switch and lay out recordings through the API once they exist.
+**Recorder UI:** a panel opened from the toolbar (**● Record ▾ Camera / Screen & Camera / Screen only**) with device pickers, the placement choice (**Insert into scene / Add as layer**, last choice remembered), an audio-mode choice for layers, a **"Play scene while recording"** toggle (on by default for Screen only + Add as layer), a live preview with the PiP layout, and the mic meter. Agents can't start a recording (that needs the user at the Mac), but they can place, switch and lay out recordings through the API once they exist.
 
 ---
 
@@ -611,7 +611,7 @@ All shortcuts can be remapped. The command bar can run any action by name, so no
 ## 9. AI design
 
 ### 9.1 Assistant service (QUICK-008, FLOW-003, AI-011)
-- **Providers:** a `LLMProvider` protocol with Anthropic and OpenAI implementations, using Adam's own API keys (stored in the Keychain). Model choice in settings. A cheap/fast model for small cursor commands, a stronger one for formulas and marker runs.
+- **Providers:** a `LLMProvider` protocol with Anthropic and OpenAI implementations, using the user's own API keys (stored in the Keychain). Model choice in settings. A cheap/fast model for small cursor commands, a stronger one for formulas and marker runs.
 - **Tools = operations.** The assistant gets the operation set (§4.1) as tool definitions, plus read tools (`getTranscript(range)`, `listLibrary(kind)`, `getSelection()`). Its output is a list of operations, applied as one transaction.
 - **Context is small and targeted:**
   - the **current selection / playhead**, with about 30 seconds of transcript either side, as word IDs + text
@@ -628,7 +628,7 @@ Markers store `videoID`, an anchor, the note, and a status. "Run markers" sends 
 ### 9.3 Formulas and learning (AI-001, AI-004 to 006, FLOW-004, V2)
 - A **formula** = a template project (styles, combos, intro/outro, gap and zoom settings, audio settings) + a markdown rules file ("zoom 111% on every new topic", "title + boom for each section heading").
 - **Apply formula** = deterministic parts are applied directly (settings, intro/outro, gap shortening); judgement parts (where the titles go) are done by the LLM with the rules file as instructions.
-- **Learning:** the suggestion engine reads the audit log (only transactions that weren't undone), finds repeated patterns (e.g. the same two items inserted together 5+ times, the same zoom after cuts) and proposes a combo or a formula rule. Adam accepts or rejects; accepted rules are appended to the formula's markdown.
+- **Learning:** the suggestion engine reads the audit log (only transactions that weren't undone), finds repeated patterns (e.g. the same two items inserted together 5+ times, the same zoom after cuts) and proposes a combo or a formula rule. The user accepts or rejects; accepted rules are appended to the formula's markdown.
 
 ### 9.4 Agent API (AI-002, AI-003, AI-007, AI-012), built early (milestone M4)
 - A **local REST server** inside the app (Swift NIO-based, e.g. Hummingbird), bound to `127.0.0.1` only, with a token from settings.
@@ -638,9 +638,9 @@ Markers store `videoID`, an anchor, the note, and a status. "Run markers" sends 
   - `GET /library/{combos|styles|sounds|templates}`
   - `POST /videos/{id}/operations`, which takes `{ ops: [...], label }` and returns a transaction ID or a validation error
   - `POST /transactions/{id}/undo`
-  - `GET /selection`, so an agent can act "where Adam is"
+  - `GET /selection`, so an agent can act "where the user is"
   - `POST /videos/{id}/export`
-  - `GET /recordings`: list takes, so an agent can place or re-lay-out them via operations. Starting a recording is deliberately **not** in the API (it needs Adam at the Mac).
+  - `GET /recordings`: list takes, so an agent can place or re-lay-out them via operations. Starting a recording is deliberately **not** in the API (it needs the user at the Mac).
 - **MCP server:** a small companion binary (stdio) that Claude Code / Claude desktop launch. It exposes the same endpoints as MCP tools and forwards to the REST server. It uses the official MCP SDK for Swift, if mature enough at build time, or a thin TypeScript wrapper otherwise.
 - Because the API sends the same `Operation` JSON as the in-app assistant, anything an external agent does is undoable, logged and identical to doing it by hand.
 - **The API grows with the app:** each later milestone (overlays, combos, effects, audio, export, recording) adds its operations to the same enum, so they become available over MCP the moment they exist, with no separate API work.
@@ -684,14 +684,14 @@ Basic relinking ships in M1 because reference-in-place needs it from day one. Th
 | # | Milestone | Requirements |
 |---|---|---|
 | M8+ | Markers, formulas + learning, audit-log suggestions, Shorts (reframe with face tracking, which benefits from 4K sources; linked projects already supported by the model), image search + credits, translated subtitles | V2 items in the requirements doc |
-| Later | B-roll, the Grokbot endpoint, headless agents | Later items |
+| Later | B-roll, an agent endpoint, headless agents | Later items |
 
 ---
 
 ## 12. Risks and mitigations
 | Risk | Mitigation |
 |---|---|
-| Whisper word timestamps imprecise (esp. Czech) | Boundary refinement with voice activity detection (§5.3); manual gap editing; test early on Adam's real Czech videos |
+| Whisper word timestamps imprecise (esp. Czech) | Boundary refinement with voice activity detection (§5.3); manual gap editing; test early on real Czech videos |
 | Real-time background blur too heavy | Precompute masks in background (§6.4); live `.fast` mode as fallback |
 | 4K sources make scrubbing or effects sluggish | 1080p ProRes proxies for preview (§6.2); preview renders at viewer size; measured in M0 |
 | Proxy disk usage (≈18–20 GB/hour) | HEVC proxy option; cache size shown; "Clear proxies"; auto-clear after export; Archive Project |
@@ -714,7 +714,7 @@ Basic relinking ships in M1 because reference-in-place needs it from day one. Th
 ---
 
 ## 13. Decisions
-**Confirmed by Adam (2026-11-24):**
+**Confirmed decisions (2026-11-24):**
 1. **Locations:** projects default to `~/Movies/VideoEditor/`, changeable in Settings; the library location is changeable too (§3.1).
 2. **Media:** reference in place by default; **Collect Media** and **Archive Project** to move a self-contained project to an external drive and free up space (§3.6).
 3. **Shortcuts:** keep Descript's **Shift+[ / Shift+]** to send a layer backward / bring it forward (§3.2, §8.3).
@@ -732,6 +732,6 @@ Basic relinking ships in M1 because reference-in-place needs it from day one. Th
 ## Change log
 - 2026-11-24 — v1 draft.
 - 2026-11-24 — v1.1: 4K and mixed-resolution sources (EXP-003). Added normalised coordinates, `SourceMedia.proxy`/`pixelSize`, `Segment.fit`, preview/export media modes, §6.2 resolution strategy, §6.3 export quality, a proxy analysis job, the HQ toggle, disk-space handling, 4K in the M0 spike, new risks, and the proxy format decision.
-- 2026-11-24 — v1.2: Adam's decisions applied. Choosable project and library locations; `MediaLocation` with reference-in-place, Collect Media, Archive Project and Relink (§3.6), external-drive handling; layer stacking order with Shift+[ / Shift+] (`moveLayer` op, timeline rows mirror the order); milestones reordered so the agent API + MCP + command bar are M4; design principle 7; new risks. Proxy format still open.
+- 2026-11-24 — v1.2: owner decisions applied. Choosable project and library locations; `MediaLocation` with reference-in-place, Collect Media, Archive Project and Relink (§3.6), external-drive handling; layer stacking order with Shift+[ / Shift+] (`moveLayer` op, timeline rows mirror the order); milestones reordered so the agent API + MCP + command bar are M4; design principle 7; new risks. Proxy format still open.
 - 2026-11-24 — v1.3: Recording (REC). Design principle 8; new `Capture` module; `recordings/` folder and `.recorded` media location; `RecordingSession` (§3.7); `Segment.pip` and `Item.audioMode`; operations `insertRecording`, `switchRecordingPlacement` and `setPiPLayout`; new §6.7; compositor and audio-chain updates; recorder UI, shortcuts and Takes list; API note; M7 recording milestone; new risks; decisions 5–9.
-- 2026-11-24 — v1.4: Adam's recording answers. **Recording moved into V1 (M7)**, with an optional early slice for screen shares. **Screen only** mode. Layer audio default **keep scene** (`.keepScene` / `.replace` / `.mix`). New **§3.8 speech-locked layers** (`PlaybackSync`, `SyncSpan`, `SpeechLock`) so a screen share recorded over playback follows later cuts. `setSpeechLock` operation. New **record-over-playback flow** in §6.7 (playback + capture start together, sync map, auto-stop at end of selection, mic off by default, pause pauses both). Mic only, no system audio. "Record screen over this" in the selection popup; Cmd+Shift+R with a selection; inspector speech-lock toggle; timeline link icon. M1 now includes speech-lock resolver support. New risks. Decisions 5–8 confirmed; only the proxy format remains open.
+- 2026-11-24 — v1.4: recording decisions. **Recording moved into V1 (M7)**, with an optional early slice for screen shares. **Screen only** mode. Layer audio default **keep scene** (`.keepScene` / `.replace` / `.mix`). New **§3.8 speech-locked layers** (`PlaybackSync`, `SyncSpan`, `SpeechLock`) so a screen share recorded over playback follows later cuts. `setSpeechLock` operation. New **record-over-playback flow** in §6.7 (playback + capture start together, sync map, auto-stop at end of selection, mic off by default, pause pauses both). Mic only, no system audio. "Record screen over this" in the selection popup; Cmd+Shift+R with a selection; inspector speech-lock toggle; timeline link icon. M1 now includes speech-lock resolver support. New risks. Decisions 5–8 confirmed; only the proxy format remains open.

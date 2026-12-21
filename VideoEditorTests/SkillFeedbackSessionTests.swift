@@ -15,7 +15,7 @@ struct SkillFeedbackSessionTests {
         let copy = session.videoID
         let kept = session.resolved.keptWords
         try session.editor.applyAsRun([.deleteWords(copy, from: kept[3], through: kept[5])], label: "Cut",
-                                      origin: .agent(name: "Grokbot"), run: run)
+                                      origin: .agent(name: "TestAgent"), run: run)
         #expect(session.skillFeedback()?.changes.isEmpty == true)
 
         // The user then cuts two other words by hand.

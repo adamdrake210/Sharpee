@@ -3,7 +3,7 @@ import Testing
 import EditorCore
 @testable import VideoEditor
 
-/// The agent tools (AI-002, AI-003): what Grokbot and other agents rely on. Each test calls
+/// The agent tools (AI-002, AI-003): what TestAgent and other agents rely on. Each test calls
 /// tools the way an agent does and checks both the answer and the edit it made.
 @MainActor
 @Suite struct AgentToolListTests {
@@ -112,7 +112,7 @@ import EditorCore
         #expect(!session.resolved.keptWords.contains(words[4]))
         #expect(abs((num(r["removed_seconds"]) ?? 0) - (before - session.duration)) < 0.01)
         #expect((num(r["removed_seconds"]) ?? 0) > 0)
-        #expect(session.editor.history.last?.origin == .agent(name: "Grokbot"))
+        #expect(session.editor.history.last?.origin == .agent(name: "TestAgent"))
         session.undo()
         #expect(session.resolved.keptWords == words)
     }
@@ -155,7 +155,7 @@ import EditorCore
         let id = try #require((added["id"] as? String).flatMap(UUID.init(uuidString:)).map(ItemID.init))
         let time = try #require(session.resolved.itemTimes[id])
         #expect(abs(time.start - 5) < 0.05 && abs(time.end - 8) < 0.05)
-        #expect(session.editor.history.last?.origin == .agent(name: "Grokbot"))
+        #expect(session.editor.history.last?.origin == .agent(name: "TestAgent"))
 
         _ = try await callTool(session, "update_item", ["id": id.uuid.uuidString, "text": "Ahoj", "start": 20.0])
         let item = try #require(session.video.item(id)?.item)
@@ -357,8 +357,8 @@ import EditorCore
         session.perform(.addMarker(session.videoID, Marker(at: .absolute(3), note: "the user's")), label: "Add marker")
         #expect(await refusal(session, "undo")?.contains("wasn't made by this agent") == true)
         #expect(session.video.markers.count == 1)
-        // Another agent can't undo Grokbot's work either.
-        _ = try await callTool(session, "add_marker", ["time": 1.0, "note": "Grokbot's"])
+        // Another agent can't undo TestAgent's work either.
+        _ = try await callTool(session, "add_marker", ["time": 1.0, "note": "TestAgent's"])
         do { _ = try await callTool(session, "undo", agent: "Claude Code"); Issue.record("should refuse") } catch {}
         #expect(session.video.markers.count == 2)
     }

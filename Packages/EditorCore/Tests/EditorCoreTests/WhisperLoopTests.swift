@@ -5,7 +5,7 @@ import Testing
     func words(_ s: String) -> [String] { s.split(separator: " ").map(String.init) }
 
     @Test func spotsALoop() {
-        // What whisper wrote for 18 s of English in "The C1 Plan".
+        // What whisper wrote for 18 s of English in a long test video.
         let loop = words("A to je mi hodně výsledky, a je mi hodně výsledky, a je mi hodně výsledky, a je mi hodně výsledky, a je mi hodně výsledky, a je mi hodně výsledky.")
         #expect(WhisperLoops.isLooping(loop))
         #expect(WhisperLoops.loopedWordCount(loop) == 20)       // 4 extra copies of a 5-word phrase

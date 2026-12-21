@@ -1,23 +1,23 @@
 # Video Editor: M0 Prototype (Spike) Brief
 
-**For:** the agent building the prototype (e.g. Claude Code), working with Adam
-**Owner:** Adam
+**For:** the agent building the prototype (e.g. Claude Code), working with the owner
+**Owner:** the author
 **Timebox:** 1–2 weeks of part-time work
 **Status:** ready to start (updated 2026-11-24: added Step 9, the record-over-playback sync test)
-**In this repo:** this file is the full brief; `CLAUDE.md` is the short working summary. The brief is **self-contained**. Background docs (`video-editor-requirements.md`, `video-editor-design.md`) live in Adam's "Video Editor" project and aren't needed for the work.
+**In this repo:** this file is the full brief; `CLAUDE.md` is the short working summary. The brief is **self-contained**. Background docs (`video-editor-requirements.md`, `video-editor-design.md`) live in the author's "Video Editor" project and aren't needed for the work.
 
 ---
 
 ## 1. Background (what this is for)
 
-Adam is building his **own video editor**, a personal, single-user macOS app modelled on **Descript** and tailored to his YouTube workflow (talking-head videos in English and Czech, plus Shorts). Key facts:
+The author is building a **personal video editor**, a personal, single-user macOS app modelled on **Descript** and tailored to a YouTube workflow (talking-head videos in English and Czech, plus Shorts). Key facts:
 
 - **Native macOS app in Swift.** The app is macOS-only and runs only locally. **Performance is the top priority**, because Descript is sometimes sluggish and that's one of the reasons for building this.
 - Built on Apple frameworks: **AVFoundation** (playback/composition/export), **Metal + Core Image** (compositing/effects), **Vision** (person segmentation for background blur), **ScreenCaptureKit** (screen recording).
 - Sources may be **1080p or 4K**; **output is always 1080p** (1920×1080, and 1080×1920 for Shorts later).
 - The plan for 4K: **edit from a 1080p proxy, export from the 4K original** (downscaled once, high quality).
 - A key recording feature: **record a screen share while the existing scene plays back**, so the screen recording lines up with the speech. That needs playback and screen capture to be precisely synchronised.
-- Adam is an experienced engineer (TypeScript/React, Python, maths degree), but **new to Swift**. Learning Swift is part of the goal, so keep the code readable and explain non-obvious Apple-framework choices in comments.
+- The author is an experienced engineer, but **new to Swift**. Learning Swift is part of the goal, so keep the code readable and explain non-obvious Apple-framework choices in comments.
 
 ## 2. Goal of the spike
 
@@ -41,13 +41,13 @@ Answer these questions with numbers:
 
 ## 4. Environment and inputs
 
-- **Hardware:** Adam's Mac (Apple Silicon assumed). **Record the exact model, chip, RAM and macOS version in the report.**
+- **Hardware:** the author's Mac (Apple Silicon assumed). **Record the exact model, chip, RAM and macOS version in the report.**
 - **Tools:** latest stable Xcode, Swift, SwiftUI app target (macOS). AppKit `NSView`/`NSViewRepresentable` where needed for the video layer.
 - **No third-party dependencies** unless unavoidable. Everything here is possible with Apple frameworks.
 - **Permissions:** Step 9 needs **Screen Recording** permission (System Settings ▸ Privacy & Security). The app may need restarting after granting it.
-- **Test files (Adam provides; paths go in `CLAUDE.md`):**
+- **Test files (the author provides; paths go in `CLAUDE.md`):**
   - `A`: ~30 min **1080p** talking-head recording (note codec, frame rate, bitrate)
-  - `B`: ~30 min **4K** talking-head recording (note codec, frame rate, bitrate). Ideally real footage from his camera, since codec and bitrate matter a lot.
+  - `B`: ~30 min **4K** talking-head recording (note codec, frame rate, bitrate). Ideally real footage from their camera, since codec and bitrate matter a lot.
   - Optional: a short green-screen clip (for a quick chroma-key sanity check, stretch goal only)
 - Log `ffprobe`-style details for each file (or use `AVAsset` track properties): codec, resolution, fps, bitrate, GOP/keyframe interval if available.
 
@@ -191,9 +191,9 @@ If a target is missed, **don't stop**. Find out why (profile it), try one or two
    - **Gotchas and lessons** for the real build (threading in `AVVideoCompositing`, pixel buffer formats, colour spaces, seek behaviour, Vision costs, ScreenCaptureKit timing, anything surprising)
    - **Anything in the design that should change** based on what you learned
 3. **`NOTES.md`**: the running log of surprises (can be rough).
-4. A short **summary for Adam** in plain words: does the approach work, what's the main risk, what to do differently.
+4. A short **summary** in plain words: does the approach work, what's the main risk, what to do differently.
 
-Adam will copy `SPIKE_REPORT.md` into the Video Editor project, so it sits next to the requirements and design docs.
+The author will copy `SPIKE_REPORT.md` into the Video Editor project, so it sits next to the requirements and design docs.
 
 ---
 
@@ -214,4 +214,4 @@ Adam will copy `SPIKE_REPORT.md` into the Video Editor project, so it sits next 
 
 ## 10. After the spike
 
-Adam reviews the report. The findings feed back into the design doc (proxy default and format, blur approach, preview size, capture sync method). The real build then starts with **M1: core data model + operations + persistence** (plain Swift with unit tests, no UI).
+The author reviews the report. The findings feed back into the design doc (proxy default and format, blur approach, preview size, capture sync method). The real build then starts with **M1: core data model + operations + persistence** (plain Swift with unit tests, no UI).

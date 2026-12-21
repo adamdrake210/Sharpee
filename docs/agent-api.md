@@ -1,7 +1,7 @@
 # Sharpee: guide for AI agents
 
-This is for an AI agent (Claude Code, Grokbot, a script) that wants to read or edit videos in
-Sharpee, Adam's video editor. It covers how to connect, how the editor thinks about a video, what
+This is for an AI agent (Claude Code, another AI agent, a script) that wants to read or edit videos in
+Sharpee, a video editor. It covers how to connect, how the editor thinks about a video, what
 the tools do, and what they can't do yet.
 
 The editor is a native macOS app for talking-head videos, in the style of Descript. A
@@ -17,7 +17,7 @@ footage. The app has a small local server for agents.
 ## 1. Before you start
 
 - **The app must be running.** Agents work on the project and video open in the window,
-  which Adam sees change as you work. There's no headless mode. `list_projects` lists every
+  which the user sees change as you work. There's no headless mode. `list_projects` lists every
   project and `open_project` opens one (see *Project links* below).
 - **The agent API must be on:** Settings (⌘,) ▸ Agent API ▸ "Let AI agents edit the open
   project". It's on by default.
@@ -45,11 +45,11 @@ refused.
 
 ### Project links
 
-Adam can give you a link to a project: File ▸ **Copy Project Link** (or Home ▸ right-click a
+The user can give you a link to a project: File ▸ **Copy Project Link** (or Home ▸ right-click a
 project ▸ **Copy Link**). It looks like
 
 ```
-sharpee://open?project=2CCF1119-…&path=/Users/…/Fast%20Czech%20Slow%20Czech.vedproj&video=Fast%20Czech%20Slow%20Czech
+sharpee://open?project=2CCF1119-…&path=/Users/…/My%20First%20Video.vedproj&video=My%20First%20Video
 ```
 
 It's not a web address: pass it to `open_project` (`{"project": "<the link>"}`), which opens
@@ -88,8 +88,8 @@ Generic config shape (for clients configured with JSON):
 
 The server implements `initialize`, `ping`, `tools/list` and `tools/call` (protocol versions
 2025-06-18, 2025-03-26 and 2024-11-05). The `initialize` reply includes **instructions**:
-how to start, plus a list of Adam's **editing skills** (see §4). Read them. The
-`clientInfo.name` you send in `initialize` (e.g. `grokbot` → "Grokbot") is the name your edits
+how to start, plus a list of the user's **editing skills** (see §4). Read them. The
+`clientInfo.name` you send in `initialize` (e.g. `my-agent` → "My Agent") is the name your edits
 get in the editor's History.
 
 ### REST (any HTTP client, curl)
@@ -98,7 +98,7 @@ The same tools, as plain HTTP. Set `X-Agent-Name` to name yourself in History.
 
 ```sh
 TOKEN=$(defaults read com.adamdrake.VideoEditor AgentToken)
-H=(-H "Authorization: Bearer $TOKEN" -H "X-Agent-Name: Grokbot")
+H=(-H "Authorization: Bearer $TOKEN" -H "X-Agent-Name: My Agent")
 
 curl -s "${H[@]}" http://127.0.0.1:47800/api                      # list every tool + JSON schema
 curl -s "${H[@]}" http://127.0.0.1:47800/api/overview              # = get_overview
@@ -107,7 +107,7 @@ curl -s "${H[@]}" http://127.0.0.1:47800/api/library               # = list_libr
 
 # Any tool: POST /api/tools/<name> with the arguments as a JSON object
 curl -s "${H[@]}" -H "Content-Type: application/json" \
-  -d '{"text": "Why Czech is hard", "start": 12.5, "end": 16}' \
+  -d '{"text": "Why this matters", "start": 12.5, "end": 16}' \
   http://127.0.0.1:47800/api/tools/add_title
 ```
 
@@ -154,9 +154,9 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
   or shorten its pauses there: it would push the voiceover out of sync (`shorten_pauses`
   refuses, and `cut` by word numbers without `voiceover: true` is refused).
   `words_from: "footage"` lists the footage's own muted words if you need them.
-- **Selection and playhead.** `get_overview` reports where Adam's playhead is and what he
-  has selected. When he says "here" or "this", that's what he means.
-- **Markers.** Adam can drop markers with instructions while watching ("title: Why Czech is
+- **Selection and playhead.** `get_overview` reports where the user's playhead is and what they
+  have selected. When they say "here" or "this", that's what they mean.
+- **Markers.** The user can drop markers with instructions while watching ("title: Why this
   hard + boom", "rock intro here"). `get_overview.markers_to_do` counts the open ones;
   `list_markers` gives each with the words heard around it. Do them, then report back on each
   with `complete_marker` (done + what you did, or failed + why).
@@ -171,26 +171,26 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
 
 ### Undo and History
 
-Every edit goes through the same operations as Adam's own, appears in History under your
+Every edit goes through the same operations as the user's own, appears in History under your
 name, and can be undone. Your calls in a row (within about 2 minutes, with nothing else in
-between) are **one undo step**, so Adam can take back your whole run with one ⌘Z. `undo`
+between) are **one undo step**, so the user can take back your whole run with one ⌘Z. `undo`
 reverts your last run if nothing else has changed since.
 
 ---
 
-## 4. Adam's editing skills: read them first
+## 4. The user's editing skills: read them first
 
-Adam writes **skills**: Markdown notes on how he wants particular kinds of edit done (e.g.
+The user writes **skills**: Markdown notes on how they want particular kinds of edit done (e.g.
 "Shorts editing: use when making or editing a YouTube Short"). They're listed in the MCP
 `initialize` instructions, and by `list_skills`. **Before an edit a skill covers, call
-`read_skill` and follow it.** His words win over general advice.
+`read_skill` and follow it.** Their words win over general advice.
 
 ---
 
 ## 5. Recipes
 
-**Start from a link or a name.** `open_project` with the link (or name) Adam gave you, then
-`get_overview`. If he names no project, check `get_overview.project` is the one he means, or
+**Start from a link or a name.** `open_project` with the link (or name) the user gave you, then
+`get_overview`. If they name no project, check `get_overview.project` is the one they mean, or
 `list_projects`.
 
 **Look first.** `get_overview` → `get_transcript` (or a stretch of it) → `list_library` if
@@ -206,7 +206,7 @@ and captions, and check `get_overview`.
 (word numbers or times), `add_title`, `add_captions`, `insert_combo`, `update_item`,
 `set_scene`.
 
-**Try a different edit without touching Adam's.** `duplicate_video` (optionally with a
+**Try a different edit without touching the user's.** `duplicate_video` (optionally with a
 name), then edit the copy, which it opens.
 
 **A title with a sound.** `list_library` → `insert_combo` with the combo name and `from` /
@@ -217,23 +217,23 @@ name), then edit the copy, which it opens.
 `position: "bottom_right"`, `scale: 0.15`.
 
 **Captions.** `add_captions` with `from` / `to` (seconds) or `whole_video: true`. Add
-`translate_to` with a two-letter language code, e.g. `"en"` for English subtitles of Czech speech or `"es"` for Spanish ones (translated in the background by the app).
+`translate_to` with a two-letter language code, e.g. `"es"` for Spanish subtitles of English speech or `"fr"` for French ones (translated in the background by the app).
 
 **End card.** Put it at the very end: `insert_combo` with `name: "End Card"` and `at` equal to
 the video's `duration`.
 
 **Finish: export it.** `export_video` (optionally `video`, `file`, `format`, and
-`subtitle_languages: ["cs"]` for a Czech `.cs.srt`), then
+`subtitle_languages: ["es"]` for a Spanish `.es.srt`), then
 `get_export` with `wait: 30` until `state` is `finished` (or `failed`, with why). A 1-minute
 Short takes about 10–20 s. Without `file` it goes to `~/Movies/<project> - <Short>.mp4`. Tell
-Adam the path.
+the user the path.
 
-**Edit a whole video with a template.** Adam's skills can describe a whole edit (e.g.
-"Talking-head monologue": a "Coming up" hook, his intro combo, captions on the punchy lines, a
+**Edit a whole video with a template.** The user's skills can describe a whole edit (e.g.
+"Talking-head monologue": a "Coming up" hook, their intro combo, captions on the punchy lines, a
 few B-roll cut-aways). `duplicate_video` first, then `read_skill` and do its steps on the copy.
 In Sharpee it's the project menu ▸ **Edit Whole Video with AI**.
 
-**Do Adam's markers.** `list_markers` → do each `todo` one at its `time` (use `heard_there` for
+**Do the user's markers.** `list_markers` → do each `todo` one at its `time` (use `heard_there` for
 "here" / "this sentence") → `complete_marker` for every one.
 
 **Tighten a long-form's pauses.** `shorten_pauses` (e.g. `longer_than: 0.6, to: 0.3`). Not on
@@ -244,7 +244,7 @@ voiceover videos.
 ## 6. Limits (what agents can't do yet)
 
 - **One project at a time.** Tools work on the open project; `open_project` switches to
-  another (Adam sees it switch). It's refused while the open project is exporting or
+  another (the user sees it switch). It's refused while the open project is exporting or
   otherwise busy with its files. No tool makes, renames or deletes projects.
 - **Export settings.** `export_video` always makes 1080p from the original files, with the
   app's loudness setting ("YouTube-ready" in File ▸ Export). It never overwrites a file, and one
@@ -421,7 +421,7 @@ Adds a title (text over the video, a lower third by default) for a stretch of ti
 | `animation` | string (`Pop`, `Fade`, `Slide up`, `Drop down`, `Slide from left`, `Slide from right`, `Zoom`, `Blur`, `Typewriter`, `None`, or a saved one) |  | How the title comes in and goes out (default: the user's last used) |
 | `end` | number |  | Seconds (default start + 4) |
 | `start` | number |  | Seconds (default the playhead) |
-| `style` | string (`Bold lower · yellow`, `Clean lower · white`, `Wide bar`) |  | Title style (default: Adam's default style; saved styles are his own). "Bold lower · yellow" puts the first letter (or the text before " — ") in a yellow tile, good for "Ř — the hardest sound"; for plain text like "Coming up..." use "Clean lower · white" or "Wide bar". |
+| `style` | string (`Bold lower · yellow`, `Clean lower · white`, `Wide bar`) |  | Title style (default: the user's default style; saved styles are their own). "Bold lower · yellow" puts the first letter (or the text before " — ") in a yellow tile, good for "3 — the hardest part"; for plain text like "Coming up..." use "Clean lower · white" or "Wide bar". |
 | `text` | string | yes | The title's text (\n for a new line) |
 
 ### `update_item`

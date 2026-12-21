@@ -15,7 +15,7 @@ import EditorCore
     @Test func whatTheUserDoesWhileAnAgentWaitsForAnExportIsTheirs() async throws {
         let session = EditorSession.sample()
         session.exportJob.progress = 0.5                    // as if an export were running
-        let call = Task { _ = try await AgentTools.run("get_export", ["wait": 10], session: session, agent: "Grokbot") }
+        let call = Task { _ = try await AgentTools.run("get_export", ["wait": 10], session: session, agent: "TestAgent") }
         try await Task.sleep(for: .milliseconds(400))   // the agent is waiting now
 
         addMarker(session, note: "the user's")
@@ -31,19 +31,19 @@ import EditorCore
 
     @Test func anAgentsOwnEditsAreStillItsOwn() async throws {
         let session = EditorSession.sample()
-        _ = try await AgentTools.run("add_marker", ["time": 1.0, "note": "Grokbot's"], session: session, agent: "Grokbot")
-        #expect(session.editor.history.last?.origin == .agent(name: "Grokbot"))
+        _ = try await AgentTools.run("add_marker", ["time": 1.0, "note": "TestAgent's"], session: session, agent: "TestAgent")
+        #expect(session.editor.history.last?.origin == .agent(name: "TestAgent"))
         #expect(session.agentOrigin == nil)
     }
 
     @Test func anErrorTheAgentCausedBeforeWaitingGoesToTheAgent() async throws {
         let session = EditorSession.sample()
-        session.agentOrigin = .agent(name: "Grokbot")
+        session.agentOrigin = .agent(name: "TestAgent")
         session.lastErrorBeforeAgent = nil
-        session.lastError = "Grokbot's mistake"          // caused by the call, before its wait
+        session.lastError = "TestAgent's mistake"          // caused by the call, before its wait
         await session.pausingAgent { }
-        #expect(session.agentError == "Grokbot's mistake")
+        #expect(session.agentError == "TestAgent's mistake")
         #expect(session.lastError == nil)
-        #expect(session.agentOrigin == .agent(name: "Grokbot"))   // back after the wait
+        #expect(session.agentOrigin == .agent(name: "TestAgent"))   // back after the wait
     }
 }
