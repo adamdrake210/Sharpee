@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-Sharpee is a personal, Descript-style video editor for macOS: edit a talking-head video by editing its
+Sharpee is a Descript-style video editor for macOS: edit a talking-head video by editing its
 transcript, with titles, captions, zooms, background blur, screen recording over playback and
 an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+, local only.
 
@@ -26,6 +26,34 @@ Every feature, with where it lives in the code, is listed in [FEATURES.md](FEATU
 | `VideoEditor/` | The app: window layout, toolbar, library, preview, transcript, timeline, inspector. |
 | `docs/` | All the docs: requirements, technical design, design brief, the approved main-window handoff, the guide for AI agents (`agent-api.md`), building notes (`NOTES.md`) and the M0 spike results. README.md and CLAUDE.md stay here at the top, where GitHub and Claude Code look for them. |
 
+## Setup
+
+You need a Mac with **Apple silicon** running **macOS 26** or later, and **Xcode 26**.
+There are no packages to fetch: the app uses Apple frameworks only.
+
+1. **Get the code:** `git clone https://github.com/adamdrake210/Sharpee.git && cd Sharpee`
+2. **Install whisper.cpp** (transcription runs on your Mac): `brew install whisper-cpp`.
+   Sharpee looks for `whisper-cli` in `/opt/homebrew/bin` or `/usr/local/bin`.
+3. **Download the speech model** (1.6 GB) to where Sharpee looks for it:
+   ```bash
+   mkdir -p ~/Library/Application\ Support/VideoEditor/models
+   curl -L -o ~/Library/Application\ Support/VideoEditor/models/ggml-large-v3-turbo.bin \
+     https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
+   ```
+4. **Build and run** (below). From the command line, `DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-`
+   signs it to run on your own Mac, with no Apple developer account. In Xcode, choose your own
+   team under the target's **Signing & Capabilities**, or **Sign to Run Locally**.
+5. **First launch:** macOS asks for the **camera**, **microphone** and **screen recording**
+   (System Settings ▸ Privacy & Security) the first time you record; editing needs none of them.
+   In **Settings (⌘,) ▸ General ▸ Languages you speak**, check the languages your videos are in
+   (it starts with your Mac's languages).
+6. **Optional API keys** in **Settings ▸ API Keys** (kept in the Keychain):
+   **Anthropic** for the AI features (Claude: translated subtitles, B-roll suggestions, skill
+   updates; pick the model there too), **Pixabay** and **Coverr** for stock footage. Without
+   them those features are off; everything else works.
+
+Projects are saved in `~/Movies/VideoEditor`; Settings ▸ General can add a folder on an external drive.
+
 ## Build and run
 
 ```bash
@@ -35,11 +63,11 @@ cd Packages/EditorCore && swift test && cd ../..
 # Tests for the app (sessions, views, agent tools). They run inside Sharpee, which opens
 # nothing and starts no agent server while testing.
 xcodebuild test -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
-  -derivedDataPath build -only-testing:VideoEditorTests
+  -derivedDataPath build -only-testing:VideoEditorTests DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-
 
 # The app
 xcodebuild -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
-  -derivedDataPath build build
+  -derivedDataPath build DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- build
 open build/Build/Products/Debug/Sharpee.app
 ```
 
@@ -50,13 +78,6 @@ directly from a terminal may not open a window):
 - `-windowSize 1512x982`, `-appearance light|dark`
 - `-projectsFolder ~/tmp/projects -newProjectFrom movie.mov -seekTo 12.5 -autoplay YES`
 - `-testCut 60,62 -exportTo ~/tmp/out.mp4 [-exportCodec hevc]`
-
-## Requirements
-
-- macOS 26, Xcode 26.
-- Transcription: `brew install whisper-cpp` and the model
-  `~/Library/Application Support/VideoEditor/models/ggml-large-v3-turbo.bin`
-  (from https://huggingface.co/ggerganov/whisper.cpp, 1.6 GB).
 
 ## Projects and media
 
@@ -887,3 +908,8 @@ Both show in the preview and the export.
 - Inspector: the title inspector (text, style, timing, position, layer order).
 - Undo/redo (⌘Z / ⇧⌘Z) for every edit, and the History popover with "Revert".
 - Keys: Space, J/K/L, S (split), ⌘] / ⌘[ (layer order), ⌥← / ⌥→ (next cut or gap), ⌃` (focus).
+
+## License
+
+Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). The Sharpee name and logo aren't
+licensed for use in other products.
