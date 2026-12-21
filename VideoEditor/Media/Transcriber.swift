@@ -9,8 +9,9 @@ import EditorCore
 /// 1. Read the soundtrack as 16 kHz mono 16-bit audio (what whisper expects) with AVAssetReader.
 /// 2. Measure loudness every 10 ms and cut the audio into ~25 s chunks at pauses
 ///    (`AudioChunker`), skipping silent ones.
-/// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, set to Czech
-///    (see `runWhisper` for why that also works for English speech). A chunk where whisper got
+/// 3. Write each chunk as a WAV file and run `whisper-cli` once over all of them, told the
+///    user's non-English language if they speak one (`SpokenLanguages.whisperLanguage`; see
+///    `runWhisper` for why that also works for English speech). A chunk where whisper got
 ///    stuck repeating itself is recognised again in the language around it (`redoLoopingChunks`).
 ///    whisper is shown an example of word-for-word speech (`verbatimStyle`), so it keeps
 ///    restarts, repeats and fillers instead of tidying them away.
