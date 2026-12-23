@@ -787,6 +787,16 @@ final class EditorSession {
         return true
     }
 
+    /// Right-click ▸ Split Here on a layer item: puts the playhead at `time` and splits the item
+    /// there (the part after it selected, ready for the next split or Delete). False if it
+    /// can't be split there (too near an end).
+    @discardableResult
+    func splitItem(_ id: ItemID, at time: Double) -> Bool {
+        selection = .item(id)
+        seek(to: time)
+        return splitSelectedItemAtPlayhead()
+    }
+
     /// S with several things selected (⇧-click a scene and the sounds under it): splits each
     /// of them that the playhead is over, in one step, so they stay cut in the same place.
     /// The parts after the playhead stay selected, ready for the next split or Delete.

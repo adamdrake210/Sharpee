@@ -932,3 +932,14 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
   `PlaybackEngine.holdsRebuilds` keeps the latest rebuild until the take ends.
 - Measured with `-testRecordFake 4,1,2 -testSyncLog` (test pattern, `-RecorderPlacement layer`):
   playback and the recording clock agree to the millisecond before and after the pause.
+
+## Splitting a take on a layer (2026-12-23)
+
+- Splitting a layer item already worked (S with the item selected and the playhead on it), but
+  it was hard to reach: a click on the ruler or empty timeline (to move the playhead) deselects
+  layer items, a click on an item didn't move the playhead, and a second click on the selected
+  item deselected it, so S then split the scene underneath. Now a plain click on an item selects
+  it and seeks to the click point; right-click ▸ Split Here splits at the clicked point.
+- Live-testing the click needs real mouse events in the window: `CGEvent.postToPid` delivers
+  keys to a background test instance but not mouse clicks (even after activating it), so the
+  click itself is covered by reading the code, and the split by `SplitTakeTests`.

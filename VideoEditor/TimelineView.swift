@@ -102,7 +102,7 @@ final class TimelineView: NSView {
         var start: Double
         /// False until the mouse has moved a few points (a plain click only selects).
         var dragged = false
-        /// The item was already the only selected one: a plain click deselects it.
+        /// The item was already the only selected one.
         var wasSelected = false
     }
     struct ItemResize {
@@ -752,12 +752,12 @@ final class TimelineView: NSView {
                 } else {
                     session.moveItems([(move.item, move.original)] + move.others, by: move.start - move.original.start)
                 }
-            } else if !move.dragged, !move.others.isEmpty {
-                // A click (no drag) on one of several selected items selects just that one.
+            } else if !move.dragged {
+                // A click (no drag) on an item selects just that one and puts the playhead
+                // where it was clicked, so S splits it right there (click, S, click, S, Delete
+                // takes a bit out of a take). Click an empty part of the timeline to deselect.
                 session.selection = .item(move.item.id)
-            } else if !move.dragged, move.wasSelected {
-                // A click (no drag) on the item that was already selected deselects it.
-                session.selection = .none
+                session.seek(to: move.grab)
             }
         }
         // A click (no drag) on a scene, not on a pause: selects the whole scene, so Delete

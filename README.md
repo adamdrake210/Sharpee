@@ -476,6 +476,11 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   the playhead is selected, so Delete removes it. Split twice and delete the middle to take out
   a bit; drag a part to move it; drag a part's ends to trim. The scenes under it never change
   (the footage stays at the level it was lowered to there; reset it in the scene's Audio).
+- **Cutting a bit out of a take on a layer** (a camera take, a voiceover, any sound or video
+  on a layer): click the take on the timeline where the bit starts (a click selects it and
+  puts the playhead there), press **S**, click where it ends, press **S** again, then click
+  the middle part and press Delete. Or right-click the take ▸ **Split Here** at each point.
+  Click an empty part of the timeline to deselect.
   A voiceover that runs on past the end of the video shows past the shaded **End of video**
   line (zoom out to see it); that part isn't played or exported, so trim it there.
 - **A transcript from the voiceover:** the transcript header's **Words from: Video ▾** menu

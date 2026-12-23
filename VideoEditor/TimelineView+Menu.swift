@@ -8,7 +8,7 @@ extension TimelineView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let p = convert(event.locationInWindow, from: nil)
         if case .header = hit(at: p), p.y >= metrics.rulerHeight { return layerMenu(at: p) }
-        if case .clip(let id) = hit(at: p) { return itemMenu(for: id) }
+        if case .clip(let id) = hit(at: p) { return itemMenu(for: id, at: max(0, min(session.resolved.duration, time(for: p.x)))) }
         guard case .spine = hit(at: p),
               let placed = session.scenePiece(at: max(0, min(session.resolved.duration, time(for: p.x)))) else { return nil }
         let current = placed.segment.zoom

@@ -25,7 +25,7 @@ extension TimelineView: NSMenuItemValidation {
 
     /// Right-click on a layer item: Copy, Cut, Paste and Delete. Right-clicking an item that
     /// isn't selected selects it first; one of several selected items keeps them all.
-    func itemMenu(for id: ItemID) -> NSMenu {
+    func itemMenu(for id: ItemID, at time: Double) -> NSMenu {
         if !session.isSelected(id) { session.selection = .item(id) }
         let count = session.selectedItemIDs.count
         let what = count == 1 ? "" : " \(count) Items"
@@ -34,10 +34,16 @@ extension TimelineView: NSMenuItemValidation {
         menu.addItem(withTitle: "Cut" + what, action: #selector(cut(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Paste at Playhead", action: #selector(paste(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Save as Combo…", action: #selector(saveComboFromMenu(_:)), keyEquivalent: "")
-        // A sound or video (e.g. a voiceover) under the playhead can be cut in two there.
-        if count == 1, let item = session.video.layers.lazy.flatMap(\.items).first(where: { $0.id == id }),
-           session.resolved.split(item, at: session.playhead) != nil {
-            menu.addItem(withTitle: "Split at Playhead", action: #selector(splitItemFromMenu(_:)), keyEquivalent: "")
+        // A sound or video (a take, a voiceover) can be cut in two where it was clicked, or
+        // under the playhead.
+        if count == 1, let item = session.video.layers.lazy.flatMap(\.items).first(where: { $0.id == id }) {
+            if session.resolved.split(item, at: time) != nil {
+                let here = menu.addItem(withTitle: "Split Here", action: #selector(splitHereFromMenu(_:)), keyEquivalent: "")
+                here.representedObject = (id, time)
+            }
+            if abs(session.playhead - time) > 0.05, session.resolved.split(item, at: session.playhead) != nil {
+                menu.addItem(withTitle: "Split at Playhead", action: #selector(splitItemFromMenu(_:)), keyEquivalent: "")
+            }
         }
         // An image or video file can go into the library for every project (LIB-007, LIB-004).
         if count == 1, session.libraryFile(for: id) != nil {
@@ -55,6 +61,11 @@ extension TimelineView: NSMenuItemValidation {
     }
 
     @objc func splitItemFromMenu(_ sender: NSMenuItem) { session.splitSelectedItemAtPlayhead() }
+
+    @objc func splitHereFromMenu(_ sender: NSMenuItem) {
+        guard let (id, time) = sender.representedObject as? (ItemID, Double) else { return }
+        session.splitItem(id, at: time)
+    }
 
     @objc func addToLibraryFromMenu(_ sender: NSMenuItem) {
         guard case .item(let id) = session.selection else { return }
