@@ -40,9 +40,9 @@ There are no packages to fetch: the app uses Apple frameworks only.
    curl -L -o ~/Library/Application\ Support/VideoEditor/models/ggml-large-v3-turbo.bin \
      https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
    ```
-4. **Build and run** (below). From the command line, `DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-`
-   signs it to run on your own Mac, with no Apple developer account. In Xcode, choose your own
-   team under the target's **Signing & Capabilities**, or **Sign to Run Locally**.
+4. **Build and run** (below). It's signed to run on the Mac that builds it, with no Apple
+   developer account. To sign with your own team, put it in `Config/Local.xcconfig` (git
+   ignores it; see `Config/Signing.xcconfig`) rather than in the project.
 5. **First launch:** macOS asks for the **camera**, **microphone** and **screen recording**
    (System Settings ▸ Privacy & Security) the first time you record; editing needs none of them.
    In **Settings (⌘,) ▸ General ▸ Languages you speak**, check the languages your videos are in
@@ -63,11 +63,11 @@ cd Packages/EditorCore && swift test && cd ../..
 # Tests for the app (sessions, views, agent tools). They run inside Sharpee, which opens
 # nothing and starts no agent server while testing.
 xcodebuild test -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
-  -derivedDataPath build -only-testing:VideoEditorTests DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=-
+  -derivedDataPath build -only-testing:VideoEditorTests
 
 # The app
 xcodebuild -project VideoEditor.xcodeproj -scheme VideoEditor -configuration Debug \
-  -derivedDataPath build DEVELOPMENT_TEAM= CODE_SIGN_IDENTITY=- build
+  -derivedDataPath build build
 open build/Build/Products/Debug/Sharpee.app
 ```
 

@@ -1,0 +1,15 @@
+// Code signing for everyone building Sharpee from source: "Sign to Run Locally" (an ad-hoc
+// signature, no Apple developer account needed). The app runs on the Mac that built it.
+//
+// To sign with your own team (or a Developer ID), create Config/Local.xcconfig next to this
+// file (git ignores it), for example:
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   CODE_SIGN_STYLE = Manual
+//   CODE_SIGN_IDENTITY = Developer ID Application
+
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

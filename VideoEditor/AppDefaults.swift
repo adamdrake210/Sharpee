@@ -12,7 +12,7 @@ nonisolated extension UserDefaults {
     /// skills, library or projects.
     nonisolated(unsafe) static let app: UserDefaults = {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil else { return .standard }
-        let name = "com.adamdrake.VideoEditor.tests"
+        let name = "Sharpee.tests"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
         let folder = testFolder

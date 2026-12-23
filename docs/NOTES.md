@@ -960,3 +960,17 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
   wholly inside the cut keep the old rule (design doc §3.3).
 - Checked on a copy of the real project: after the cut, Take 30 is 269.31–294.90 and Take 33
   294.90–333.30 (were 269.35–294.94 and 294.94–333.34).
+
+## Signing and the bundle id, for open source (2026-12-23)
+
+- The project no longer holds a team or a Developer ID. `Config/Signing.xcconfig` (the project
+  level's base configuration) signs to run locally (`CODE_SIGN_IDENTITY = -`, no team), then
+  `#include?`s `Config/Local.xcconfig` if it exists. That file is git-ignored; the maintainer's
+  team and Developer ID live there, so their builds are signed as before. Target settings would
+  override the xcconfig, so the signing keys were removed from the targets.
+- Bundle id `io.github.adamdrake210.Sharpee` (tests: `…SharpeeTests`; the URL type id too). A new
+  bundle id is a new app to macOS: its settings are a new defaults domain (copied over from the
+  old one once), and camera, microphone and screen recording permissions are asked for again.
+  Keychain items are found by service name (`VideoEditor.AnthropicAPIKey`…), unchanged; macOS may
+  ask once to allow the new app to read them.
+- The tests' settings suite is now just `Sharpee.tests`.

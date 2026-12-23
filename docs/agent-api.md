@@ -36,7 +36,7 @@ The token is a random secret. It's shown in Settings ▸ Agent API (**Copy Comma
 on this Mac can also read it:
 
 ```sh
-defaults read com.adamdrake.VideoEditor AgentToken
+defaults read io.github.adamdrake210.Sharpee AgentToken
 ```
 
 **New Token** in Settings replaces it, and agents using the old one get `401` until they
@@ -97,7 +97,7 @@ get in the editor's History.
 The same tools, as plain HTTP. Set `X-Agent-Name` to name yourself in History.
 
 ```sh
-TOKEN=$(defaults read com.adamdrake.VideoEditor AgentToken)
+TOKEN=$(defaults read io.github.adamdrake210.Sharpee AgentToken)
 H=(-H "Authorization: Bearer $TOKEN" -H "X-Agent-Name: My Agent")
 
 curl -s "${H[@]}" http://127.0.0.1:47800/api                      # list every tool + JSON schema
