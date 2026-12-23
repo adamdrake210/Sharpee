@@ -66,9 +66,22 @@ final class PlaybackEngine {
 
     // MARK: Rebuilding after edits
 
+    /// While a take records along to the playback (screen over playback, a voiceover, a camera
+    /// layer): a rebuild (e.g. a transcript arriving) would restart the player and put it out of
+    /// step with the take, so the latest one waits until the take ends.
+    var holdsRebuilds = false {
+        didSet {
+            guard !holdsRebuilds, let (resolved, project, package) = heldUpdate else { return }
+            heldUpdate = nil
+            update(resolved: resolved, project: project, package: package, playhead: player.currentTime().seconds)
+        }
+    }
+    @ObservationIgnored private var heldUpdate: (ResolvedVideo, Project, URL?)?
+
     /// Rebuilds the playable composition from the current edit and puts the picture back at
     /// `playhead`. Called after every change to the project (cuts, undo, imports…).
     func update(resolved: ResolvedVideo, project: Project, package: URL?, playhead: Double) {
+        if holdsRebuilds { heldUpdate = (resolved, project, package); return }
         buildTask?.cancel()
         buildTask = Task { [weak self] in
             guard let self else { return }

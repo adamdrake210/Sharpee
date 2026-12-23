@@ -912,3 +912,23 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
   (`AssistantClient.fallbackFields` / `fallbackBeta`).
 - Opening the Settings window from a launch switch didn't work (`showSettingsWindow:` isn't
   handled any more); a ⌘, key event posted to the test instance's pid does.
+
+## Commentary: a camera layer recorded along to the video (2026-12-23)
+
+- Camera ▸ As a layer now plays the video along with the take (as Voice only already did),
+  started at the same host-clock instant as the take's file (`sharedStart`), so the layer lines
+  up. The recorder's picture shows the playing video through a second `AVPlayerLayer` on the
+  same `AVPlayer`, with the camera as a bubble. The camera's `AVCaptureVideoPreviewLayer` is a
+  layer-hosting view's layer and can have only one parent, so the camera stays one SwiftUI
+  view that changes size, never two views swapped.
+- **A paused take recorded along to playback was lost** ("Nothing was recorded"). Resume is
+  set 0.15 s ahead so the video and the take restart together; pictures arriving in that
+  moment got file times before the last picture, and `AVAssetWriterInput.append` fails on
+  out-of-order times. `RecordingClock` now drops samples from before the resume time. This hit
+  voiceovers and screen over playback too (live test: a 4 s + 2 s take with a pause, 2 s kept
+  or nothing; now 6.07 s, placed).
+- **A rebuild during the take restarted the player out of step:** a new project's transcript
+  arrived 2.6 s in, `install` seeked to the playhead and played again (the video jumped 0.5 s).
+  `PlaybackEngine.holdsRebuilds` keeps the latest rebuild until the take ends.
+- Measured with `-testRecordFake 4,1,2 -testSyncLog` (test pattern, `-RecorderPlacement layer`):
+  playback and the recording clock agree to the millisecond before and after the pause.

@@ -221,6 +221,29 @@ final class Recorder {
     }
     /// The video is playing along with the take (recording over playback, or a voiceover).
     @ObservationIgnored private var playingAlong = false
+    /// This take is a camera layer with the video playing along: it stops when the video ends.
+    @ObservationIgnored private var layerAlong = false
+
+    /// Camera ▸ As a layer: the video plays from the playhead while you record, so you can
+    /// comment on it as it goes (silent unless `hearVideo`).
+    var playsVideoAlong: Bool {
+        Self.playsVideoAlong(mode: mode, placement: placement, overPlayback: overPlayback != nil,
+                             videoIsEmpty: session?.video.spine.isEmpty ?? true)
+    }
+    nonisolated static func playsVideoAlong(mode: Mode, placement: RecordingPlacement, overPlayback: Bool,
+                                            videoIsEmpty: Bool) -> Bool {
+        !overPlayback && mode == .camera && placement == .layer && !videoIsEmpty
+    }
+
+    /// The recorder's picture shows the playing video with the camera as a bubble on it (from
+    /// the countdown on; before that the camera fills it, for framing yourself).
+    var showsVideoUnderCamera: Bool {
+        guard playsVideoAlong else { return false }
+        switch phase {
+        case .countdown, .recording, .paused, .finishing: return true
+        default: return false
+        }
+    }
 
     /// Hide the editor while recording the screen (REC-008).
     var hideWindow: Bool = UserDefaults.app.object(forKey: "RecorderHideWindow") as? Bool ?? true {
@@ -489,22 +512,27 @@ final class Recorder {
             syncLog = []
             let start = now
             playingAlong = true
+            session.playback?.holdsRebuilds = true
             Task { await session.playback?.play(from: over.start, atHostTime: start) }
-        } else if mode == .voice, let session, let playback = session.playback, startTime < session.duration - 0.1 {
-            // A voiceover: the video plays from the playhead as you talk (silently unless asked:
-            // the microphone would hear the speakers), starting with the take.
+        } else if mode == .voice || playsVideoAlong, let session, let playback = session.playback, startTime < session.duration - 0.1 {
+            // A voiceover, or a camera layer: the video plays from the playhead as you talk
+            // (silently unless asked: the microphone would hear the speakers), starting with the take.
             now += 0.4
+            playbackHostStart = now
             let start = now, from = startTime
+            syncLog = []
             playback.player.isMuted = !hearVideo
             playingAlong = true
+            playback.holdsRebuilds = true
+            layerAlong = mode == .camera
             Task { await playback.play(from: from, atHostTime: start) }
         }
         writers = []
         switch mode {
         case .camera:
-            // (With the computer's sound, both files start now, so they line up.)
+            // (With the computer's sound or the video playing along, the file starts with them.)
             let writer = RecordingWriter(url: base.appending(""), expectsAudio: micID != nil || !testSources.isEmpty,
-                                         sharedStart: computerSound ? now : nil)
+                                         sharedStart: computerSound || layerAlong ? now : nil)
             writers = [writer]
             capture?.writer = writer
         case .screenAndCamera:
@@ -597,6 +625,8 @@ final class Recorder {
         phase = .finishing
         if playingAlong { session?.playback?.pause() }
         playingAlong = false
+        layerAlong = false
+        session?.playback?.holdsRebuilds = false
         session?.playback?.player.isMuted = false
         capture?.writer = nil
         phoneCapture?.writer = nil
@@ -748,6 +778,11 @@ final class Recorder {
             if let player = session.playback { syncLog.append((player.currentSeconds, host)) }
             if let end = over.end, session.playhead >= end - 0.03 { Task { await stop() } }
             else if session.playback?.isPlaying == false { Task { await stop() } }
+        }
+        if layerAlong, playingAlong, phase == .recording, let player = session?.playback { syncLog.append((player.currentSeconds, host)) }
+        // A camera layer recorded along to the video: stop when the video ends.
+        if layerAlong, playingAlong, phase == .recording, host > playbackHostStart + 0.5, session?.playback?.isPlaying == false {
+            Task { await stop() }
         }
         ticks += 1
         if ticks % 50 == 0 { checkDisk() }              // every 5 s

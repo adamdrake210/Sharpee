@@ -426,6 +426,14 @@ enum LaunchOptions {
         if let spec = defaults.string(forKey: "testRecordFake") {
             let steps = spec.split(separator: ",").compactMap { Double($0) }
             await app.session.recorder.testRecord(steps, session: app.session)
+            // -testSyncLog file: (with -RecorderPlacement layer) where the video playing along was
+            // against the recording clock, as with -testRecordOver.
+            if let path = defaults.string(forKey: "testSyncLog") {
+                let recorder = app.session.recorder
+                let lines = ["problem \(recorder.problem ?? "-") error \(app.session.lastError ?? "-")", String(format: "start %.4f %.4f", app.session.playhead, recorder.playbackHostStart)]
+                    + recorder.syncLog.map { String(format: "%.4f %.4f", $0.player, $0.host) }
+                try? lines.joined(separator: "\n").write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
+            }
             // -testUndoAfterRecord YES: then undoes it, leaving an unused take (the Takes list).
             if defaults.bool(forKey: "testUndoAfterRecord") {
                 try? await Task.sleep(for: .seconds(1))

@@ -373,7 +373,12 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   orange note warns that your own voice won't be heard. **Into the scene** at the playhead (the rest moves
   later) or **As a layer** from the playhead (a camera bubble bottom-right you can move and
   resize), with the sound: keep the scene's (default), the recording's, or both. The choices
-  are remembered. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It
+  are remembered.
+- **Commentary (camera as a layer):** the video plays from the playhead as the take starts,
+  in the recorder's picture with your camera as a bubble on it, so you can talk about what
+  you're watching. It's silent unless you tick **Hear the video while recording** (wear
+  headphones, or the microphone hears it). Pause pauses both; the take stops by itself at the
+  end of the video. For your voice to be heard over it, choose the recording's sound or Both. Picked wrong? The scene or layer inspector has **Make It a Layer** / **Put It
   into the Scene**. In an empty video (no scenes yet) a take always becomes the video,
   whatever is chosen.
 - **Layouts** (Library ▸ Layouts): how the camera shows over a screen recording. Screen +

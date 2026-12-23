@@ -71,7 +71,7 @@ struct RecorderPanel: View {
             if recorder.mode == .phoneAndCamera {
                 phonePreview
             } else if recorder.mode.usesCamera, let capture = recorder.capture {
-                CameraPreview(layer: capture.previewLayer)
+                cameraPreview(capture)
             } else if recorder.mode == .screenOnly {
                 VStack(spacing: 6) {
                     Image(systemName: "display").font(.system(size: 40))
@@ -87,7 +87,7 @@ struct RecorderPanel: View {
                 .foregroundStyle(.white.opacity(0.8))
             }
             if recorder.mode.usesCamera && recorder.mode != .phoneAndCamera {
-                if framingGuide { FramingGuide() }
+                if framingGuide && !recorder.showsVideoUnderCamera { FramingGuide() }
                 // Top right: turn the outline on or off.
                 Button {
                     framingGuide.toggle()
@@ -131,6 +131,25 @@ struct RecorderPanel: View {
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// The camera filling the picture or, recording a camera layer along to the video, the
+    /// video playing with the camera as a bubble bottom-right, roughly as the take will look.
+    /// The camera stays one view that only changes size: its preview layer can't move between
+    /// views (a layer has one parent).
+    private func cameraPreview(_ capture: CameraCapture) -> some View {
+        let video = recorder.showsVideoUnderCamera ? session.playback?.player : nil
+        return GeometryReader { geo in
+            let bubble = geo.size.width * 0.3
+            ZStack(alignment: .bottomTrailing) {
+                if let video { PlayerView(player: video) }
+                CameraPreview(layer: capture.previewLayer)
+                    .frame(width: video == nil ? geo.size.width : bubble,
+                           height: video == nil ? geo.size.height : bubble * 9 / 16)
+                    .clipShape(RoundedRectangle(cornerRadius: video == nil ? 0 : 6))
+                    .padding(video == nil ? 0 : 12)
+            }
+        }
     }
 
     /// Phone & Camera: the phone's screen in the middle and the camera on the right, roughly
@@ -349,6 +368,15 @@ struct RecorderPanel: View {
                     Text("Both").tag(RecordingSound.both)
                 }
             }
+            if recorder.playsVideoAlong {
+                Toggle("Hear the video while recording", isOn: $recorder.hearVideo)
+                    .font(.system(size: 12))
+                if recorder.hearVideo {
+                    Text("Use headphones, or the microphone will pick up the video playing from the speakers.")
+                        .font(.system(size: 11)).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Text(placementHint)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             if let warning = mutedVoiceWarning {
@@ -455,7 +483,7 @@ extension RecorderPanel {
         let at = Timecode.string(session.playhead, decimals: 1)
         switch (recorder.mode, recorder.placement) {
         case (.camera, .scene): return "Goes into the video at the playhead (\(at)); the rest moves later."
-        case (.camera, .layer): return "Goes over the video from the playhead (\(at)) as a camera bubble you can move and resize."
+        case (.camera, .layer): return "Goes over the video from the playhead (\(at)) as a camera bubble you can move and resize. The video plays here as you record, so you can comment on it; it stops at the end of the video."
         case (.screenAndCamera, .scene): return "The screen goes into the video at \(at), with your camera as a bubble bottom-right (playing the microphone)."
         case (.screenAndCamera, .layer): return "The screen goes over the video from \(at), full frame, with your camera as a bubble on top."
         case (.phoneAndCamera, .scene): return "The phone's screen goes into the video at \(at), in the middle over a background, with your camera in a circle on the right."
