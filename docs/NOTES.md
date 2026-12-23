@@ -943,3 +943,20 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
 - Live-testing the click needs real mouse events in the window: `CGEvent.postToPid` delivers
   keys to a background test instance but not mouse clicks (even after activating it), so the
   click itself is covered by reading the code, and the split by `SplitTakeTests`.
+
+## Cutting a sliver collapsed two takes (2026-12-23)
+
+- A camera take placed on a layer hangs from one word: start = word + offset, end = the same
+  word + offset + length (`Anchor.shifted(by:)` keeps the word). In the Duolingo project, Take 30
+  and Take 33 (together 269.3–333.3 s) both hung from "vytvořil", a 0.02 s word in a 0.04 s sliver
+  of "Take 19 phone", the only bit of that recording left. Cutting the sliver removed the word;
+  `resolve` looks for the next surviving word of the same recording and, finding none, returns
+  0, so both ends went to 0:00 and the takes vanished. (With other words of that recording left
+  elsewhere, they'd have jumped there instead.)
+- Fix in `Editor` (so the agent's edits get it too): after an operation that can cut
+  (`EditOperation.cutsVideo`), `KeepItemsInPlace` re-pins each item end whose word was cut to the
+  same moment of the footage in the edited video (matched by recording and source time), or to
+  the cut point if that moment was cut. Appended to the same transaction, so one undo. Items
+  wholly inside the cut keep the old rule (design doc §3.3).
+- Checked on a copy of the real project: after the cut, Take 30 is 269.31–294.90 and Take 33
+  294.90–333.30 (were 269.35–294.94 and 294.94–333.34).

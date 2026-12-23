@@ -214,7 +214,7 @@ enum Anchor: Codable {
 ```
 - Insert a title at the playhead → the editor finds the word under the playhead and stores `.word(id, .start, offset)`.
 - Delete a sentence earlier in the video → the title still points at its word, so it moves left with the speech.
-- Delete **the word an item is anchored to** → the anchor moves to the next surviving word (and the item is flagged in the UI if it ends up with zero length).
+- Delete **the word an item is anchored to** → the anchor moves to the next surviving word (and the item is flagged in the UI if it ends up with zero length). Since 2026-12-23, when the item reaches outside the cut (e.g. a long take hanging from one word), the edit pins that end again to the same moment of the footage instead (or to the cut, if its moment was cut), in the same undo step (`KeepItemsInPlace`); only an item wholly inside the cut follows the next word.
 - "Until end of sentence" (OVL-010) = `end: .word(lastWordOfSentence, .end, 0)`.
 
 The **resolver** turns the video into absolute timeline times every time the model changes. It walks the spine, maps each surviving word to its timeline position, then resolves every anchor. It's a pure function, so it's fast and easy to test.

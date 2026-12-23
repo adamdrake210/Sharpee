@@ -61,8 +61,7 @@ public final class Editor {
     /// `run`: the agent run it starts (kept on the transaction and in the audit log line, so the
     /// log can tell which edits one AI run made; `SkillFeedback` reads it).
     private func apply(_ ops: [EditOperation], label: String, origin: Origin, run: UUID?) throws -> Transaction {
-        var draft = project
-        for op in ops { try draft.apply(op) }
+        let (ops, draft) = try drafted(ops)
         let tx = Transaction(label: label, origin: origin, ops: ops, timestamp: Date(), runID: run)
         undoStack.append((tx, project))
         history.append(tx)
@@ -89,8 +88,7 @@ public final class Editor {
         guard sameRun, let last = undoStack.last else {
             return try apply(ops, label: label, origin: origin, run: run)
         }
-        var draft = project
-        for op in ops { try draft.apply(op) }
+        let (ops, draft) = try drafted(ops)
         var tx = last.transaction
         tx.ops += ops
         tx.timestamp = Date()
@@ -117,8 +115,7 @@ public final class Editor {
               redoStack.isEmpty, Date().timeIntervalSince(last.transaction.timestamp) < window else {
             return try apply(ops, label: label)
         }
-        var draft = project
-        for op in ops { try draft.apply(op) }
+        let (ops, draft) = try drafted(ops)
         var tx = last.transaction
         tx.ops += ops
         tx.timestamp = Date()
@@ -128,6 +125,19 @@ public final class Editor {
         revision += 1
         onApply?(Transaction(label: label, origin: .user, ops: ops, timestamp: tx.timestamp), draft)
         return tx
+    }
+
+    /// The project with `ops` applied, and the operations as they'll be recorded: after an edit
+    /// that cuts, items that hung from a cut word are pinned again where they were
+    /// (`KeepItemsInPlace`), in the same undo step.
+    private func drafted(_ ops: [EditOperation]) throws -> ([EditOperation], Project) {
+        var draft = project
+        for op in ops { try draft.apply(op) }
+        let cut = Set(ops.compactMap(\.cutsVideo))
+        guard !cut.isEmpty else { return (ops, draft) }
+        let fixes = KeepItemsInPlace.operations(before: project, after: draft, videos: cut)
+        for op in fixes { try draft.apply(op) }
+        return (ops + fixes, draft)
     }
 
     /// Convenience for a single operation.
