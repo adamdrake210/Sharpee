@@ -25,6 +25,10 @@ public struct RecordingClock: Sendable {
     private var start: Double?
     private var pausedTotal = 0.0
     private var pausedAt: Double?
+    /// When recording carries on after the last pause. A resume can be set a moment ahead (so
+    /// the video playing along restarts with it); samples from before then are dropped, or they
+    /// would land before the last ones in the file, which makes the writer fail.
+    private var resumedAt: Double?
 
     public init() {}
 
@@ -37,11 +41,12 @@ public struct RecordingClock: Sendable {
         guard let p = pausedAt else { return }
         pausedTotal += max(0, time - p)
         pausedAt = nil
+        resumedAt = time
     }
 
     /// Where a sample captured at `time` goes in the file.
     public func fileTime(for time: Double) -> Double? {
-        guard let start, pausedAt == nil, time >= start else { return nil }
+        guard let start, pausedAt == nil, time >= start, time >= (resumedAt ?? start) else { return nil }
         return time - start - pausedTotal
     }
 

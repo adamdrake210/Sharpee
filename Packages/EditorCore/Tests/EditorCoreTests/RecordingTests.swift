@@ -16,6 +16,19 @@ import Testing
         #expect(clock.recorded(at: 108) == 5)
     }
 
+    /// Regression (2026-12-23): resuming a take with the video playing along sets the resume a
+    /// moment ahead. Pictures from that moment came out before the last ones in the file, the
+    /// writer failed, and the take was lost ("Nothing was recorded").
+    @Test func samplesBeforeAResumeSetAheadAreDropped() {
+        var clock = RecordingClock()
+        clock.begin(at: 100)
+        clock.pause(at: 104)                                  // 4 s recorded
+        clock.resume(at: 106.15)                              // set ahead of now (106)
+        #expect(clock.fileTime(for: 106.05) == nil)           // would be 3.9, before the last picture
+        #expect(clock.fileTime(for: 104.5) == nil)            // a late one from the pause
+        #expect(abs((clock.fileTime(for: 106.25) ?? 0) - 4.1) < 1e-9)
+    }
+
     func take(_ seconds: Double) -> SourceMedia {
         SourceMedia(name: "Take 1.mov", location: .recorded(relativePath: "recordings/Take 1.mov"),
                     kind: .camera, duration: seconds, fps: 30, pixelWidth: 1920, pixelHeight: 1080)
