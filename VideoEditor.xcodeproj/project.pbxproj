@@ -23,7 +23,7 @@
 /* Begin PBXFileReference section */
 		BB0000000000000000000010 /* Sharpee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sharpee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB0000000000000000000011 /* SharpeeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SharpeeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		BB00000000000000000000A0 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
+		BB00000000000000000000A0 /* Config/Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -63,7 +63,7 @@
 			children = (
 				BB0000000000000000000020 /* VideoEditor */,
 				BB0000000000000000000021 /* VideoEditorTests */,
-				BB00000000000000000000A0 /* Signing.xcconfig */,
+				BB00000000000000000000A0 /* Config/Signing.xcconfig */,
 				BB0000000000000000000041 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -281,7 +281,7 @@
 		};
 		BB0000000000000000000081 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = BB00000000000000000000A0 /* Signing.xcconfig */;
+			baseConfigurationReference = BB00000000000000000000A0 /* Config/Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -299,7 +299,7 @@
 		};
 		BB0000000000000000000082 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = BB00000000000000000000A0 /* Signing.xcconfig */;
+			baseConfigurationReference = BB00000000000000000000A0 /* Config/Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
