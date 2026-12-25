@@ -200,7 +200,7 @@ struct ItemOverlays: View {
     }
 
     /// Right-click on a title, captions, image or video: move its layer forward or back
-    /// (QUICK-010), as in Descript. Selects it too, like a click.
+    /// (QUICK-010). Selects it too, like a click.
     @ViewBuilder
     private func stackMenu(_ item: Item) -> some View {
         if let layer = session.video.item(item.id)?.layer {

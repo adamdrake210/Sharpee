@@ -1,6 +1,6 @@
 # Sharpee
 
-Sharpee, a Descript-style video editor: a native macOS app (Swift, SwiftUI + AppKit,
+Sharpee, a transcript-based video editor: a native macOS app (Swift, SwiftUI + AppKit,
 macOS 26+), single user, local only. Edit by transcript; an LLM edits at the user's direction.
 
 ## Docs (read before working on an area)

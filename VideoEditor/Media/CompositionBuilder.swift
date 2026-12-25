@@ -85,7 +85,7 @@ nonisolated enum CompositionBuilder {
     /// layers: all of them for export; in the preview only those with a picture in front of
     /// them (the rest are views on top, see ItemOverlays). The audio mix sets each scene's
     /// volume (nil when every scene is at 100%).
-    /// `voices`: cleaned-up sound (Studio Sound, compressor) to play instead of a recording's own.
+    /// `voices`: cleaned-up sound (Voice Clean-up, compressor) to play instead of a recording's own.
     static func build(_ resolved: ResolvedVideo, sources: [SourceID: LoadedSource],
                       voices: [SourceID: AVAssetTrack] = [:], captions: CaptionOverlays? = nil,
                       faces: [SourceID: FaceTrack] = [:], masks: [SourceID: MaskStore] = [:]) throws
@@ -151,7 +151,7 @@ nonisolated enum CompositionBuilder {
 
         // The scenes' sound goes on one audio track per sound file (and one for silence), not
         // all on one track. AVPlayer can't switch one track between different kinds of sound:
-        // after a mono recording, a stereo intro (or a Studio Sound copy, which is Apple
+        // after a mono recording, a stereo intro (or a Voice Clean-up copy, which is Apple
         // Lossless) silenced the rest of the preview, and a volume boost's tap stopped there.
         // Only one of these tracks sounds at any moment; the others are empty there.
         var sceneAudio: [ObjectIdentifier: (track: AVMutableCompositionTrack, volumes: VolumeTrack?)] = [:]
@@ -404,7 +404,7 @@ nonisolated enum CompositionBuilder {
                         markUsed(&videoLanes, track, until: start + length)
                         trackID = track.trackID
                     }
-                    // A voiceover with Studio Sound plays its cleaned-up copy (same timing as the file).
+                    // A voiceover with Voice Clean-up plays its cleaned-up copy (same timing as the file).
                     if let a = voices[id] ?? file.audio, let track = audioLane(for: a, at: start) {
                         try track.insertTimeRange(range, of: a, at: start)
                         if let i = audioLanes.firstIndex(where: { $0.track === track }) { audioLanes[i].free = start + length }

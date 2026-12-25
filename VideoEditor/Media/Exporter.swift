@@ -25,7 +25,7 @@ nonisolated struct Exporter {
     let destination: URL
     /// Captions to draw into the picture.
     var captions: CaptionOverlays? = nil
-    /// Cleaned-up sound to use instead of a recording's own (Studio Sound, compressor).
+    /// Cleaned-up sound to use instead of a recording's own (Voice Clean-up, compressor).
     var voices: [SourceID: URL] = [:]
     /// Face paths for a Short that follows the speaker (SHORT-004).
     var faces: [SourceID: FaceTrack] = [:]

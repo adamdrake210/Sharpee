@@ -49,7 +49,7 @@ extension TimelineView: NSMenuItemValidation {
         if count == 1, session.libraryFile(for: id) != nil {
             menu.addItem(withTitle: "Add to Library", action: #selector(addToLibraryFromMenu(_:)), keyEquivalent: "")
         }
-        // Move Forward / Move Back: the item's whole layer, as in Descript (QUICK-010).
+        // Move Forward / Move Back: the item's whole layer (QUICK-010).
         if count == 1, let layer = session.video.item(id)?.layer, !layer.kind.isAudio {
             menu.addItem(.separator())
             addStackItems(for: layer.id, to: menu)

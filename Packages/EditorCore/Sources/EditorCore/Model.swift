@@ -90,42 +90,43 @@ public struct SourceMedia: Codable, Sendable, Identifiable, Hashable {
     public static let stillDuration: Double = 3600
 }
 
-/// How a recording's voice is cleaned up (AUD-002 Studio Sound, AUD-003 compressor). The app
+/// How a recording's voice is cleaned up (AUD-002 Voice Clean-up, AUD-003 compressor). The app
 /// makes a cleaned copy of the recording's sound once, in the background, and plays and
 /// exports that copy in its place.
 public struct VoiceCleanup: Codable, Sendable, Hashable {
-    /// Studio Sound: removes background noise and room echo, keeping the voice. How much of
+    /// Voice Clean-up: removes background noise and room echo, keeping the voice. How much of
     /// the cleaned sound is used, 0…1 (0 = off). Below 1 some of the original is mixed back
     /// in, which can sound more natural.
-    public var studioSound: Double
+    public var noiseRemoval: Double
     /// Compressor: evens out quiet and loud words.
     public var compress: Bool
     /// Leveller: lifts quiet speech (another voice on a phone speaker, someone further from the
     /// microphone) up to the main voice, word by word, using the transcript (`Leveller`).
     public var lift: Bool
 
-    public init(studioSound: Double = 0, compress: Bool = false, lift: Bool = false) {
-        self.studioSound = studioSound; self.compress = compress; self.lift = lift
+    public init(noiseRemoval: Double = 0, compress: Bool = false, lift: Bool = false) {
+        self.noiseRemoval = noiseRemoval; self.compress = compress; self.lift = lift
     }
 
     // (Written by hand so projects saved before `lift` existed still open: missing = off.)
-    private enum CodingKeys: String, CodingKey { case studioSound, compress, lift }
+    // "studioSound" is the key older project files use, kept so they still open.
+    private enum CodingKeys: String, CodingKey { case noiseRemoval = "studioSound", compress, lift }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        studioSound = try c.decode(Double.self, forKey: .studioSound)
+        noiseRemoval = try c.decode(Double.self, forKey: .noiseRemoval)
         compress = try c.decode(Bool.self, forKey: .compress)
         lift = try c.decodeIfPresent(Bool.self, forKey: .lift) ?? false
     }
 
-    /// Studio Sound's usual strength when switched on.
+    /// Voice Clean-up's usual strength when switched on.
     public static let defaultStrength = 0.9
 
     /// Whether anything is switched on.
-    public var isOn: Bool { studioSound > 0.001 || compress || lift }
+    public var isOn: Bool { noiseRemoval > 0.001 || compress || lift }
 
     /// Names the cleaned copy, so each combination of settings has its own file, e.g. "s90-c-l".
     public var cacheKey: String {
-        "s\(Int((max(0, min(1, studioSound)) * 100).rounded()))" + (compress ? "-c" : "") + (lift ? "-l" : "")
+        "s\(Int((max(0, min(1, noiseRemoval)) * 100).rounded()))" + (compress ? "-c" : "") + (lift ? "-l" : "")
     }
 }
 

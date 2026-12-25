@@ -10,9 +10,9 @@
 
 ## 1. Background (what this is for)
 
-The author is building a **personal video editor**, a personal, single-user macOS app modelled on **Descript** and tailored to a YouTube workflow (talking-head videos in English and Czech, plus Shorts). Key facts:
+The author is building a **personal video editor**, a personal, single-user macOS app that edits video by transcript, tailored to a YouTube workflow (talking-head videos in English and Czech, plus Shorts). Key facts:
 
-- **Native macOS app in Swift.** The app is macOS-only and runs only locally. **Performance is the top priority**, because Descript is sometimes sluggish and that's one of the reasons for building this.
+- **Native macOS app in Swift.** The app is macOS-only and runs only locally. **Performance is the top priority**.
 - Built on Apple frameworks: **AVFoundation** (playback/composition/export), **Metal + Core Image** (compositing/effects), **Vision** (person segmentation for background blur), **ScreenCaptureKit** (screen recording).
 - Sources may be **1080p or 4K**; **output is always 1080p** (1920×1080, and 1080×1920 for Shorts later).
 - The plan for 4K: **edit from a 1080p proxy, export from the 4K original** (downscaled once, high quality).

@@ -447,7 +447,7 @@ enum LaunchOptions {
         }
     }
 
-    /// Splitting a voiceover, its Studio Sound, the transcript showing its words.
+    /// Splitting a voiceover, its Voice Clean-up, the transcript showing its words.
     private static func applyVoiceover(_ app: AppState, _ defaults: UserDefaults) async {
         // -testSplitItem 6: selects the first item on a sound layer (e.g. a voiceover just
         // recorded) and splits it at 6 s, as S does; -testSplitDelete then deletes the part after.
@@ -460,12 +460,12 @@ enum LaunchOptions {
             if defaults.bool(forKey: "testSplitDelete") { app.session.deleteSelection() }
         }
         // -testVoiceoverStudio YES: selects the first sound on a sound layer (e.g. a voiceover)
-        // and switches Studio Sound on for its recording, as the inspector's Voice section does.
+        // and switches Voice Clean-up on for its recording, as the inspector's Voice section does.
         if defaults.bool(forKey: "testVoiceoverStudio"),
            let layer = app.session.video.layers.first(where: { $0.kind == .sound }), let item = layer.items.first,
            case .media(let id, _) = item.content {
             app.session.selection = .item(item.id)
-            app.session.setVoiceCleanup(id, VoiceCleanup(studioSound: VoiceCleanup.defaultStrength))
+            app.session.setVoiceCleanup(id, VoiceCleanup(noiseRemoval: VoiceCleanup.defaultStrength))
         }
         // -testTranscriptLayer Voiceover: the transcript shows that layer's words (as the
         // header's Words from menu does). -testCutTranscriptWords "2,4": then selects words
@@ -753,10 +753,10 @@ enum LaunchOptions {
 
     /// Voice cleanup, background blur, title width, picture delay, evening out loudness.
     private static func applyLookAndSound(_ app: AppState, _ defaults: UserDefaults) async {
-        // -testVoice "0.9,1": Studio Sound at 90% and the compressor on for the first recording.
+        // -testVoice "0.9,1": Voice Clean-up at 90% and the compressor on for the first recording.
         if let v = defaults.string(forKey: "testVoice")?.split(separator: ",").compactMap({ Double($0) }), v.count == 2,
            let source = app.session.project.sources.first(where: { !$0.isBlank }) {
-            app.session.setVoiceCleanup(source.id, VoiceCleanup(studioSound: v[0], compress: v[1] > 0))
+            app.session.setVoiceCleanup(source.id, VoiceCleanup(noiseRemoval: v[0], compress: v[1] > 0))
         }
         // -testBlur 10: background blur on every scene, at that strength.
         if defaults.object(forKey: "testBlur") != nil {
@@ -810,7 +810,7 @@ enum LaunchOptions {
         }
         if let path = defaults.string(forKey: "exportTo") {
             try? await Task.sleep(for: .seconds(1))
-            // Wait for Studio Sound copies to be ready.
+            // Wait for Voice Clean-up copies to be ready.
             for _ in 0..<300 where !app.session.cleaningVoice.isEmpty { try? await Task.sleep(for: .seconds(1)) }
             // …and for the speaker's face to be found (a Short that follows it).
             for _ in 0..<900 where !app.session.findingFaces.isEmpty { try? await Task.sleep(for: .seconds(1)) }

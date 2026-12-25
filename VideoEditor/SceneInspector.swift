@@ -2,8 +2,8 @@ import SwiftUI
 import EditorCore
 
 /// Scene volume (AUD-001) and Ken Burns (FX-004).
-/// Properties of the scene under the playhead, shown when no layer item is selected (as
-/// Descript's "Current scene" properties): its sound level and its Ken Burns animation.
+/// Properties of the scene under the playhead, shown when no layer item is selected: its
+/// sound level and its Ken Burns animation.
 /// Every change applies to the whole scene and is one undoable edit.
 struct SceneInspector: View {
     let session: EditorSession
@@ -301,7 +301,7 @@ struct RecordingPlacementSection: View {
     }
 }
 
-/// Studio Sound and the compressor (AUD-002/003), for a scene's recording or a sound on a layer
+/// Voice Clean-up and the compressor (AUD-002/003), for a scene's recording or a sound on a layer
 /// (e.g. a voiceover). They belong to the recording, so they apply wherever it's used.
 struct VoiceSection: View {
     let session: EditorSession
@@ -311,17 +311,17 @@ struct VoiceSection: View {
     var body: some View {
         let cleanup = source.voice ?? VoiceCleanup()
         return InspectorSection(title: "Voice") {
-            Toggle("Studio Sound", isOn: Binding(get: { cleanup.studioSound > 0 }, set: { on in
+            Toggle("Voice Clean-up", isOn: Binding(get: { cleanup.noiseRemoval > 0 }, set: { on in
                 var c = cleanup
-                c.studioSound = on ? VoiceCleanup.defaultStrength : 0
+                c.noiseRemoval = on ? VoiceCleanup.defaultStrength : 0
                 session.setVoiceCleanup(source.id, c)
             }))
             .font(.system(size: 12))
             .help("Removes background noise and room echo, keeping your voice")
-            if cleanup.studioSound > 0 {
-                DraftSlider(saved: cleanup.studioSound, in: 0.1...1, round: { max(0.1, roundTo($0, step: 0.1)) }) { v in
+            if cleanup.noiseRemoval > 0 {
+                DraftSlider(saved: cleanup.noiseRemoval, in: 0.1...1, round: { max(0.1, roundTo($0, step: 0.1)) }) { v in
                     var c = cleanup
-                    c.studioSound = v
+                    c.noiseRemoval = v
                     session.setVoiceCleanup(source.id, c)
                 } content: { strength, slider in
                     HStack(spacing: 8) {

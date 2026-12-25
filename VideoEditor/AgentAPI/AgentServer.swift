@@ -226,7 +226,7 @@ final class AgentServer {
     }
 
     private static let basics = """
-        This edits the video project open in Sharpee, the user's video editor (a Descript-style editor for \
+        This edits the video project open in Sharpee, the user's video editor (a transcript-based editor for \
         talking-head videos). If the user gives you a project link (sharpee://open?...) or a \
         project name, open it first with open_project (list_projects lists them all). Start with get_overview (the video, scenes, layers and selection) and, \
         when needed, get_transcript (the spoken words with times) and list_library (reusable media, \

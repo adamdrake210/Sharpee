@@ -51,7 +51,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Focus switch** — ⌃\` toggles keyboard focus between transcript and timeline. `VideoEditor/VideoEditorApp.swift`
 - **Undo / redo** — ⌘Z / ⇧⌘Z for every edit, including AI runs as single steps [AI-009]. `EditorCore/Editor.swift`
 - **History popover** — toolbar button listing edits and AI/agent runs by author, with Revert to before any of them [AI-009]. `VideoEditor/EditorToolbar.swift` (`HistoryButton`)
-- **Jobs indicator** — toolbar list of background jobs (transcription, blur masks, Studio Sound, face finding, export). `VideoEditor/EditorToolbar.swift`, `VideoEditor/EditorSession.swift`
+- **Jobs indicator** — toolbar list of background jobs (transcription, blur masks, Voice Clean-up, face finding, export). `VideoEditor/EditorToolbar.swift`, `VideoEditor/EditorSession.swift`
 - **Inspector** — shows the selected title, captions, media, several items, or the scene under the playhead. `VideoEditor/InspectorPanel.swift`, `VideoEditor/MultiItemInspector.swift`
 - **Preview** — the edited video through the custom Metal compositor (HDR tone-mapped, 4K plays directly); select, drag and resize overlays on it. `VideoEditor/PreviewColumn.swift`, `VideoEditor/PreviewOverlays.swift`, `VideoEditor/Media/VideoCompositor.swift`, `VideoEditor/Media/PlaybackEngine.swift`
 
@@ -154,7 +154,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Fades and ducking** — fade in/out (inspector or corner handles, up to 10 s); Lower under speech turns music down while speaking (new music 30%) [AUD-007]. `EditorCore/AudioEnvelope.swift`, `VideoEditor/MediaInspector.swift`
 - **Layer waveforms** — sound and music rows show each clip's waveform including fades and ducking. `VideoEditor/Media/Waveforms.swift`, `VideoEditor/TimelineView+Drawing.swift`
 - **Trim layer audio/video** — drag either end; dragging the start cuts the file's beginning. `VideoEditor/TimelineView.swift`
-- **Studio Sound** — scene (or voiceover) inspector ▸ Voice: removes noise and room echo with a strength; cleaned copy cached in `cache/voice`, export waits for it [AUD-002]. `VideoEditor/Media/VoiceProcessor.swift`, `VideoEditor/EditorSession+Voice.swift`
+- **Voice Clean-up** — scene (or voiceover) inspector ▸ Voice: removes noise and room echo with a strength; cleaned copy cached in `cache/voice`, export waits for it [AUD-002]. `VideoEditor/Media/VoiceProcessor.swift`, `VideoEditor/EditorSession+Voice.swift`
 - **Even out loud and quiet words** — gentle voice compressor in the same Voice section [AUD-003]. `VideoEditor/Media/VoiceProcessor.swift`, `VideoEditor/EditorSession+Voice.swift`
 - **Even Out All Scenes** — scene inspector or Edit Video ▸ Even Out Scene Loudness sets scene volumes to the median scene's loudness [AUD-005]. `EditorCore/SceneLevels.swift`, `VideoEditor/EditorSession+Loudness.swift`
 - **Loudness meter** — toolbar meter shows integrated LUFS of the final mix; click for details [AUD-006]. `VideoEditor/EditorToolbar.swift` (`LoudnessMeter`), `VideoEditor/Media/LoudnessCheck.swift`, `EditorCore/Loudness.swift`
@@ -215,7 +215,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 - **Export** — File ▸ Export… (⌘E) or the Export button: 1080p H.264 or HEVC at the first recording's frame rate, from the originals through the preview's compositor, in the background with Cancel; titles, captions, layer media included [EXP-001, EXP-003]. `VideoEditor/ExportPanel.swift`, `VideoEditor/Media/Exporter.swift`, `VideoEditor/Media/ExportJob.swift`
 - **Vertical export** — Shorts export at 1080×1920 as "<project> - <Short name>.mp4" [EXP-002]. `VideoEditor/Media/Exporter.swift`
-- **Export blockers** — export waits for blur masks and Studio Sound copies; opening another project mid-export is refused. `VideoEditor/Media/ExportJob.swift`, `VideoEditor/EditorSession.swift`
+- **Export blockers** — export waits for blur masks and Voice Clean-up copies; opening another project mid-export is refused. `VideoEditor/Media/ExportJob.swift`, `VideoEditor/EditorSession.swift`
 
 ## AI assistant and agent API
 

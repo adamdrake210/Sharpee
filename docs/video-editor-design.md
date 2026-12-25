@@ -202,7 +202,7 @@ struct Item: Codable, Identifiable {
 ```
 **Coordinates:** every `Transform`, `ZoomEffect`, `SourceFit` and `ReframeTrack` uses normalised units (the frame is 0…1 in both axes), so nothing in the model depends on whether a source is 1080p or 4K, or whether the preview is showing a proxy (principle 5).
 
-**Stacking order (QUICK-010):** `layers` is ordered back to front. The spine is always at the very back and audio layers don't take part in visual stacking. "Move forward / move back" (Cmd+] / Cmd+[, or right-click; Shift+] / Shift+[ until 2026-12-08) moves the selected item's layer one step in this array. This is the Descript behaviour the user relies on to get captions in front of an image. Text and pictures stack strictly by layer (titles and captions are not always on top), and a step skips sound layers, so the picture always changes. See §4.1 `moveLayer` and §8.3.
+**Stacking order (QUICK-010):** `layers` is ordered back to front. The spine is always at the very back and audio layers don't take part in visual stacking. "Move forward / move back" (Cmd+] / Cmd+[, or right-click; Shift+] / Shift+[ until 2026-12-08) moves the selected item's layer one step in this array. The user relies on this to get captions in front of an image. Text and pictures stack strictly by layer (titles and captions are not always on top), and a step skips sound layers, so the picture always changes. See §4.1 `moveLayer` and §8.3.
 
 ### 3.3 Anchors: how things stay attached to speech
 ```swift
@@ -398,7 +398,7 @@ Each transaction is appended to `log/operations.jsonl` with its origin, label, o
 
 ### 5.3 Gaps and silence (EDIT-003 to 006)
 - A **gap** is the time between one word's end and the next word's start in the source.
-- Whisper's word times can be off by roughly 50–200 ms, so cut points are refined with an **energy-based voice activity check** on the audio near each boundary. A cut is never placed where the audio level shows speech. This is the fix for Descript's "sometimes cuts real content" (EDIT-005).
+- Whisper's word times can be off by roughly 50–200 ms, so cut points are refined with an **energy-based voice activity check** on the audio near each boundary. A cut is never placed where the audio level shows speech. So pauses are never shortened into real speech (EDIT-005).
 - Gaps are shown inline in the transcript as small pills (`· 1.2s ·`) and as hatched regions on the timeline (EDIT-006). Click selects; Delete removes; dragging or typing a number sets its length.
 - "Shorten all gaps > 1.0 s to 0.25 s" = one `setGaps` op, so a single undo reverts it.
 
@@ -456,7 +456,7 @@ voice source ─► [noise suppression]* ─► [compressor] ─► [leveller] �
 music/sfx items ─► [per-item gain] ─────────────────────────────────┼─► mix ─► [loudness target + true-peak limiter] ─► out
 * processed offline once per source, cached as a cleaned audio file
 ```
-- **Studio Sound (AUD-002):** run a local noise-suppression model (candidates: **DeepFilterNet**, **RNNoise**) once per source in the background. Output is a cleaned audio file in `cache/`; the composition simply uses the cleaned file when the toggle is on. Zero cost at playback.
+- **Voice Clean-up (AUD-002):** run a local noise-suppression model (candidates: **DeepFilterNet**, **RNNoise**) once per source in the background. Output is a cleaned audio file in `cache/`; the composition simply uses the cleaned file when the toggle is on. Zero cost at playback.
 - **Compressor (AUD-003):** Apple's dynamics processor Audio Unit with a voice preset (e.g. threshold around -20 dB, ratio about 3:1, medium attack/release). Applied in real time via an audio processing tap during preview and identically during export.
 - **Leveller (AUD-005):** measures short-term loudness of each spine segment and each sound item (cached), then sets per-segment gain so speech sits at a consistent level and music/sfx sit at a chosen offset below speech (e.g. -12 dB under voice). This is gain automation computed by analysis, not a heavy real-time effect, so it's fast and predictable. A mic recorded in the app at a different level from the main footage is levelled the same way, so inserted re-recordings match.
 - **Overlay audio (REC-004):** a video item on a layer follows its `audioMode`:
@@ -589,7 +589,7 @@ Triggered on import **and on finishing a recording**, run in a background queue 
 | Zoom selected segment/words | `Z` = default (111%, eased); right-click → Zoom ▸ 105 / 111 / 115 / 120 / custom, Punch-in / Eased |
 | Caption selection | `C`, or the selection popup |
 | Animate text | `A`, or the selection popup |
-| Move layer forward / back | **Cmd+]** / **Cmd+[** (as in Descript; moves the selected item's layer one step) |
+| Move layer forward / back | **Cmd+]** / **Cmd+[** (moves the selected item's layer one step) |
 | Bring to front / send to back | Cmd+Shift+] / Cmd+Shift+[ |
 | Insert image search | Cmd+I (V2) |
 | Paste (multi-item, at playhead) | Cmd+V; press again elsewhere to repeat |
@@ -673,7 +673,7 @@ A throwaway app: open a 30-minute recording → AVPlayer preview with a custom M
 | M3 | **Transcript editor + timeline + preview**: word-token transcript, cut by text, correct, find & replace, gaps, split/trim, synced selection, proxy/original preview switching | TXT-002–004, TXT-006–007, TXT-009, EDIT-001–006, UI-001–002 |
 | **M4** | **AI early: agent API + MCP + command bar**: local REST server, MCP server, assistant service with own API keys, Cmd+K at the cursor, cost display. From here on, Claude can edit through MCP, and every new operation in later milestones shows up automatically. | AI-002/003/007/009/010/011, QUICK-008, FLOW-003, NFR-001/004/007 |
 | M5 | **Overlays & text**: images, paste, titles, saved styles, captions on selections, animated text templates, crossfade, multi-item copy/paste, layer stacking (Shift+[ / Shift+]), combos + palette, selection popup, right-click zoom | OVL-001/003–005/012/013, CAP-001–004, CAP-008, QUICK-001–007/009/010, FLOW-001, FX-004, LIB-001/003/004/007–009 |
-| M6 | **Look, effects, audio, export**: colour, background blur (precomputed masks), chroma key, Studio Sound, compressor, leveller, loudness meter + YouTube target, 1080p export from originals + SRT/VTT + description pack, Collect Media / Archive Project | FX-001–003, AUD-001–006, EXP-001, EXP-003, CAP-006, PROJ-005 |
+| M6 | **Look, effects, audio, export**: colour, background blur (precomputed masks), chroma key, Voice Clean-up, compressor, leveller, loudness meter + YouTube target, 1080p export from originals + SRT/VTT + description pack, Collect Media / Archive Project | FX-001–003, AUD-001–006, EXP-001, EXP-003, CAP-006, PROJ-005 |
 | **M7** | **Recording** _(V1, decided 2026-11-24)_: `Capture` module (camera + mic via AVCaptureSession, screen via ScreenCaptureKit, synced per-track writers, crash-safe fragments), recorder panel + floating controls + global shortcut, the three modes, Insert into scene / Add as layer, switch placement, PiP layout, Takes list, permissions flow, and **screen share over playback with speech lock**. Built after M5/M6 so layers, layer audio modes and export already exist. | REC-001–010 |
 
 Basic relinking ships in M1 because reference-in-place needs it from day one. The full Collect/Archive flow ships with export in M6, when finished projects first need archiving.
@@ -717,7 +717,7 @@ Basic relinking ships in M1 because reference-in-place needs it from day one. Th
 **Confirmed decisions (2026-11-24):**
 1. **Locations:** projects default to `~/Movies/VideoEditor/`, changeable in Settings; the library location is changeable too (§3.1).
 2. **Media:** reference in place by default; **Collect Media** and **Archive Project** to move a self-contained project to an external drive and free up space (§3.6).
-3. **Shortcuts:** keep Descript's **Shift+[ / Shift+]** to send a layer backward / bring it forward (§3.2, §8.3).
+3. **Shortcuts:** use **Shift+[ / Shift+]** to send a layer backward / bring it forward (§3.2, §8.3).
 4. **AI early:** the MCP API and command bar move to **M4**, right after the core editing milestones (§11).
 5. **Recording is needed, in V1** (M7): Camera, Screen & Camera, and Screen only, with **Insert into scene** or **Add as layer** (§6.7).
 6. **Layer audio default: keep the scene's audio.** The most common case is a **screen share recorded over an existing scene while hearing it play**, so the scene audio stays and the screen is visual only. Replace and mix are options (§3.8, §6.5, §6.7).

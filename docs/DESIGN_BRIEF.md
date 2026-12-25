@@ -16,10 +16,10 @@
 
 A **native macOS video editor for one person**: a YouTuber who makes talking-head videos, often in **two languages**, plus Shorts cut from them.
 
-It's modelled on **Descript**: the transcript is the main way to edit (delete words → the video is cut), with a timeline, layers, titles, captions, effects and a built-in recorder.
+The transcript is the main way to edit (delete words → the video is cut), with a timeline, layers, titles, captions, effects and a built-in recorder.
 
-Three things make it different from Descript, and the design should make them feel obvious:
-1. **It's fast.** Descript feels sluggish. Here every click, cut and jump responds at once. The prototype showed the engine can do this, so the UI must never add waiting.
+Three things set it apart, and the design should make them feel obvious:
+1. **It's fast.** Every click, cut and jump responds at once. The prototype showed the engine can do this, so the UI must never add waiting.
 2. **The AI edits at the user's direction** (CTX-006). The user decides; an LLM does the slow parts. They give instructions at an exact spot ("title saying X with the quiet boom here") through a command bar, markers or the selection popup. External agents can also edit through an API. Every AI change is one undo step, and the cost of each run is shown.
 3. **Repetitive edits take one action** (NFR-005). Examples are captioning a sentence in a saved style, a 111% zoom, inserting a saved "combo" (such as title plus sound effect), pasting several items at once, and recording a screen share over a stretch of the video.
 
@@ -31,11 +31,11 @@ Everything runs locally on the user's Mac. There are no accounts, cloud, collabo
 |---|---|---|
 | **Deleted words** | **They disappear** from the transcript. | There's no struck-through text. Design a small, subtle cut marker where words were removed, so the user can see a cut is there and restore it (hover or click to reveal and restore). Undo is the main way back. |
 | **Editing modes** | **One mode.** Typing over a word corrects its text. Deleting a selection cuts the video. | There's no mode switch. Correcting and cutting must still be clearly different actions (TXT-007): double-click or Enter edits a word inline, with a visibly different look, and Delete cuts. Fixing a typo must never cut the video by accident. |
-| **Multiple recordings** | **One long transcript, one scene**, which can hold several recordings one after another, **plus as many layers as needed**, the same as Descript. | The transcript reads as one continuous script across recordings, with a subtle divider where one recording ends and the next starts. Layers stack on top (titles, captions, images, screen shares, camera bubbles, sounds). |
+| **Multiple recordings** | **One long transcript, one scene**, which can hold several recordings one after another, **plus as many layers as needed**. | The transcript reads as one continuous script across recordings, with a subtle divider where one recording ends and the next starts. Layers stack on top (titles, captions, images, screen shares, camera bubbles, sounds). |
 | **Layouts** | The default for a screen recording is **screen full frame, camera bubble bottom-right**. The user can also **create other layouts with AI help**. | Layouts are **named presets**, such as "screen + bubble", "side by side" and "camera only". Apply one in one click. The user can **describe a new layout** to the AI ("screen on the left two-thirds, me on the right in a rounded box"), see it, adjust it by hand and save it to the library. |
 | **Language** | Videos **will mix Czech and English**, so the language is **detected automatically** rather than set per project. | Show the detected language unobtrusively, for example per paragraph or stretch, and allow a manual override where detection is wrong. There's no language picker at project creation. Captions and subtitles follow the detected language (CAP-005, V2). |
 | **Proxy format** (design doc decision 9) | Spike result: **Auto proxies in HEVC**, with ProRes as a setting. | It's mostly invisible to the user; see §7. |
-| **Layer order shortcuts** (2026-12-08) | **⌘] / ⌘[** as in Descript, not Shift+] / Shift+[, plus **Move Forward / Move Back** on right-click. | Applies wherever the older docs and the handoff say ⇧] / ⇧[. |
+| **Layer order shortcuts** (2026-12-08) | **⌘] / ⌘[**, not Shift+] / Shift+[, plus **Move Forward / Move Back** on right-click. | Applies wherever the older docs and the handoff say ⇧] / ⇧[. |
 | **Who designs** | **Claude Design**, working with the project owner. | See §11 for deliverables. |
 
 ## 3. Design principles
@@ -141,7 +141,7 @@ These are listed roughly in the order the user will use them. The requirement ID
 
 ### 5.8 Audio (AUD-001–006)
 - **Gain** per clip and overall.
-- **Studio Sound** toggle (local noise clean-up).
+- **Voice Clean-up** toggle (local noise clean-up).
 - **Voice compressor** with a sensible preset.
 - **Level the whole video** in one action.
 - **"Make YouTube-ready"** loudness target (−14 LUFS), with a **loudness meter** in the toolbar showing the current level against the target.

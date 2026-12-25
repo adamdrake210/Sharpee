@@ -92,6 +92,6 @@ import Testing
         let old = try JSONDecoder().decode(VoiceCleanup.self, from: Data(#"{"studioSound":0,"compress":true}"#.utf8))
         #expect(old == VoiceCleanup(compress: true))
         #expect(VoiceCleanup(lift: true).isOn)
-        #expect(VoiceCleanup(studioSound: 0.9, compress: true, lift: true).cacheKey == "s90-c-l")
+        #expect(VoiceCleanup(noiseRemoval: 0.9, compress: true, lift: true).cacheKey == "s90-c-l")
     }
 }

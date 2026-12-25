@@ -207,7 +207,7 @@ struct JobsIndicator: View {
             list.append(("Background blur · \(session.project.source(id)?.name ?? "recording")", p))
         }
         for (id, p) in session.cleaningVoice {
-            list.append(("Studio Sound · \(session.project.source(id)?.name ?? "recording")", p))
+            list.append(("Voice Clean-up · \(session.project.source(id)?.name ?? "recording")", p))
         }
         if let p = session.exportJob.progress { list.append(("Exporting · \(session.project.name)", p)) }
         for (name, p) in session.copyingMedia.sorted(by: { $0.key < $1.key }) { list.append(("Copying off the card · \(name)", p)) }

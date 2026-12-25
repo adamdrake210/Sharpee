@@ -4,7 +4,7 @@ This is for an AI agent (Claude Code, another AI agent, a script) that wants to 
 Sharpee, a video editor. It covers how to connect, how the editor thinks about a video, what
 the tools do, and what they can't do yet.
 
-The editor is a native macOS app for talking-head videos, in the style of Descript. A
+The editor is a native macOS app for talking-head videos, edited by transcript. A
 **project** holds a long-form YouTube video and its Shorts. They are edited by cutting words
 in a transcript and by putting titles, images, sounds and captions on layers over the
 footage. The app has a small local server for agents.

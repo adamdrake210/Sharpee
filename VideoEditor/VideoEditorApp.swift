@@ -273,7 +273,7 @@ struct EditorCommands: Commands {
                 }
             }
             Divider()
-            // As in Descript: ⌘] / ⌘[ one step, with ⇧ all the way (QUICK-010).
+            // ⌘] / ⌘[ one step, with ⇧ all the way (QUICK-010).
             Button("Move Forward") { session.moveSelectedLayer(.forward) }
                 .keyboardShortcut("]", modifiers: .command)
             Button("Move Back") { session.moveSelectedLayer(.backward) }

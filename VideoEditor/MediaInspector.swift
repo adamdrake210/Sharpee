@@ -36,7 +36,7 @@ struct MediaInspector: View {
                         RecordingPlacementSection(session: session, source: source, isScene: false, item: item)
                     }
                     if hasSound { volumeSection; fadeSection; duckSection }
-                    // Studio Sound for a voiceover (or any recorded sound; not library music).
+                    // Voice Clean-up for a voiceover (or any recorded sound; not library music).
                     if hasSound, let source, !MediaLibrary.contains(source.location.path) {
                         VoiceSection(session: session, source: source, layer: layer)
                     }

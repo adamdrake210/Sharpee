@@ -31,7 +31,7 @@ final class PlaybackEngine {
     @ObservationIgnored var onFinished: (() -> Void)?
 
     @ObservationIgnored private var loaded: [SourceID: LoadedSource] = [:]
-    /// Cleaned-up voice copies (Studio Sound), opened once each.
+    /// Cleaned-up voice copies (Voice Clean-up), opened once each.
     @ObservationIgnored private var voiceFiles: [URL: LoadedSource] = [:]
     @ObservationIgnored private var voices: [SourceID: AVAssetTrack] = [:]
     /// Face paths for Shorts that follow the speaker (SHORT-004), set by the session.
@@ -101,7 +101,7 @@ final class PlaybackEngine {
             }
             // "Fix sync" can change without the file being opened again.
             for source in project.sources { loaded[source.id]?.pictureDelay = source.pictureDelay ?? 0 }
-            // Recordings with Studio Sound play their cleaned copy, once it's ready.
+            // Recordings with Voice Clean-up play their cleaned copy, once it's ready.
             var voices: [SourceID: AVAssetTrack] = [:]
             for (id, url) in VoiceProcessor.readyCopies(project: project, package: package, used: resolved.usedSources) {
                 if voiceFiles[url] == nil { voiceFiles[url] = await VoiceProcessor.load(url) }

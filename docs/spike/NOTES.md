@@ -10,11 +10,8 @@ Rough, chronological. The polished version goes in SPIKE_REPORT.md.
   permission (Step 9) is tied to the code signature; ad-hoc builds lose the grant on every rebuild.
 
 ## Test files
-There's no raw 30-minute or 4K footage on disk. The author records into Descript (webcam or iPhone via
-Continuity Camera, plus a Rode USB mic). Descript is a web app in an Electron shell and uploads
-originals to its cloud. Locally it only keeps cached renders in Chromium storage
-(`~/Library/Application Support/Descript/Partitions/descript2/File System/`, opaque file names,
-1080p30 H.264 ~13.8 Mbps; their durations match the finished exports exactly).
+There's no raw 30-minute or 4K footage on disk. The author's current editor uploads
+originals to its cloud and keeps only cached renders locally.
 
 So the test files were built from iPhone originals:
 

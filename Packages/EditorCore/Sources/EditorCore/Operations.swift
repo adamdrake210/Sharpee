@@ -54,7 +54,7 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case joinScenes(VideoID, SegmentID)                             // EDIT-007: undo a split
     case insertBlankScene(VideoID, at: Double, duration: Double)    // EDIT-008: "+" on a split
     case addSource(SourceMedia)                                     // LIB-001: a library file used in the project
-    case setVoiceCleanup(SourceID, VoiceCleanup?)                   // AUD-002/003: Studio Sound, compressor; nil = off
+    case setVoiceCleanup(SourceID, VoiceCleanup?)                   // AUD-002/003: Voice Clean-up, compressor; nil = off
     case setPictureDelay(SourceID, Double?)                         // "Fix sync": picture late by this many seconds; nil = in sync
     case setSourceLocation(SourceID, MediaLocation)                 // a file found again (Locate…) or copied into the project
     case renameSource(SourceID, String)                             // a take renamed in the library sidebar

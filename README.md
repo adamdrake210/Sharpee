@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-Sharpee is a Descript-style video editor for macOS: edit a talking-head video by editing its
+Sharpee is a transcript-based video editor for macOS: edit a talking-head video by editing its
 transcript, with titles, captions, zooms, background blur, screen recording over playback and
 an LLM that edits at your direction. Native Swift (SwiftUI + AppKit), macOS 26+, local only.
 
@@ -107,7 +107,7 @@ directly from a terminal may not open a window):
 - **Rename a project** from inside it: click the project name at the top left of the toolbar ▸
   **Rename Project…** (or File ▸ Rename Project…); or from Home (⋯ or right-click ▸ Rename…).
   Its folder is renamed too. An open project stays open with its undo history (not while a
-  transcription, export, Studio Sound or translation is writing into it). The project you were editing stays open underneath: **Back to …** (or
+  transcription, export, Voice Clean-up or translation is writing into it). The project you were editing stays open underneath: **Back to …** (or
   clicking it) returns to it with its undo history.
 - **File ▸ New Project from Video… (⌥⌘N)** makes a project around one or more recordings, saved
   as `~/Movies/VideoEditor/<name>.vedproj`. Files are referenced where they are, not copied,
@@ -814,7 +814,7 @@ The full guide for agents (connecting, concepts, recipes, limits and every tool)
 ## Scene properties
 
 With no title, caption or overlay selected, the inspector shows the **scene under the
-playhead** (like Descript's "Current scene"). Changes apply to the whole scene and are
+playhead**. Changes apply to the whole scene and are
 undoable.
 
 - **Zoom (punch-in):** **Z** zooms the scene under the playhead (default 111%, eased in over
@@ -824,10 +824,10 @@ undoable.
   of the scene, so cuts inside the scene don't make it zoom in again.
 - **Audio:** the recording's volume in this scene, 0–200%, and a mute button. Sounds and music
   on layers keep their own level. **Even Out All Scenes** (also Edit Video ▸ Even Out Scene
-  Loudness, AUD-005) measures every scene (from its Studio Sound copy if it has one) and sets
+  Loudness, AUD-005) measures every scene (from its Voice Clean-up copy if it has one) and sets
   scene volumes so each is as loud as the middle one (at most −12 / +6 dB; muted stretches stay
   muted). One undoable edit. Test: two halves 8.2 LU apart → 0.2 LU.
-- **Voice ▸ Studio Sound** (AUD-002): removes background noise and room echo and keeps your
+- **Voice ▸ Voice Clean-up** (AUD-002): removes background noise and room echo and keeps your
   voice, with a strength (default 90%; less keeps a little of the room). **Even out loud and
   quiet words** (AUD-003) is a gentle compressor that also keeps pauses quiet. **Lift quiet
   voices** is for a conversation on one microphone where the other voice is much quieter (e.g.
@@ -837,7 +837,7 @@ undoable.
   are. On test takes it closed an 18–22 dB gap to 0–3 dB (0–1 dB with Even out on too, which is
   the best combination). Re-transcribing doesn't remake the copy: switch it off and on. All three
   belong to the recording, so they apply to every scene cut from it. Switching them on makes a cleaned
-  copy of the recording's sound in the background (Jobs shows "Studio Sound"; about a second
+  copy of the recording's sound in the background (Jobs shows "Voice Clean-up"; about a second
   per minute of sound, plus decoding), kept in the package's `cache/voice` (about 2 MB per
   minute); until it's ready the recording plays its own sound, and export waits for it.
   **Voiceovers too:** select a voiceover (or any recorded sound on a layer, not library music)

@@ -1,7 +1,7 @@
 import Foundation
 import EditorCore
 
-/// Studio Sound, the voice compressor and Lift quiet voices (AUD-002/003), set per recording in the scene
+/// Voice Clean-up, the voice compressor and Lift quiet voices (AUD-002/003), set per recording in the scene
 /// inspector. Switching them on makes a cleaned copy of the recording's sound in the
 /// background (a "job"); until it's ready, the recording plays its own sound.
 extension EditorSession {
@@ -11,8 +11,8 @@ extension EditorSession {
         let label: String = {
             if cleanup.compress != old.compress { return cleanup.compress ? "Even out voice" : "Don't even out voice" }
             if cleanup.lift != old.lift { return cleanup.lift ? "Lift quiet voices" : "Don't lift quiet voices" }
-            if (cleanup.studioSound > 0) != (old.studioSound > 0) { return cleanup.studioSound > 0 ? "Studio Sound" : "Studio Sound off" }
-            return "Studio Sound strength"
+            if (cleanup.noiseRemoval > 0) != (old.noiseRemoval > 0) { return cleanup.noiseRemoval > 0 ? "Voice Clean-up" : "Voice Clean-up off" }
+            return "Voice Clean-up strength"
         }()
         perform(.setVoiceCleanup(source, cleanup), label: label)
     }
@@ -38,7 +38,7 @@ extension EditorSession {
                     }
                 } catch {
                     self?.failedVoiceCopies.insert(output)
-                    self?.lastError = "Studio Sound for \(source.name) failed: \(error.localizedDescription)"
+                    self?.lastError = "Voice Clean-up for \(source.name) failed: \(error.localizedDescription)"
                 }
                 guard let self else { return }
                 self.cleaningVoice[id] = nil

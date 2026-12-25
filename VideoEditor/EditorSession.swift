@@ -218,7 +218,7 @@ final class EditorSession {
 
     // MARK: Background jobs
 
-    /// Running background jobs (transcribing, Studio Sound, finding faces, blur outlines,
+    /// Running background jobs (transcribing, Voice Clean-up, finding faces, blur outlines,
     /// waveforms…), so they can be stopped when the project closes.
     @ObservationIgnored private var jobs: [Task<Void, Never>] = []
     /// Set by `close()`: no new jobs start after that.
@@ -288,7 +288,7 @@ final class EditorSession {
     var renderBlocker: String? {
         if packageURL == nil { return "Open or create a project to export." }
         if resolved.duration <= 0 { return "The video is empty." }
-        if !cleaningVoice.isEmpty { return "Studio Sound is still being prepared (see Jobs)." }
+        if !cleaningVoice.isEmpty { return "Voice Clean-up is still being prepared (see Jobs)." }
         if video.followsFace, !findingFaces.isEmpty { return "The speaker's face is still being found (see Jobs)." }
         if blurStillPreparing { return "The background blur is still being prepared (see Jobs)." }
         if let missing = playback?.missingFiles, !missing.isEmpty {
@@ -353,11 +353,11 @@ final class EditorSession {
     var neutralising: Set<SegmentID> = []
     @ObservationIgnored var failedMasks: Set<SourceID> = []
 
-    /// Studio Sound copies being made, per recording (0…1).
+    /// Voice Clean-up copies being made, per recording (0…1).
     var cleaningVoice: [SourceID: Double] = [:]
     /// "Even out scenes" is measuring.
     var levellingScenes = false
-    /// Studio Sound copies that failed this session; not tried again until the project reopens.
+    /// Voice Clean-up copies that failed this session; not tried again until the project reopens.
     @ObservationIgnored var failedVoiceCopies: Set<URL> = []
 
     // MARK: Waveforms (background)
@@ -911,7 +911,7 @@ final class EditorSession {
     var busyWithFiles: String? {
         if !transcribing.isEmpty { return "a transcription" }
         if exportJob.isRunning { return "an export" }
-        if !cleaningVoice.isEmpty { return "Studio Sound" }
+        if !cleaningVoice.isEmpty { return "Voice Clean-up" }
         if !translating.isEmpty { return "a translation" }
         if !findingFaces.isEmpty { return "face finding" }
         if !makingMasks.isEmpty { return "background blur" }

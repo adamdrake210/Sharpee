@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import EditorCore
 
-/// The small bar that appears over words selected in the transcript (QUICK-009, like
-/// Descript's): the common things to do with a stretch of speech, one click each. Every action
+/// The small bar that appears over words selected in the transcript (QUICK-009): the common
+/// things to do with a stretch of speech, one click each. Every action
 /// also has a key (shown in its tooltip and as a hint), so it never has to be clicked:
 /// T title, C captions, Z zoom, ; combos, ⌘K Ask AI.
 ///

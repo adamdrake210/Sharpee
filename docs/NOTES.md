@@ -113,7 +113,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 - Existing projects need **Transcribe Again** for the new timing and pause data.
 - **Timeline:** real thumbnails (`AVAssetImageGenerator`, on demand, memory cache) and the
   real waveform (10 ms loudness, cached in `cache/waveforms/`).
-- **Feedback (Descript as the model for the timeline):** taller audio row; pause
+- **Feedback on the timeline:** taller audio row; pause
   durations ("1.0s") drawn on the timeline gaps; snippets of the spoken words on the timeline
   so you can see what's said where. Also wanted: selecting and deleting stretches that aren't
   speech (no words to select in the transcript).
@@ -123,7 +123,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
 ## 2026-11-27: timeline editing pass
 
 - **Scene row is taller** than the mockup (104 pt laptop / 144 pt external) with a words strip
-  and a bigger waveform, as asked (Descript-style). Pause lengths are drawn on the hatched
+  and a bigger waveform, as asked. Pause lengths are drawn on the hatched
   gaps; words are skipped where they'd collide (zoom in to see them all).
 - **New selection `.range`** (timeline seconds). Scene row: click = seek, drag = range,
   double-click = the clip's range. Ruler/empty rows scrub. Delete → `deleteRange`, which cuts
@@ -216,7 +216,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   Gain glides across each ~20 ms block; a tanh soft limit above 0.8 keeps peaks under 0 dBFS
   (a 200% test stretch peaked at −0.3 dB).
 
-## Studio Sound (AUD-002/003)
+## Voice Clean-up (AUD-002/003)
 
 - Apple ships its Voice Isolation model as an Audio Unit: `kAudioUnitSubType_AUSoundIsolation`
   (parameter 0 = wet/dry %, 1 = sound to isolate). It works in `AVAudioEngine` offline manual
@@ -271,7 +271,7 @@ Running log of surprises and decisions made while building. Newest at the bottom
   and drags. While it's dragged or restyled the view shows the change on top until it's saved,
   like a moved image's ghost.
 - **Steps skip sound layers:** ⌘] past a music layer changed nothing on screen.
-- **Shortcuts:** ⌘] / ⌘[ as in Descript, replacing ⇧] / ⇧[; ⇧⌘] / ⇧⌘[ stay front/back.
+- **Shortcuts:** ⌘] / ⌘[, replacing ⇧] / ⇧[; ⇧⌘] / ⇧⌘[ stay front/back.
 - Checked live with `-testTitles`, `-testPasteImage`, `-testFullScreen YES` and `-testStack back`:
   preview and export both show the image over the title, and the title over the image after
   Move Back.
@@ -812,7 +812,7 @@ voice (phone peaks at 0 dB, voice at -5 dB). Nothing in the recorder showed the 
 - The take goes in with that volume: `placePhoneAndCamera(phoneVolume:)` sets the phone scene's
   volume (or the phone layer item's). The voice (camera layer) stays at 100%.
 - The scene inspector's Audio section is titled **Phone sound** on a phone scene and says the
-  voice is on the camera layer; the Voice section (Studio Sound…) isn't shown there, since that
+  voice is on the camera layer; the Voice section (Voice Clean-up…) isn't shown there, since that
   sound is the app's. A phone scene is a recorded `.screen` source named "… phone".
 - Hearing the phone was needed (the phone goes silent). The phone's capture session has an
   `AVCaptureAudioPreviewOutput`, which plays its sound straight to the Mac's output; **Hear the

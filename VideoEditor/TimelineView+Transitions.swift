@@ -121,7 +121,7 @@ extension TimelineView {
             }
 
             if let t = b.transition {
-                // The fade's length in a small badge, bottom-right of the button (as in Descript).
+                // The fade's length in a small badge, bottom-right of the button.
                 let text = Self.seconds(b.window?.duration ?? t.duration)
                 let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold),
                                                             .foregroundColor: NSColor.white]

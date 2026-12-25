@@ -3,7 +3,7 @@ import AudioToolbox
 import Accelerate
 import EditorCore
 
-/// Studio Sound and the voice compressor (AUD-002/003). Makes a cleaned copy of a recording's
+/// Voice Clean-up and the voice compressor (AUD-002/003). Makes a cleaned copy of a recording's
 /// sound once, in the background, using Apple's built-in Audio Units:
 ///
 ///   original sound → (Lift quiet voices: quiet words turned up, from the transcript, `Leveller`)
@@ -70,7 +70,7 @@ nonisolated enum VoiceProcessor {
         let loudest = try await decode(mediaURL, to: decoded) { progress($0 * 0.3) }
         try Task.checkCancellation()
 
-        // 1b. Lift quiet voices: quiet words turned up before the other effects, so Studio Sound
+        // 1b. Lift quiet voices: quiet words turned up before the other effects, so Voice Clean-up
         // and the compressor work on the evened-out sound and the limiter catches any peak.
         var effectsInput = decoded
         if cleanup.lift {
@@ -87,10 +87,10 @@ nonisolated enum VoiceProcessor {
         let engine = AVAudioEngine()
         let player = AVAudioPlayerNode()
         var chain: [AVAudioNode] = []
-        if cleanup.studioSound > 0.001 {
+        if cleanup.noiseRemoval > 0.001 {
             let isolation = appleEffect(kAudioUnitSubType_AUSoundIsolation)
             // Parameter 0 is the wet/dry mix in percent: how much of the cleaned sound is used.
-            isolation.auAudioUnit.parameterTree?.parameter(withAddress: 0)?.value = AUValue(min(1, cleanup.studioSound) * 100)
+            isolation.auAudioUnit.parameterTree?.parameter(withAddress: 0)?.value = AUValue(min(1, cleanup.noiseRemoval) * 100)
             chain.append(isolation)
         }
         let highPass = AVAudioUnitEQ(numberOfBands: 1)

@@ -19,7 +19,7 @@ extension EditorSession {
 }
 
 /// "Even out scenes" (AUD-005): measures each scene's loudness from its recording (or the
-/// recording's Studio Sound copy) and sets scene volumes so every scene is about as loud as
+/// recording's Voice Clean-up copy) and sets scene volumes so every scene is about as loud as
 /// the middle one. One undoable edit; the volumes show in the scene inspector as usual.
 extension EditorSession {
     func evenOutScenes() {

@@ -29,8 +29,8 @@ import EditorCore
         #expect(session.busyWithFiles == "an export")
         session.exportJob.progress = nil
         session.cleaningVoice[session.project.sources[0].id] = 0.2
-        #expect(session.exportBlocker?.contains("Studio Sound") == true)
-        #expect(session.busyWithFiles == "Studio Sound")
+        #expect(session.exportBlocker?.contains("Voice Clean-up") == true)
+        #expect(session.busyWithFiles == "Voice Clean-up")
     }
 
     @Test func editsAreSavedAndLogged() async throws {

@@ -19,13 +19,13 @@ import EditorCore
         try await Task.sleep(for: .milliseconds(400))   // the agent is waiting now
 
         addMarker(session, note: "the user's")
-        session.lastError = "Studio Sound failed"       // a job of the user's fails meanwhile
+        session.lastError = "Voice Clean-up failed"       // a job of the user's fails meanwhile
         session.exportJob.progress = nil                    // the export ends; the call returns
         try await call.value
 
         #expect(session.editor.history.last?.label == "Add marker")
         #expect(session.editor.history.last?.origin == .user)
-        #expect(session.lastError == "Studio Sound failed")   // still shown to the user
+        #expect(session.lastError == "Voice Clean-up failed")   // still shown to the user
         #expect(session.agentOrigin == nil)
     }
 

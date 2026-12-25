@@ -2,7 +2,7 @@ import AVFoundation
 import EditorCore
 
 /// Measures how loud the edited video's final mix is (AUD-006): reads only its sound, mixed
-/// exactly as it plays and exports (volumes, fades, ducking, Studio Sound), so it's quick:
+/// exactly as it plays and exports (volumes, fades, ducking, Voice Clean-up), so it's quick:
 /// no pictures are decoded.
 nonisolated enum LoudnessCheck {
     /// The format both the measurement and the normalised export use.
@@ -37,7 +37,7 @@ nonisolated enum LoudnessCheck {
         return analyzer
     }
 
-    /// Measures a whole file's sound (a recording or its Studio Sound copy), mixed to mono so
+    /// Measures a whole file's sound (a recording or its Voice Clean-up copy), mixed to mono so
     /// mono and stereo recordings compare fairly. For "Even out scenes" (AUD-005).
     @concurrent
     static func measureFile(_ url: URL) async throws -> LoudnessAnalyzer {
