@@ -15,7 +15,7 @@ struct CommandBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles").foregroundStyle(Color(Theme.accent))
-                TextField("Ask Claude to edit… e.g. \"put logo512 in the bottom right of the whole video\"", text: $text, axis: .vertical)
+                TextField("Ask the AI to edit… e.g. \"put logo512 in the bottom right of the whole video\"", text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     // Starts three lines tall and grows with the text up to 15 lines (then scrolls),

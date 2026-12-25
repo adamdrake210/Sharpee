@@ -33,7 +33,7 @@ struct MarkerNoteSheet: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
                 .onSubmit(save)
-            Text("Return saves · Esc cancels · Run Markers (in the sidebar) has Claude do them all. Notes can be dictated (Edit ▸ Start Dictation).")
+            Text("Return saves · Esc cancels · Run Markers (in the sidebar) has the AI do them all. Notes can be dictated (Edit ▸ Start Dictation).")
                 .font(.system(size: 10.5)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -89,7 +89,7 @@ struct MarkersSection: View {
                               systemImage: "sparkles")
                     }
                     .disabled(session.markersToDo == 0 || session.assistant.isRunning)
-                    .help("Claude carries out every marker still to do, as one undo step")
+                    .help("The AI carries out every marker still to do, as one undo step")
                     if markers.contains(where: { $0.marker.status == .done }) {
                         Button("Clear Done") { session.clearDoneMarkers() }
                             .help("Remove the markers that are done")

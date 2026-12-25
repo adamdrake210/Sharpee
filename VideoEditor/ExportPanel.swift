@@ -85,8 +85,8 @@ struct ExportPanel: View {
             }
             .menuStyle(.borderlessButton).fixedSize().font(.system(size: 12))
             Text(APIKeyStore.key == nil && !chosen(spoken: spoken).isEmpty
-                 ? "Translating needs your Anthropic API key (Settings ▸ API Keys)."
-                 : "Translated by Claude while the video exports, and kept: exporting again only translates what changed.")
+                 ? "Translating needs your \(AIProvider.chosen.name) API key (Settings ▸ API Keys)."
+                 : "Translated by the AI while the video exports, and kept: exporting again only translates what changed.")
                 .font(.system(size: 11))
                 .foregroundStyle(APIKeyStore.key == nil && !chosen(spoken: spoken).isEmpty ? Color.orange : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -571,13 +571,7 @@ enum LaunchOptions {
         if let skill = defaults.string(forKey: "testEditWithSkill") {
             for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
             app.session.editWithSkill(skill)
-            if let path = defaults.string(forKey: "testAssistantLog") {
-                let run = app.session.assistant
-                while run.isRunning { try? await Task.sleep(for: .seconds(1)) }
-                let text = "steps:\n" + run.steps.map { "  " + $0 }.joined(separator: "\n")
-                    + "\n\nreply:\n\(run.reply ?? "-")\n\nerror: \(run.error ?? "-")\ncost: \(String(format: "%.3f", run.cost)) USD\n"
-                try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
-            }
+            await writeAssistantLog(app, defaults)
         }
         // -testRenameTake "Take 1=Intro": renames that take as Rename… in the Takes list does.
         if let spec = defaults.string(forKey: "testRenameTake")?.split(separator: "=", maxSplits: 1), spec.count == 2,
@@ -614,11 +608,13 @@ enum LaunchOptions {
         // -testCommandBar YES: opens the command bar (⌘K).
         if defaults.bool(forKey: "testCommandBar") { app.session.commandBarShown = true }
         // -testAsk "put logo512 in the bottom right…": types that into the command bar (⌘K).
-        // With -AssistantURL, a stand-in server answers instead of Claude.
+        // With -AssistantURL, a stand-in server answers instead of Claude (or OpenAI, with
+        // -AIProvider openai -OpenAIModel <id>). -testAssistantLog file.txt writes the run's steps.
         if let ask = defaults.string(forKey: "testAsk") {
             for _ in 0..<120 where app.session.resolved.keptWords.isEmpty { try? await Task.sleep(for: .seconds(1)) }
             app.session.commandBarShown = true
             app.session.assistant.start(ask, session: app.session)
+            await writeAssistantLog(app, defaults)
         }
         // -testSceneCombo "15|Intro|45": ⇧-clicks the scene at 15 s and every layer item,
         // saves them as the combo "Intro", and inserts it with the playhead at 45 s.
@@ -632,6 +628,17 @@ enum LaunchOptions {
             app.session.seek(to: to)
             if let combo = ComboStore.shared.combos.last { app.session.insertCombo(combo.id) }
         }
+    }
+
+    /// -testAssistantLog file.txt: when the assistant's run ends, writes its steps, answer, any
+    /// error and the cost to the file.
+    private static func writeAssistantLog(_ app: AppState, _ defaults: UserDefaults) async {
+        guard let path = defaults.string(forKey: "testAssistantLog") else { return }
+        let run = app.session.assistant
+        while run.isRunning { try? await Task.sleep(for: .seconds(1)) }
+        let text = "steps:\n" + run.steps.map { "  " + $0 }.joined(separator: "\n")
+            + "\n\nreply:\n\(run.reply ?? "-")\n\nerror: \(run.error ?? "-")\ncost: \(String(format: "%.3f", run.cost)) USD\n"
+        try? text.write(toFile: (path as NSString).expandingTildeInPath, atomically: true, encoding: .utf8)
     }
 
     /// Caption boxes, the end card, chapters, media selection, captions and subtitles.

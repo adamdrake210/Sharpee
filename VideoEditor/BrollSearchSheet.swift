@@ -80,7 +80,7 @@ struct BrollSearchSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("B-roll comes from Pixabay (and Coverr, if you add its key in Settings ▸ API Keys), which need a free API key.")
                 .font(.system(size: 13))
-            Text("1. Sign up or log in at pixabay.com, then open the API page: your key is shown there (in the \"key\" parameter).\n2. Copy the key and paste it here. It's kept in your Keychain, like the Anthropic key.")
+            Text("1. Sign up or log in at pixabay.com, then open the API page: your key is shown there (in the \"key\" parameter).\n2. Copy the key and paste it here. It's kept in your Keychain, like your AI key.")
                 .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
             Link("Open pixabay.com/api/docs", destination: URL(string: "https://pixabay.com/api/docs/")!)

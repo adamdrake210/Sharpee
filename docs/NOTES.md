@@ -974,3 +974,32 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
   Keychain items are found by service name (`VideoEditor.AnthropicAPIKey`…), unchanged; macOS may
   ask once to allow the new app to read them.
 - The tests' settings suite is now just `Sharpee.tests`.
+
+## OpenAI as a second AI provider (2026-12-25)
+
+- **One request shape, translated at the edge.** The command bar, New Short, skills, markers,
+  B-roll choice, translation and skill updates all build Anthropic Messages API bodies and read
+  Messages replies. Rather than teach each one two APIs, `AssistantClient.send` hands the body
+  to `OpenAIChat.request` (Chat Completions) when OpenAI is chosen, and turns the reply back with
+  `OpenAIChat.reply` (content blocks, `stop_reason`, `usage`). Callers didn't change.
+- **Chat Completions, not the Responses API:** it maps one-to-one onto Messages (system message,
+  `tools`/`tool_calls`, `tool` messages, `response_format` json_schema, image data URLs) and
+  needs no server-side state. Models that only work through Responses (`-pro`, codex) are left
+  out of the model list, along with audio, image, embedding and other non-chat models.
+- Tool results must come straight after the assistant's `tool_calls`, so a Messages user turn
+  with `tool_result` blocks becomes one `tool` message each, before any other user content.
+  Thinking blocks are dropped (OpenAI doesn't take them back).
+- `reasoning_effort` is refused by models that don't reason; on that 400 the request is sent
+  again without it, rather than guessing from model names.
+- The app's JSON schemas already list every property as required with
+  `additionalProperties: false`, so they work in OpenAI's strict mode unchanged.
+- **No OpenAI costs:** the app can't know the price of every model a key can use, so
+  `AssistantClient.cost` is 0 for OpenAI and the cost labels hide at 0.
+- Helpers that depend on the provider take it as an argument (`model(for:)`, `cost(_:provider:)`)
+  so tests don't change the shared setting while other suites run.
+- The OpenAI key is a separate Keychain item, `VideoEditor.OpenAIAPIKey` (`OPENAI_API_KEY` as
+  a fallback, like `ANTHROPIC_API_KEY`). `APIKeyStore.key` is now the chosen provider's key.
+- Checked live with a stand-in Chat Completions server (`-AIProvider openai -OpenAIModel gpt-test
+  -AssistantURL … -testAsk … -testAssistantLog …`): two tool calls (get_overview, add_title),
+  the results sent back as `tool` messages, and the title in the project. Not yet tried
+  against the real OpenAI API (no key here).

@@ -185,7 +185,7 @@ struct ShortBriefSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("New Short with AI").font(.system(size: 15, weight: .semibold))
-            Text("Describe the Short: which part, the hook, anything to leave out. Claude picks the sentences from the long-form and makes a vertical Short that follows your face.")
+            Text("Describe the Short: which part, the hook, anything to leave out. The AI picks the sentences from the long-form and makes a vertical Short that follows your face.")
                 .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
                 .fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $brief)
@@ -213,7 +213,7 @@ struct ShortBriefSheet: View {
                 .disabled(AssistantClient.testURL == nil && APIKeyStore.key == nil)
             }
             if AssistantClient.testURL == nil && APIKeyStore.key == nil {
-                Text("Add your Anthropic API key in Settings (⌘,) ▸ API Keys first.").font(.system(size: 11)).foregroundStyle(.orange)
+                Text("Add your \(AIProvider.chosen.name) API key in Settings (⌘,) ▸ API Keys first.").font(.system(size: 11)).foregroundStyle(.orange)
             }
         }
         .padding(18)

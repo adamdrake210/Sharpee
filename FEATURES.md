@@ -223,7 +223,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 - **Agent API (MCP + REST)** — local server at `127.0.0.1:47800` (`/mcp`, `/api`), bearer token; Settings ▸ AI ▸ Agent API: Copy Command, on/off, port, new token [AI-002, AI-003, AI-007, AI-008]. `VideoEditor/AgentAPI/AgentServer.swift`, `VideoEditor/AgentAPI/LocalServer.swift`
 - **Agent tools** — get_overview, get_transcript, create_short, insert_clips, copy_items, duplicate_video, switch_video, list_projects, open_project, export_video, get_export, list_skills, read_skill, list_library, save_to_library, add_media, add_title, update_item, delete_items, cut, insert_combo, shorten_pauses, set_scene, zoom, add_captions, seek, list_markers, add_marker, complete_marker, undo. `VideoEditor/AgentAPI/AgentTools.swift`; guide in `docs/agent-api.md`
 - **Agent runs as one undo step** — an agent's consecutive calls within 2 minutes are one undo step, labelled with its name (`X-Agent-Name`) in History; toolbar shows the last agent [AI-009]. `VideoEditor/AgentAPI/AgentServer.swift`, `EditorCore/Editor.swift`
-- **API keys** — Anthropic and Pixabay keys kept in the login Keychain; Settings ▸ API Keys. `VideoEditor/APIKeysSettings.swift`, `VideoEditor/Media/Keychain.swift`
+- **API keys** — Anthropic, OpenAI, Pixabay and Coverr keys kept in the login Keychain; Settings ▸ API Keys. `VideoEditor/APIKeysSettings.swift`, `VideoEditor/Media/Keychain.swift`
 
 ## Markers
 
@@ -247,7 +247,7 @@ Paths: `VideoEditor/…` is the app target; `EditorCore/…` means `Packages/Edi
 
 - **General tab** — media library folder, languages you speak, vocabulary, default zoom, export loudness target, Shorts pacing. `VideoEditor/SettingsView.swift`, `VideoEditor/VocabularyEditor.swift`, `VideoEditor/EditorSession+Videos.swift` (`ShortsPacingSettings`)
 - **AI tab** — editing skills and the agent API. `VideoEditor/SkillsSettings.swift`, `VideoEditor/AgentAPI/AgentServer.swift` (`AgentAPISettings`)
-- **API Keys tab** — the Claude model (Opus 5.5, Sonnet 5.5, Haiku 5.5); Anthropic, Pixabay and Coverr keys: saved status (last four chars), paste, Remove, link to get one. `VideoEditor/APIKeysSettings.swift`
+- **API Keys tab** — the AI provider (Anthropic or OpenAI) with its key and model (Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, or an OpenAI chat model listed from the key's account); Pixabay and Coverr keys: saved status (last four chars), paste, Remove, link to get one. `VideoEditor/APIKeysSettings.swift`
 - **App defaults** — settings stored via `UserDefaults.app` (a separate emptied domain under tests). `VideoEditor/AppDefaults.swift`
 
 ## Testing and debug launch switches

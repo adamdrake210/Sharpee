@@ -23,9 +23,9 @@ nonisolated struct Translator {
         case noKey, http(Int, String), refused, badReply
         var errorDescription: String? {
             switch self {
-            case .noKey: "Add your Anthropic API key in Settings (⌘,) ▸ API Keys to translate."
+            case .noKey: "Add your \(AIProvider.chosen.name) API key in Settings (⌘,) ▸ API Keys to translate."
             case .http(let code, let detail): "Translation failed (\(code)): \(detail)"
-            case .refused: "Claude declined to translate this text."
+            case .refused: "The AI declined to translate this text."
             case .badReply: "Translation failed: the reply couldn't be read."
             }
         }
@@ -126,17 +126,24 @@ nonisolated struct Translator {
     }
 }
 
-/// The Anthropic API key, kept in the login Keychain (never in the project or preferences).
-/// The `ANTHROPIC_API_KEY` environment variable is used when no key is saved.
+/// The AI providers' API keys, kept in the login Keychain (never in the project or
+/// preferences). The `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` environment variables are used
+/// when no key is saved.
 nonisolated enum APIKeyStore {
-    private static let service = "VideoEditor.AnthropicAPIKey"
+    /// The key for the provider chosen in Settings (`AIProvider.chosen`): what every AI
+    /// feature uses. Nil when that provider has no key.
+    static var key: String? { key(for: .chosen) }
 
-    static var key: String? {
-        if let key = Keychain.read(service) { return key }
-        let env = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"]
+    static func key(for provider: AIProvider) -> String? {
+        if let key = Keychain.read(service(provider)) { return key }
+        let env = ProcessInfo.processInfo.environment[provider == .openAI ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY"]
         return env?.isEmpty == false ? env : nil
     }
 
-    /// Saves the key (or removes it when empty).
-    static func save(_ key: String) { Keychain.save(service, key) }
+    /// Saves a provider's key (or removes it when empty).
+    static func save(_ key: String, for provider: AIProvider) { Keychain.save(service(provider), key) }
+
+    private static func service(_ provider: AIProvider) -> String {
+        provider == .openAI ? "VideoEditor.OpenAIAPIKey" : "VideoEditor.AnthropicAPIKey"
+    }
 }

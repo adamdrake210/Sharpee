@@ -3,13 +3,36 @@ import SwiftUI
 /// Settings ▸ API Keys: every key the app uses, in one place. Each is kept in the login
 /// Keychain (never in a project or the app's preferences) and can be pasted, replaced or removed.
 struct APIKeysSettings: View {
+    @AppStorage(AIProvider.settingKey, store: .app) private var provider = AIProvider.anthropic.rawValue
+    /// Counts saves of the OpenAI key, so the model list is asked for again with the new key.
+    @State private var openAIKeySaves = 0
+
     var body: some View {
         Form {
-            APIKeyRow(name: "Anthropic (Claude)", placeholder: "sk-ant-…",
-                      usedFor: "Used by the command bar (⌘K), New Short with AI, B-roll choices and subtitle translation (Claude, through your Anthropic account). Without it, those are off; everything else works.",
-                      getKey: ("console.anthropic.com", URL(string: "https://console.anthropic.com/settings/keys")!),
-                      read: { APIKeyStore.key }, save: APIKeyStore.save)
-            ClaudeModelPicker()
+            Section {
+                Picker("AI provider", selection: $provider) {
+                    ForEach(AIProvider.allCases) { Text($0.name).tag($0.rawValue) }
+                }
+            } footer: {
+                Text("Whose models do the AI work: the command bar (⌘K), New Short with AI, skills, markers, B-roll choices and subtitle translation. Uses your own key with that company. Without a key, those are off; everything else works.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            if provider == AIProvider.openAI.rawValue {
+                APIKeyRow(name: "OpenAI", placeholder: "sk-…",
+                          usedFor: "Your OpenAI API key (an API key from the OpenAI platform, not a ChatGPT subscription).",
+                          getKey: ("platform.openai.com", URL(string: "https://platform.openai.com/api-keys")!),
+                          read: { APIKeyStore.key(for: .openAI) },
+                          save: { APIKeyStore.save($0, for: .openAI); openAIKeySaves += 1 })
+                    .id("openai")
+                OpenAIModelPicker(keySaves: openAIKeySaves)
+            } else {
+                APIKeyRow(name: "Anthropic (Claude)", placeholder: "sk-ant-…",
+                          usedFor: "Your Anthropic API key, for Claude.",
+                          getKey: ("console.anthropic.com", URL(string: "https://console.anthropic.com/settings/keys")!),
+                          read: { APIKeyStore.key(for: .anthropic) }, save: { APIKeyStore.save($0, for: .anthropic) })
+                    .id("anthropic")
+                ClaudeModelPicker()
+            }
             APIKeyRow(name: "Pixabay (B-roll)", placeholder: "Pixabay API key",
                       usedFor: "Used by Insert B-roll… (⇧⌘B) to search free stock video. Your key is shown on Pixabay's API page once you're logged in.",
                       getKey: ("pixabay.com/api/docs", URL(string: "https://pixabay.com/api/docs/")!),
@@ -89,6 +112,56 @@ private struct ClaudeModelPicker: View {
         } footer: {
             Text("The Claude model for every AI feature. Costs shown in the app follow it.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Which OpenAI model the AI features use (`OpenAIChat.model`): one of the models the user's
+/// key can use, asked from OpenAI when the section appears (and on Refresh).
+private struct OpenAIModelPicker: View {
+    /// Changes when the key is saved or removed: the list is asked for again.
+    let keySaves: Int
+    @AppStorage(OpenAIChat.modelKey, store: .app) private var model = ""
+    @State private var models: [String] = []
+    @State private var loading = false
+    @State private var problem: String?
+
+    var body: some View {
+        Section {
+            HStack {
+                Picker("Model", selection: $model) {
+                    if model.isEmpty { Text("Choose a model").tag("") }
+                    // The saved choice stays listed even before the list arrives.
+                    ForEach(models.contains(model) || model.isEmpty ? models : [model] + models, id: \.self) { Text($0).tag($0) }
+                }
+                .disabled(models.isEmpty && model.isEmpty)
+                if loading { ProgressView().controlSize(.small) }
+                Button("Refresh") { Task { await load() } }.disabled(loading)
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 3) {
+                if let problem { Text(problem).foregroundStyle(.orange) }
+                Text("The models your key can use, newest first. A model that reasons and calls tools well (a current GPT model) edits best. Costs aren't shown in the app for OpenAI models; see your usage on platform.openai.com.")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.system(size: 11))
+        }
+        .task(id: keySaves) { await load() }
+    }
+
+    private func load() async {
+        guard let key = APIKeyStore.key(for: .openAI) else {
+            models = []
+            problem = "Save your OpenAI key above to see its models."
+            return
+        }
+        loading = true
+        defer { loading = false }
+        do {
+            models = try await OpenAIChat.fetchModels(apiKey: key)
+            problem = models.isEmpty ? "No chat models were found for this key." : nil
+        } catch {
+            problem = "Couldn't list the models: \(error.localizedDescription)"
         }
     }
 }

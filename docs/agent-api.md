@@ -124,7 +124,7 @@ curl -s "${H[@]}" -H "Content-Type: application/json" \
 # → {"ok": true, "short": "Short 3", "duration": 41.2, "reply": "…what it picked and why…"}
 ```
 
-`/api/shorts` uses the app's Anthropic key and Claude, not your model. Use the tools (e.g.
+`/api/shorts` uses the app's own AI provider and key (Claude or OpenAI, as chosen in Settings), not your model. Use the tools (e.g.
 `create_short`) to do the work yourself.
 
 ---

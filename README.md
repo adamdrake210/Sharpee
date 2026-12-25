@@ -48,8 +48,9 @@ There are no packages to fetch: the app uses Apple frameworks only.
    In **Settings (⌘,) ▸ General ▸ Languages you speak**, check the languages your videos are in
    (it starts with your Mac's languages).
 6. **Optional API keys** in **Settings ▸ API Keys** (kept in the Keychain):
-   **Anthropic** for the AI features (Claude: translated subtitles, B-roll suggestions, skill
-   updates; pick the model there too), **Pixabay** and **Coverr** for stock footage. Without
+   **Anthropic** (Claude) or **OpenAI** for the AI features (command bar, translated
+   subtitles, B-roll suggestions, skill updates; choose the provider and the model there too),
+   **Pixabay** and **Coverr** for stock footage. Without
    them those features are off; everything else works.
 
 Projects are saved in `~/Movies/VideoEditor`; Settings ▸ General can add a folder on an external drive.
@@ -180,7 +181,7 @@ own languages (Settings ▸ General ▸ Languages you speak), then English, Chin
 Hindi, Spanish and French, or any other with **Other language…** (the language the whole video
 is spoken in isn't offered again). Each ticked language gets a `<name>.<code>.srt` (`.cs.srt`,
 `.es.srt`…) with the same timings as the spoken one, translated by Claude while the video exports
-(needs the Anthropic API key in Settings ▸ API Keys; a few cents for a 10-minute video). The
+(needs an Anthropic or OpenAI API key in Settings ▸ API Keys; a few cents for a 10-minute video). The
 translations are kept in the project (`cache/subtitles/`), so exporting again only translates
 what changed, and sentences of translated captions aren't translated again. The ticks are
 remembered (none to start with). If the translation fails, the video is still saved
@@ -698,8 +699,13 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
   in full. Both keep their credit: CC BY ones are in **Transcript ▸ Copy ▸ Copy Credits**.
 
 ## API keys (Settings ▸ API Keys)
-- **Settings (⌘,) ▸ API Keys** lists every key the app uses: **Anthropic** (command bar, New
-  Short with AI, subtitle translation, choosing B-roll), **Pixabay** and **Coverr** (B-roll search). Each shows whether a key
+- **Settings (⌘,) ▸ API Keys** lists every key the app uses. **AI provider** picks whose
+  models do the AI work (command bar, New Short with AI, skills, markers, subtitle translation,
+  choosing B-roll): **Anthropic** (Claude: Opus, Sonnet or Haiku) or **OpenAI** (any chat model
+  your key can use, listed from your account; **Refresh** asks again). Only the chosen
+  provider's key and model are shown; each provider keeps its own key. With OpenAI, costs
+  aren't shown in the app (see your usage on platform.openai.com). **Pixabay** and **Coverr**
+  are for B-roll search. Each shows whether a key
   is saved (with its last four characters, to tell keys apart), a box to paste a new one, a
   **Remove** button and a link to where to get one. Keys are kept in the login Keychain, never
   in a project or the app's preferences. Image search (Openverse) needs no key.
@@ -774,7 +780,7 @@ pauses while you type and carries on when you press Return.
   press Return: "put the logo512 from the library in the bottom right corner of the whole
   video", "title 'Why this matters' here", "cut from 12 to 15 seconds", "zoom this scene 115%".
 - Claude (Opus 5.5 unless you pick Sonnet or Haiku in Settings ▸ API Keys ▸ Model, through
-  your Anthropic API key) carries it out with the same
+  your Anthropic API key), or the OpenAI model you chose there, carries it out with the same
   tools as external agents (below), straight away. The bar shows each step, Claude's answer,
   what it cost, and **Undo**: everything one instruction changed is one undo step, labelled in
   History.
@@ -875,7 +881,7 @@ Both show in the preview and the export.
 - **Subtitles in your languages:** right-click ▸ Add English Subtitles, Add German Subtitles…
   (one per language you speak, plus English; the first is ⌥⌘C), or Edit Video ▸ … Subtitles
   for Whole Video. Claude (the model in Settings ▸ API Keys) translates them in the background;
-  add your Anthropic API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences
+  add your Anthropic or OpenAI API key in **Settings (⌘,) ▸ API Keys** first (kept in the Keychain). Only sentences
   that changed since the last translation are sent again.
 - Caption text always comes from the transcript, so corrections and cuts show up straight away.
 - **Inspector:** as spoken / your languages / English; on the video or subtitle file only; style

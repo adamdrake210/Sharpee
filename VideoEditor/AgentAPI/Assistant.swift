@@ -2,13 +2,13 @@ import Foundation
 import Observation
 import EditorCore
 
-/// The command bar's assistant (⌘K, QUICK-008, AI-011): Claude carries out a typed instruction
-/// ("put the logo512 in the bottom right corner of the whole video") with the same tools
-/// agents use over MCP (`AgentTools`), through the user's Anthropic API key.
+/// The command bar's assistant (⌘K, QUICK-008, AI-011): Claude (or an OpenAI model, as chosen in
+/// Settings) carries out a typed instruction ("put the logo512 in the bottom right corner of the
+/// whole video") with the same tools agents use over MCP (`AgentTools`), through the user's key.
 ///
 /// It's a tool-use loop: send the instruction with the tools; when Claude asks for a tool,
 /// run it in the app and send back the result; repeat until it's finished. Everything one
-/// instruction changes is one undo step (AI-009), labelled "Claude" in History.
+/// instruction changes is one undo step (AI-009), labelled "Claude" (or "OpenAI") in History.
 @MainActor
 @Observable
 final class AssistantRun {
@@ -51,7 +51,7 @@ final class AssistantRun {
         // Testing: `-AssistantURL http://127.0.0.1:…` sends requests to a stand-in server
         // instead (no key needed, nothing billed, no Keychain prompt).
         guard let key = AssistantClient.testURL != nil ? "test" : APIKeyStore.key else {
-            error = "Add your Anthropic API key in Settings (⌘,) ▸ API Keys to use the assistant."
+            error = "Add your \(AIProvider.chosen.name) API key in Settings (⌘,) ▸ API Keys to use the assistant."
             return
         }
         let run = UUID()
@@ -115,7 +115,7 @@ final class AssistantRun {
 
             let stop = response["stop_reason"] as? String
             guard stop == "tool_use" else {
-                if stop == "refusal" { error = "Claude declined this request." }
+                if stop == "refusal" { error = "The AI declined this request." }
                 if stop == "max_tokens" { error = "The answer got too long and was cut off." }
                 return
             }
@@ -128,7 +128,7 @@ final class AssistantRun {
                 status = says
                 steps.append(says.replacingOccurrences(of: "…", with: ""))
                 do {
-                    let result = try await AgentTools.run(name, input, session: session, agent: "Claude",
+                    let result = try await AgentTools.run(name, input, session: session, agent: AIProvider.chosen.editorName,
                                                           origin: .assistant(cost: nil), run: run)
                     results.append(["type": "tool_result", "tool_use_id": id, "content": AgentTools.text(result)])
                 } catch let failure as AgentTools.Failure {
@@ -160,9 +160,14 @@ final class AssistantRun {
 
 /// Requests to Claude's Messages API (`POST /v1/messages`), for the command bar's assistant,
 /// New Short with AI and subtitle translation. There's no official Anthropic SDK for Swift,
-/// so it's plain URLSession.
+/// so it's plain URLSession. With OpenAI chosen in Settings, the same requests go to OpenAI
+/// instead, translated both ways by `OpenAIChat`.
 nonisolated struct AssistantClient {
     let apiKey: String
+    /// Whose models answer; the one chosen in Settings unless given.
+    var provider: AIProvider = .chosen
+    /// Where requests go instead of the provider's API (tests); nil = the API, or `testURL`.
+    var endpoint: URL? = nil
 
     /// The Claude models to choose from (Settings ▸ API Keys ▸ Model).
     enum Model: String, CaseIterable, Identifiable {
@@ -189,30 +194,42 @@ nonisolated struct AssistantClient {
     }
 
     static let modelKey = "ClaudeModel"
-    /// The chosen model (Opus unless changed).
+    /// The chosen Claude model (Opus unless changed).
     static var chosen: Model { UserDefaults.app.string(forKey: modelKey).flatMap(Model.init(rawValue:)) ?? .opus }
-    static var model: String { chosen.rawValue }
+    /// The model id for a request: the chosen Claude model, or the chosen OpenAI model.
+    static var model: String { model(for: .chosen) }
+    static func model(for provider: AIProvider) -> String {
+        provider == .openAI ? OpenAIChat.model ?? "" : chosen.rawValue
+    }
     static var price: (input: Double, output: Double) { chosen.price }
 
     /// For a request body: "retry on a suitable model if a safety classifier declines", when
-    /// the chosen model has that (with `fallbackBeta` as the request's beta header).
-    static var fallbackFields: [String: Any] { chosen.hasFallbacks ? ["fallbacks": "default"] : [:] }
-    static var fallbackBeta: String? { chosen.hasFallbacks ? "server-side-fallback-2026-07-01" : nil }
+    /// the chosen model has that (with `fallbackBeta` as the request's beta header). Claude only.
+    static var fallbackFields: [String: Any] { fallbackFields(for: .chosen) }
+    static var fallbackBeta: String? { fallbackBeta(for: .chosen) }
+    static func fallbackFields(for provider: AIProvider) -> [String: Any] {
+        provider == .anthropic && chosen.hasFallbacks ? ["fallbacks": "default"] : [:]
+    }
+    static func fallbackBeta(for provider: AIProvider) -> String? {
+        provider == .anthropic && chosen.hasFallbacks ? "server-side-fallback-2026-07-01" : nil
+    }
 
     /// What a reply cost in USD, from its `usage`. Cache writes cost 1.25× input, cache reads 0.05×.
-    static func cost(_ usage: [String: Any]?) -> Double {
-        guard let usage else { return 0 }
+    /// 0 with OpenAI: the app doesn't know the prices of every OpenAI model, so no cost is shown.
+    static func cost(_ usage: [String: Any]?, provider: AIProvider = .chosen) -> Double {
+        guard let usage, provider == .anthropic else { return 0 }
         func n(_ k: String) -> Double { (usage[k] as? NSNumber)?.doubleValue ?? 0 }
         let input = n("input_tokens") + 1.25 * n("cache_creation_input_tokens") + 0.05 * n("cache_read_input_tokens")
         return (input * price.input + n("output_tokens") * price.output) / 1_000_000
     }
 
     enum Failure: LocalizedError {
-        case http(Int, String), badReply
+        case http(Int, String), badReply, noModel
         var errorDescription: String? {
             switch self {
             case .http(let code, let detail): "The assistant failed (\(code)): \(detail)"
             case .badReply: "The assistant's reply couldn't be read."
+            case .noModel: "Choose an OpenAI model in Settings (⌘,) ▸ API Keys."
             }
         }
     }
@@ -224,7 +241,8 @@ nonisolated struct AssistantClient {
     /// 529 overloaded) are retried a few times, waiting as long as the API asks.
     /// - Parameter beta: an `anthropic-beta` header, if the request uses a beta feature.
     func send(_ body: Data, beta: String? = nil, timeout: TimeInterval = 180) async throws -> Data {
-        var req = URLRequest(url: Self.testURL ?? URL(string: "https://api.anthropic.com/v1/messages")!)
+        if provider == .openAI { return try await sendToOpenAI(body, timeout: timeout) }
+        var req = URLRequest(url: endpoint ?? Self.testURL ?? URL(string: "https://api.anthropic.com/v1/messages")!)
         req.httpMethod = "POST"
         req.timeoutInterval = timeout
         req.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -244,6 +262,41 @@ nonisolated struct AssistantClient {
                     .flatMap { ($0["error"] as? [String: Any])?["message"] as? String } ?? String(decoding: data.prefix(300), as: UTF8.self)
                 throw Failure.http(status, message)
             }
+            let wait = Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? pow(2, Double(attempt))
+            try await Task.sleep(for: .seconds(wait))
+        }
+    }
+
+    /// `send` for OpenAI: the Messages request as a Chat Completions one, and the reply back in
+    /// the Messages shape (`OpenAIChat`). Same retries as for Claude.
+    private func sendToOpenAI(_ body: Data, timeout: TimeInterval) async throws -> Data {
+        guard let messages = try JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw Failure.badReply }
+        guard (messages["model"] as? String)?.isEmpty == false else { throw Failure.noModel }
+        var request = OpenAIChat.request(messages)
+        var req = URLRequest(url: endpoint ?? Self.testURL ?? OpenAIChat.endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        var attempt = 0
+        while true {
+            req.httpBody = try JSONSerialization.data(withJSONObject: request)
+            let (data, response) = try await URLSession.shared.data(for: req)
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            if status == 200 {
+                guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.badReply }
+                return try JSONSerialization.data(withJSONObject: OpenAIChat.reply(reply))
+            }
+            let message = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
+                .flatMap { ($0["error"] as? [String: Any])?["message"] as? String } ?? String(decoding: data.prefix(300), as: UTF8.self)
+            // A model that doesn't reason refuses `reasoning_effort`: ask again without it.
+            if status == 400, message.contains("reasoning_effort"), request["reasoning_effort"] != nil {
+                request["reasoning_effort"] = nil
+                continue
+            }
+            attempt += 1
+            guard status == 429 || status >= 500, attempt < 4 else { throw Failure.http(status, message) }
             let wait = Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? pow(2, Double(attempt))
             try await Task.sleep(for: .seconds(wait))
         }

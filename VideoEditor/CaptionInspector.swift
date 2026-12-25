@@ -127,7 +127,7 @@ struct CaptionInspector: View {
                 Button("Translate") { session.translate(item.id) }.controlSize(.small)
             }
         } else {
-            Text("Translated" + (session.lastTranslationCost.map { String(format: " · last run $%.3f", $0) } ?? ""))
+            Text("Translated" + (session.lastTranslationCost.flatMap { $0 > 0 ? $0 : nil }.map { String(format: " · last run $%.3f", $0) } ?? ""))
                 .font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
         }
     }
@@ -314,7 +314,7 @@ struct SubtitleTextEditor: View {
                     Button("Translate Again") { session.translateAgain(item.id, sentence: found.sentence) }
                         .controlSize(.small)
                         .disabled(session.translating[item.id] != nil)
-                        .help("Ask Claude to translate just this sentence")
+                        .help("Ask the AI to translate just this sentence")
                     Button("Save") { save(spoken) }
                         .controlSize(.small)
                         .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines) == (found.translation ?? ""))

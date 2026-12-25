@@ -53,11 +53,11 @@ struct SkillFeedbackSheet: View {
     // MARK: - Step 1: the changes, and asking Claude
 
     @ViewBuilder private func request(_ edit: SkillFeedback.AIEdit) -> some View {
-        Text("The AI edited this video \(edit.date.formatted(date: .abbreviated, time: .shortened)). Since then you've made these changes. Claude looks for patterns in them and rewrites the skill, so next time's edit needs fewer fixes.")
+        Text("The AI edited this video \(edit.date.formatted(date: .abbreviated, time: .shortened)). Since then you've made these changes. The AI looks for patterns in them and rewrites the skill, so next time's edit needs fewer fixes.")
             .font(.system(size: 12)).foregroundStyle(Color(Theme.secondaryLabel))
             .fixedSize(horizontal: false, vertical: true)
         if changes.isEmpty {
-            Text("You haven't changed anything since the AI's edit. Fix the video first (restore cuts, delete B-roll…), or just tell Claude below what to change.")
+            Text("You haven't changed anything since the AI's edit. Fix the video first (restore cuts, delete B-roll…), or just tell the AI below what to change.")
                 .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
         } else {
             ScrollView {
@@ -75,20 +75,20 @@ struct SkillFeedbackSheet: View {
         Picker("Skill to update", selection: $skillName) {
             ForEach(SkillStore.shared.skills, id: \.name) { Text($0.name).tag($0.name) }
         }
-        TextField("Anything else Claude should know? (optional, e.g. ums are fine in a monologue)", text: $note, axis: .vertical)
+        TextField("Anything else the AI should know? (optional, e.g. ums are fine in a monologue)", text: $note, axis: .vertical)
             .lineLimit(2...4)
         if let error { Text(error).font(.system(size: 11)).foregroundStyle(.red) }
         HStack {
-            if asking { ProgressView().controlSize(.small); Text("Asking Claude…").font(.system(size: 12)) }
+            if asking { ProgressView().controlSize(.small); Text("Asking the AI…").font(.system(size: 12)) }
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
-            Button("Ask Claude to Update the Skill") { ask() }
+            Button("Ask the AI to Update the Skill") { ask() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(asking || !hasKey || SkillStore.shared.skill(named: skillName) == nil
                           || (changes.isEmpty && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         }
         if !hasKey {
-            Text("Add your Anthropic API key in Settings (⌘,) ▸ API Keys first.").font(.system(size: 11)).foregroundStyle(.orange)
+            Text("Add your \(AIProvider.chosen.name) API key in Settings (⌘,) ▸ API Keys first.").font(.system(size: 11)).foregroundStyle(.orange)
         }
     }
 
@@ -113,7 +113,7 @@ struct SkillFeedbackSheet: View {
     // MARK: - Step 2: Claude's new skill, to check and save
 
     @ViewBuilder private func result(_ answer: SkillUpdater.Answer) -> some View {
-        Text("What Claude changed in \"\(skillName)\":").font(.system(size: 12, weight: .semibold))
+        Text("What the AI changed in \"\(skillName)\":").font(.system(size: 12, weight: .semibold))
         ScrollView {
             Text(answer.summary).font(.system(size: 12)).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(8)
@@ -127,7 +127,10 @@ struct SkillFeedbackSheet: View {
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(Theme.controlBorder)))
         if let error { Text(error).font(.system(size: 11)).foregroundStyle(.red) }
         HStack {
-            Text(String(format: "Cost about $%.3f", answer.cost)).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+            // (No cost with OpenAI: its prices aren't known to the app.)
+            if answer.cost > 0 {
+                Text(String(format: "Cost about $%.3f", answer.cost)).font(.system(size: 11)).foregroundStyle(Color(Theme.secondaryLabel))
+            }
             Spacer()
             Button("Back") { self.answer = nil }
             Button("Cancel", role: .cancel) { dismiss() }

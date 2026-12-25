@@ -85,7 +85,7 @@ struct ProjectSwitcherButton: View {
                 }
             }
             Button("New Short with AI…") { session.shortBriefShown = true }
-                .help("Describe the Short; Claude picks the sentences from the long-form")
+                .help("Describe the Short; the AI picks the sentences from the long-form")
             Button("New Short from Selection") { session.newShortFromSelection() }
                 .disabled(session.selectedTimeRange == nil)
                 .help("Select words in the transcript (or a stretch of the timeline) first")
@@ -97,9 +97,9 @@ struct ProjectSwitcherButton: View {
                     Button(skill.name) { session.editWithSkill(skill.name) }
                 }
             }
-            .help("Claude edits a copy of this video the way one of your skills (Settings ▸ AI) says")
+            .help("The AI edits a copy of this video the way one of your skills (Settings ▸ AI) says")
             Button("Update Skill from My Changes…") { session.updatingSkill = true }
-                .help("After the AI's edit and your fixes by hand: Claude rewrites the skill so next time needs fewer fixes")
+                .help("After the AI's edit and your fixes by hand: the AI rewrites the skill so next time needs fewer fixes")
             Divider()
             Button("Duplicate Video") { session.duplicateVideo(session.videoID) }
                 .help("An exact copy of this video in the project, to try another edit and compare")
@@ -184,7 +184,7 @@ struct CommandField: View {
         }
         .buttonStyle(.plain)
         .keyboardShortcut("k", modifiers: .command)
-        .help("Ask Claude to edit: \"put the logo in the bottom right of the whole video\" (⌘K)")
+        .help("Ask the AI to edit: \"put the logo in the bottom right of the whole video\" (⌘K)")
         .popover(isPresented: $session.commandBarShown, arrowEdge: .bottom) { CommandBar(session: session) }
     }
 }

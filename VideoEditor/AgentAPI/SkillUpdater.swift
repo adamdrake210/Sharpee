@@ -16,8 +16,8 @@ nonisolated enum SkillUpdater {
         case refused, badReply
         var errorDescription: String? {
             switch self {
-            case .refused: "Claude declined to rewrite the skill."
-            case .badReply: "Claude's answer couldn't be read. Try again."
+            case .refused: "The AI declined to rewrite the skill."
+            case .badReply: "The AI's answer couldn't be read. Try again."
             }
         }
     }

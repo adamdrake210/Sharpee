@@ -29,7 +29,7 @@ struct SelectionPopup: View {
                    help: "Record your screen over these words while they play") { session.recordScreenOverSelection() }
             combos
             divider
-            action("Ask AI", icon: "sparkles", key: "⌘K", help: "Tell Claude what to do with these words") {
+            action("Ask AI", icon: "sparkles", key: "⌘K", help: "Tell the AI what to do with these words") {
                 session.commandBarShown = true
             }
         }
