@@ -85,6 +85,50 @@ import Testing
         #expect(AnimationPlacement(key: "Full screen") == .fullScreen)
         #expect(AnimationPlacement(key: "over") == .over)
         #expect(AnimationPlacement(key: "sideways") == nil)
+        #expect(AnimationPlacement(key: "Full screen + headshot") == .headshot)
+        #expect(AnimationPlacement(key: "side by side, speaker right") == .speakerRight)
+        for p in AnimationPlacement.allCases { #expect(AnimationPlacement(key: p.key) == p) }
+    }
+
+    @Test func sideBySideUsesHalfTheFrameAndCoversItWhileGliding() {
+        let landscape = Canvas.landscape
+        #expect(AnimationPlacement.speakerLeft.pageSize(canvas: landscape) == (960, 1080))
+        #expect(AnimationPlacement.headshot.pageSize(canvas: landscape) == (1920, 1080))
+        #expect(AnimationPlacement.speakerLeft.transform == Transform(x: 0.5, y: 0, scale: 0.5))
+        #expect(AnimationPlacement.speakerRight.transform == Transform(x: 0, y: 0, scale: 0.5))
+        #expect(!AnimationPlacement.speakerLeft.fits(.portrait))
+        #expect(AnimationPlacement.headshot.fits(.portrait))
+        for placement in [AnimationPlacement.speakerLeft, .speakerRight] {
+            for p in stride(from: 0.0, through: 1, by: 0.1) {
+                let s = placement.sideBySide(progress: p)
+                // Speaker box and animation (half the frame wide) leave no gap and nothing outside.
+                let left = min(s.speakerX, s.animationX), right = max(s.speakerX + s.speakerWidth, s.animationX + 0.5)
+                #expect(left <= 1e-9 && right >= 1 - 1e-9)
+                #expect(abs((placement == .speakerLeft ? s.animationX - s.speakerWidth : s.speakerX - (s.animationX + 0.5))) < 1e-9)
+            }
+        }
+        #expect(AnimationPlacement.speakerLeft.sideBySide(progress: 1) == (0, 0.5, 0.5))
+        #expect(AnimationPlacement.speakerRight.sideBySide(progress: 1) == (0.5, 0.5, 0))
+    }
+
+    @Test func theLayoutGlidesInAndOut() {
+        #expect(AnimationPlacement.progress(at: 0, duration: 6) == 0)
+        #expect(AnimationPlacement.progress(at: 0.2, duration: 6) == 0.5)
+        #expect(AnimationPlacement.progress(at: 3, duration: 6) == 1)
+        #expect(AnimationPlacement.progress(at: 6, duration: 6) == 0)
+        // A 1 s animation glides for a quarter second each way.
+        #expect(AnimationPlacement.progress(at: 0.25, duration: 1) == 1)
+    }
+
+    @Test func theHeadshotSitsInTheCornerAndTheAIIsToldToKeepItClear() {
+        let box = AnimationPlacement.headshotBox(canvas: .landscape)
+        #expect(box.size == 432 && box.x == 1920 - 54 - 432 && box.y == 1080 - 54 - 432)
+        let source = AnimationPlacement.headshotSource(canvas: .landscape)
+        #expect(source.size == 810 && source.x == 555 && source.y >= 0)
+        let brief = AnimationBrief(request: "a map", style: .clean, placement: .headshot, width: 1920, height: 1080, duration: 5, words: [])
+        #expect(brief.system.contains("circle 432 px"))
+        let side = AnimationBrief(request: "a map", style: .clean, placement: .speakerLeft, width: 960, height: 1080, duration: 5, words: [])
+        #expect(side.system.contains("right half") && side.system.contains("960×1080"))
     }
 
     @Test func theCostIsEstimatedFromThePriceThenFromHistory() {

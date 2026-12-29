@@ -11,23 +11,106 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
     case over
     /// Fills the frame on its own background; the speaker isn't seen (still heard).
     case fullScreen
+    /// Fills the frame; the speaker shrinks to a round picture in the bottom-right corner.
+    case headshot
+    /// Side by side: the speaker slides to the left half, the animation fills the right half.
+    case speakerLeft
+    /// Side by side: the speaker on the right half, the animation on the left.
+    case speakerRight
 
     public var id: String { rawValue }
     public var name: String {
         switch self {
         case .over: "Over the video"
         case .fullScreen: "Full screen"
+        case .headshot: "Full screen + headshot"
+        case .speakerLeft: "Side by side, speaker left"
+        case .speakerRight: "Side by side, speaker right"
+        }
+    }
+    /// The name the agent API uses ("full screen", "speaker left").
+    public var key: String {
+        switch self {
+        case .over: "over"
+        case .fullScreen: "full screen"
+        case .headshot: "headshot"
+        case .speakerLeft: "speaker left"
+        case .speakerRight: "speaker right"
         }
     }
 
-    /// "over", "full screen", "fullscreen", "full"… (for the agent API).
+    /// "over", "full screen", "fullscreen", "headshot", "speaker left", "side by side right"…
+    /// (for the agent API).
     public init?(key: String) {
         let k = key.lowercased().filter { $0.isLetter }
         switch k {
         case "over", "overlay", "ontop": self = .over
         case "fullscreen", "full", "fullframe": self = .fullScreen
+        case "headshot", "fullscreenheadshot", "fullscreenwithheadshot", "corner", "bubble": self = .headshot
+        case "speakerleft", "sidebysideleft", "sidebysidespeakerleft", "left": self = .speakerLeft
+        case "speakerright", "sidebysideright", "sidebysidespeakerright", "right": self = .speakerRight
         default: return nil
         }
+    }
+
+    /// Whether it puts the speaker beside the animation (each gets half of the frame).
+    public var isSideBySide: Bool { self == .speakerLeft || self == .speakerRight }
+    /// Whether the speaker's picture is moved while it plays (and glides there and back).
+    public var movesSpeaker: Bool { self == .headshot || isSideBySide }
+    /// Side by side needs a landscape frame (stacked layouts for Shorts come later).
+    public func fits(_ canvas: Canvas) -> Bool { !(isSideBySide && canvas.isVertical) }
+
+    /// The page's size in pixels for a frame of `canvas`: half the width side by side.
+    public func pageSize(canvas: Canvas) -> (width: Int, height: Int) {
+        isSideBySide ? (canvas.width / 2, canvas.height) : (canvas.width, canvas.height)
+    }
+
+    /// Where the animation's clip sits once it's in place.
+    public var transform: Transform {
+        switch self {
+        case .speakerLeft: Transform(x: 0.5, y: 0, scale: 0.5)
+        case .speakerRight: Transform(x: 0, y: 0, scale: 0.5)
+        default: Transform(x: 0, y: 0, scale: 1)
+        }
+    }
+
+    /// How long the speaker takes to move into place (and back at the end), seconds.
+    public static let glide = 0.4
+
+    /// How far the layout is in place `t` seconds into an animation lasting `duration`:
+    /// 0 = the plain video, 1 = in place. Eases (smoothstep) over `glide` at both ends; a short
+    /// animation glides for at most a quarter of its length each way.
+    public static func progress(at t: Double, duration: Double) -> Double {
+        let g = min(glide, duration / 4)
+        guard g > 0 else { return 1 }
+        let p = min(1, max(0, min(t, duration - t) / g))
+        return p * p * (3 - 2 * p)
+    }
+
+    /// Side by side at `progress`: the speaker's box (left edge and width, fractions of the
+    /// frame's width) and the animation's left edge. The speaker's box narrows from the whole
+    /// frame to half as the animation slides in beside it, so between them they always cover
+    /// the frame.
+    public func sideBySide(progress p: Double) -> (speakerX: Double, speakerWidth: Double, animationX: Double) {
+        let w = 1 - 0.5 * p
+        return self == .speakerRight ? (1 - w, w, 1 - w - 0.5) : (0, w, w)
+    }
+
+    /// The headshot's circle, in pixels from the top-left of a frame of `canvas`.
+    public static func headshotBox(canvas: Canvas) -> (x: Double, y: Double, size: Double) {
+        let short = Double(min(canvas.width, canvas.height))
+        let size = 0.4 * short, margin = 0.05 * short
+        return (Double(canvas.width) - margin - size, Double(canvas.height) - margin - size, size)
+    }
+
+    /// The part of the speaker's picture shown in the headshot (a square, pixels from the
+    /// top-left): around where a speaker's face usually is, a little above the middle.
+    public static func headshotSource(canvas: Canvas) -> (x: Double, y: Double, size: Double) {
+        let w = Double(canvas.width), h = Double(canvas.height)
+        let size = 0.75 * min(w, h)
+        let x = (w - size) / 2
+        let y = min(h - size, max(0, 0.42 * h - size / 2))
+        return (x, y, size)
     }
 }
 
@@ -185,7 +268,8 @@ public struct AnimationBrief: Sendable {
     public var request: String
     public var style: AnimationStyle
     public var placement: AnimationPlacement
-    /// The page's size in CSS pixels: the video's frame (1920×1080, or 1080×1920 for a Short).
+    /// The page's size in CSS pixels: the video's frame (1920×1080, or 1080×1920 for a Short),
+    /// or half of it side by side (`AnimationPlacement.pageSize`).
     public var width: Int
     public var height: Int
     public var duration: Double
@@ -211,6 +295,7 @@ public struct AnimationBrief: Sendable {
     /// The rules every page must follow (the system prompt).
     public var system: String {
         let d = String(format: "%.2f", duration)
+        let background = style.background.map { "use \($0)" } ?? "use the style's first colour"
         let placementRules: String
         switch placement {
         case .over:
@@ -224,7 +309,24 @@ public struct AnimationBrief: Sendable {
         case .fullScreen:
             placementRules = """
             It fills the WHOLE frame: paint an opaque background over every pixel \
-            (\(style.background.map { "use \($0)" } ?? "use the style's first colour")); the video isn't seen while it plays.
+            (\(background)); the video isn't seen while it plays.
+            """
+        case .headshot:
+            let box = AnimationPlacement.headshotBox(canvas: Canvas(width: width, height: height))
+            placementRules = """
+            It fills the WHOLE frame: paint an opaque background over every pixel \
+            (\(background)). The speaker is shown on top of it as a round picture in the \
+            bottom-right corner: a circle \(Int(box.size)) px across whose box starts at x \(Int(box.x)), \
+            y \(Int(box.y)). Keep that corner empty (nothing important within about 40 px of the circle).
+            """
+        case .speakerLeft, .speakerRight:
+            let side = placement == .speakerLeft ? "left" : "right"
+            let own = placement == .speakerLeft ? "right" : "left"
+            placementRules = """
+            It fills the \(own) half of the frame, beside the speaker (who is in the \(side) half). \
+            The page is that half: paint an opaque background over every pixel (\(background)). \
+            The panel slides in from the \(own) edge at the start, so don't add your own entrance \
+            for the whole panel; start the content after about 0.4 s.
             """
         }
         return """
