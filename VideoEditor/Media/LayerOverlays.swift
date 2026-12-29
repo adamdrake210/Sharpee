@@ -36,6 +36,10 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         var shape: PictureShape? = nil
         /// A slow zoom or pan inside its box over `time` (FX-004).
         var kenBurns: KenBurns? = nil
+        /// An AI animation (ANIM-001): blended the way a web browser blends, on gamma-encoded
+        /// colours, so a see-through panel looks as dark as it was designed (Core Image's own
+        /// blending is in linear light, which makes see-through dark shapes look lighter).
+        var blendsLikeAWebPage = false
     }
 
     /// Back to front.
@@ -94,7 +98,13 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             picture = picture.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY)
                 .concatenating(CGAffineTransform(scaleX: s, y: s))
                 .concatenating(CGAffineTransform(translationX: x, y: y)))
-            result = picture.composited(over: result)
+            if o.blendsLikeAWebPage {
+                let page = picture.applyingFilter("CILinearToSRGBToneCurve")
+                let below = result.applyingFilter("CILinearToSRGBToneCurve")
+                result = page.composited(over: below).applyingFilter("CISRGBToneCurveToLinear")
+            } else {
+                result = picture.composited(over: result)
+            }
         }
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
     }
