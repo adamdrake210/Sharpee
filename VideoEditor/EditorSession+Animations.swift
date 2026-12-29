@@ -53,9 +53,11 @@ extension EditorSession {
     /// tool waits for it; the sheet runs it as a background job).
     @discardableResult
     func makeAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle) async throws -> ItemID {
+        guard placement.fits(video.canvas) else { throw AnimationFailure.doesntFit }
         let span = animationSpan(range)
+        let size = placement.pageSize(canvas: video.canvas)
         // The wait isn't the agent's (see `pausingAgent`); the edit afterwards is.
-        let brief = AnimationBrief(request: request, style: style, placement: placement, width: video.canvas.width, height: video.canvas.height,
+        let brief = AnimationBrief(request: request, style: style, placement: placement, width: size.width, height: size.height,
                            duration: span.duration, words: timedWords(in: TimeRange(span.time, span.time + span.duration)),
                            images: projectImagePaths())
         let made = try await pausingAgent { try await produceAnimation(brief, jobName: request) }
@@ -63,7 +65,7 @@ extension EditorSession {
         var scratch = project
         scratch.sources.append(made.source)
         var item = Item(start: span.start, end: span.end, content: .media(made.source.id, speechLocked: false),
-                        transform: Transform(x: 0, y: 0, scale: 1))
+                        transform: placement.transform)
         item.animation = AnimationInfo(request: request, style: style.name, placement: placement, page: made.page, cost: made.cost)
         var ops: [EditOperation] = [.addSource(made.source)]
         let busy = TimeRange(span.time, span.time + span.duration)
@@ -90,11 +92,13 @@ extension EditorSession {
         }
         let style = style ?? AnimationStyleStore.shared.style(named: info.style) ?? AnimationStyleStore.shared.defaultStyle
         let placement = placement ?? info.placement
+        guard placement.fits(video.canvas) else { throw AnimationFailure.doesntFit }
+        let size = placement.pageSize(canvas: video.canvas)
         let duration = min(times.end - times.start, AnimationBrief.maxDuration)
         // A change edits the page as it is; anything else starts from the request again.
         let previous = change == nil ? nil : packageURL.flatMap { try? String(contentsOf: $0.appending(path: info.page), encoding: .utf8) }
         let brief = AnimationBrief(request: info.request, style: style, placement: placement,
-                                   width: video.canvas.width, height: video.canvas.height, duration: duration,
+                                   width: size.width, height: size.height, duration: duration,
                                    words: timedWords(in: times), images: projectImagePaths(),
                                    previousPage: previous, change: previous == nil ? nil : change)
         let made = try await pausingAgent { try await produceAnimation(brief, jobName: change ?? info.request) }
@@ -102,6 +106,8 @@ extension EditorSession {
         guard var current = video.item(itemID)?.item else { return itemID }
         current.content = .media(made.source.id, speechLocked: false)
         current.animation = AnimationInfo(request: info.request, style: style.name, placement: placement, page: made.page, cost: made.cost)
+        // A new placement puts it where that placement goes (otherwise it stays where it was moved).
+        if placement != info.placement { current.transform = placement.transform }
         let label = change != nil ? "Change animation" : placement != info.placement ? "Animation placement"
             : style.name != info.style ? "Animation style" : "Regenerate animation"
         perform([.addSource(made.source), .updateItem(videoID, current)], label: label)
@@ -109,12 +115,13 @@ extension EditorSession {
     }
 
     enum AnimationFailure: LocalizedError {
-        case noProject, noKey, notAnAnimation, problems([String])
+        case noProject, noKey, notAnAnimation, doesntFit, problems([String])
         var errorDescription: String? {
             switch self {
             case .noProject: "Open or create a project first."
             case .noKey: "Add your \(AIProvider.chosen.name) API key in Settings (⌘,) ▸ API Keys to make animations."
             case .notAnAnimation: "That isn't an AI animation."
+            case .doesntFit: "Side by side needs a landscape video; in a Short use Over, Full screen or Full screen + headshot."
             case .problems(let list): "The animation didn't come out right: " + list.joined(separator: " ")
             }
         }

@@ -32,7 +32,7 @@ struct AnimationSection: View {
                     if busy { ProgressView().controlSize(.small) }
                 }
                 Picker("Placement", selection: Binding(get: { info.placement }, set: { p in remake(placement: p) })) {
-                    ForEach(AnimationPlacement.allCases) { Text($0.name).tag($0) }
+                    ForEach(AnimationPlacement.allCases.filter { $0.fits(session.video.canvas) }) { Text($0.name).tag($0) }
                 }
                 .disabled(busy)
                 Picker("Style", selection: Binding(get: { info.style }, set: { name in

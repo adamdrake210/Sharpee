@@ -262,6 +262,7 @@ public struct Word: Codable, Sendable, Identifiable, Hashable {
 public struct Canvas: Codable, Sendable, Hashable {
     public var width: Int
     public var height: Int
+    public init(width: Int, height: Int) { self.width = width; self.height = height }
     public static let landscape = Canvas(width: 1920, height: 1080)
     public static let portrait = Canvas(width: 1080, height: 1920)
     /// Taller than wide: a vertical video (a Short).

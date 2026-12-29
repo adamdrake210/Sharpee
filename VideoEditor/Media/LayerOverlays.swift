@@ -40,6 +40,9 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         /// colours, so a see-through panel looks as dark as it was designed (Core Image's own
         /// blending is in linear light, which makes see-through dark shapes look lighter).
         var blendsLikeAWebPage = false
+        /// An animation that moves the speaker (headshot or side by side): the scene's picture
+        /// is laid out around it while it plays, gliding there and back.
+        var stage: AnimationPlacement? = nil
     }
 
     /// Back to front.
@@ -57,10 +60,22 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             .map(\.trackID)))
     }
 
+    /// A headshot or side-by-side animation playing at `time`: its placement and how far the
+    /// layout is in place (0 = the plain video, 1 = in place; see `AnimationPlacement.progress`).
+    func stage(at time: CMTime) -> (placement: AnimationPlacement, progress: Double)? {
+        guard let o = overlays.first(where: { $0.stage != nil && $0.time.containsTime(time) }), let placement = o.stage else { return nil }
+        return (placement, Self.progress(of: o, at: time))
+    }
+
+    private static func progress(of o: Overlay, at time: CMTime) -> Double {
+        AnimationPlacement.progress(at: (time - o.time.start).seconds, duration: o.time.duration.seconds)
+    }
+
     /// Draws the overlays on layer `depth` showing at `time` over `image`.
     /// `segmenter`: finds the person live for a blur whose outlines aren't made yet.
+    /// `speaker`: the scene's own picture, drawn as the headshot over a headshot animation.
     func draw(over image: CIImage, at time: CMTime, depth: Int, canvas: CGSize, segmenter: PersonSegmenter,
-              frame: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage {
+              speaker: CIImage? = nil, frame: (CMPersistentTrackID) -> CVPixelBuffer?) -> CIImage {
         var result = image
         for o in overlays where o.depth == depth && o.time.containsTime(time) {
             var picture: CIImage
@@ -93,8 +108,12 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             guard e.width > 0, e.height > 0 else { continue }
             let s = o.transform.scale * canvas.width / e.width
             let w = e.width * s, h = e.height * s
-            let x = o.transform.x * canvas.width
+            var x = o.transform.x * canvas.width
             let y = canvas.height - o.transform.y * canvas.height - h
+            // Side by side: the panel slides in beside the speaker (and out again at the end).
+            if let stage = o.stage, stage.isSideBySide {
+                x = stage.sideBySide(progress: Self.progress(of: o, at: time)).animationX * canvas.width
+            }
             picture = picture.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY)
                 .concatenating(CGAffineTransform(scaleX: s, y: s))
                 .concatenating(CGAffineTransform(translationX: x, y: y)))
@@ -105,8 +124,56 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             } else {
                 result = picture.composited(over: result)
             }
+            if o.stage == .headshot, let speaker {
+                result = Self.headshot(speaker, progress: Self.progress(of: o, at: time), canvas: canvas).composited(over: result)
+            }
         }
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
+    }
+
+    /// The scene's picture beside a side-by-side animation: in a box that narrows from the whole
+    /// frame to one half as `progress` goes from 0 to 1. The speaker keeps their size; the box
+    /// shows the middle of the picture (where a speaker usually is).
+    static func sideBySide(_ speaker: CIImage, _ placement: AnimationPlacement, progress: Double, canvas: CGSize) -> CIImage {
+        let s = placement.sideBySide(progress: progress)
+        let box = CGRect(x: s.speakerX * canvas.width, y: 0, width: s.speakerWidth * canvas.width, height: canvas.height)
+        let shift = (s.speakerX + s.speakerWidth / 2 - 0.5) * canvas.width
+        let black = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: canvas))
+        return speaker.transformed(by: CGAffineTransform(translationX: shift, y: 0)).cropped(to: box).composited(over: black)
+    }
+
+    /// The scene's picture as the headshot over a full-screen animation: from the whole frame
+    /// (`progress` 0) to a circle in the bottom-right corner showing the speaker's face (1).
+    static func headshot(_ speaker: CIImage, progress p: Double, canvas: CGSize) -> CIImage {
+        let c = Canvas(width: Int(canvas.width.rounded()), height: Int(canvas.height.rounded()))
+        let box = AnimationPlacement.headshotBox(canvas: c), source = AnimationPlacement.headshotSource(canvas: c)
+        // The model measures from the top; Core Image's y runs up.
+        func rect(_ x: Double, _ y: Double, _ size: Double) -> CGRect {
+            CGRect(x: x, y: canvas.height - y - size, width: size, height: size)
+        }
+        func mix(_ a: CGRect, _ b: CGRect) -> CGRect {
+            CGRect(x: a.minX + (b.minX - a.minX) * p, y: a.minY + (b.minY - a.minY) * p,
+                   width: a.width + (b.width - a.width) * p, height: a.height + (b.height - a.height) * p)
+        }
+        let full = CGRect(origin: .zero, size: canvas)
+        let to = mix(full, rect(box.x, box.y, box.size))
+        var from = mix(full, rect(source.x, source.y, source.size))
+        // The part shown has the box's shape (both go from the frame's shape to a square).
+        let aspect = to.width / max(1, to.height)
+        if from.width / from.height > aspect {
+            let w = from.height * aspect
+            from = CGRect(x: from.midX - w / 2, y: from.minY, width: w, height: from.height)
+        } else {
+            let h = from.width / aspect
+            from = CGRect(x: from.minX, y: from.midY - h / 2, width: from.width, height: h)
+        }
+        let scale = to.height / max(1, from.height)
+        let picture = speaker.cropped(to: from)
+            .transformed(by: CGAffineTransform(translationX: -from.minX, y: -from.minY)
+                .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+                .concatenating(CGAffineTransform(translationX: to.minX, y: to.minY)))
+        guard p > 0.001 else { return picture }
+        return shaped(picture, PictureShape(corners: 0.5 * p, ring: .init(colour: "#FFFFFF", width: 0.02 * p)))
     }
 
     /// The picture as Ken Burns shows it at a moment: zoomed in on a window of it and moved so

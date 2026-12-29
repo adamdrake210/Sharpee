@@ -114,6 +114,34 @@ import EditorCore
         #expect(item.animation?.placement == .fullScreen)
     }
 
+    @Test func sideBySideIsMadeForHalfTheFrameAndMovesToAHeadshot() async throws {
+        let half = Self.goodPage.replacingOccurrences(of: "width:1920px", with: "width:960px")
+            .replacingOccurrences(of: "1500px", with: "700px")
+        AnimationStub.reset(pages: [half, Self.goodPage])
+        URLProtocol.registerClass(AnimationStub.self)
+        defer { URLProtocol.unregisterClass(AnimationStub.self) }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+
+        let made = try await callToolForObject(s, "make_animation", ["request": "a dot", "start": 1, "end": 3, "placement": "speaker left"])
+        let id = try #require((made["id"] as? String).flatMap { UUID(uuidString: $0) }.map(ItemID.init))
+        let item = try #require(s.video.item(id)?.item)
+        #expect(item.animation?.placement == .speakerLeft)
+        #expect(item.transform == Transform(x: 0.5, y: 0, scale: 0.5))
+        guard case .media(let sourceID, _) = item.content, let source = s.project.source(sourceID) else { Issue.record("no source"); return }
+        #expect(source.pixelWidth == 960 && source.pixelHeight == 1080)
+        #expect(AnimationStub.requests.count == 1)          // the half-width page passed the checks
+        #expect((AnimationStub.requests[0]["system"] as? String)?.contains("right half") == true)
+        // Regression: the inspector offered camera layouts (shape, corner, ring) for animations.
+        #expect(!s.canUseLayout(item))
+
+        try await s.remakeAnimation(id, placement: .headshot)
+        let moved = try #require(s.video.item(id)?.item)
+        #expect(moved.transform == Transform(x: 0, y: 0, scale: 1))
+        #expect((AnimationStub.requests[1]["system"] as? String)?.contains("bottom-right corner") == true)
+    }
+
     @Test func theEstimateFollowsTheAnimationModel() {
         let s = sampleSession()
         let estimate = s.animationCostEstimate()

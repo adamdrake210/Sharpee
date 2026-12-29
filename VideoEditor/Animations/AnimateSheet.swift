@@ -35,10 +35,10 @@ struct AnimateSheet: View {
             TextField("What should it show?", text: $request, prompt: Text("e.g. draw the Charles Bridge, or a bar chart: 2%, 15%, 60%"), axis: .vertical)
                 .lineLimit(3...6)
                 .textFieldStyle(.roundedBorder)
+            // A menu, not a segmented control: five long names don't fit side by side.
             Picker("Placement", selection: $placement) {
-                ForEach(AnimationPlacement.allCases) { Text($0.name).tag($0) }
+                ForEach(AnimationPlacement.allCases.filter { $0.fits(session.video.canvas) }) { Text($0.name).tag($0) }
             }
-            .pickerStyle(.segmented)
             Picker("Style", selection: $styleName) {
                 ForEach(styles) { Text($0.name).tag($0.name) }
             }
