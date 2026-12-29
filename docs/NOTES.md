@@ -1003,3 +1003,45 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
   -AssistantURL … -testAsk … -testAssistantLog …`): two tool calls (get_overview, add_title),
   the results sent back as `tool` messages, and the title in the project. Not yet tried
   against the real OpenAI API (no key here).
+
+## AI animations, slice 1 (2026-12-29)
+
+- **The AI writes a web page; WebKit records it.** HTML/CSS/SVG is what models write best and
+  covers drawings, charts, maps and text. `AnimationRenderer` loads the page in a `WKWebView`
+  in a borderless window parked off screen (at -20000), seeks it to each frame's time and takes
+  a snapshot. 6 s of 1080p renders in about a second.
+- **Seeking, not playing:** every CSS/Web Animation is paused and given `currentTime`
+  (`document.getAnimations()`), SVG gets `pauseAnimations()` + `setCurrentTime(t)`, and a page
+  can define `window.render(t)` for anything scripted. The AI is told not to use
+  `requestAnimationFrame`, timers, `Date.now()` or `performance.now()`, and pages that do are
+  sent back. **Don't wait for requestAnimationFrame**: offscreen it never fires and the render
+  hangs; a snapshot straight after seeking is already up to date.
+- **Transparent snapshots** need `setValue(false, forKey: "drawsBackground")` on the web view
+  (there's no public switch on macOS).
+- **HEVC with alpha** (`AVVideoCodecType.hevcWithAlpha`, `TargetQualityForAlpha` from
+  VideoToolbox) from BGRA buffers marked premultiplied. The compositor asks for 10-bit 4:2:0
+  or BGRA and gets BGRA with the alpha intact for these clips.
+- **Offline:** a `WKContentRuleList` blocks http(s), ws(s) and ftp, and the page may read only
+  inside the project package (`loadFileURL(_:allowingReadAccessTo:)`). Content rules don't
+  support `|` in `url-filter`: one rule per scheme, or the list fails to compile ("Compiling
+  failed"). A non-persistent data store keeps nothing between renders.
+- **Linear vs gamma blending:** Core Image composites in linear light, so a 80%-dark panel
+  drawn by the page came out visibly paler than in a browser (which blends in sRGB). Animation
+  overlays (`Overlay.blendsLikeAWebPage`) are converted to sRGB-encoded values with
+  `CILinearToSRGBToneCurve`, composited, and converted back with `CISRGBToneCurveToLinear`.
+  Other overlays are unchanged.
+- **One retry, no AI self-check:** free checks only (valid HTML, nothing external, no real
+  clock, no media/iframes, nothing wider/taller than the frame, a script error, nothing drawn).
+  On problems the page goes back once with the list; if the retry still has problems but drew
+  something, it's kept with a warning. Seeing it with an AI (a still per second) is a later
+  option.
+- **Agent edits are coalesced** into one undo step, so the test of Change it… + undo calls
+  `remakeAnimation` directly rather than through the agent tool. The minute-long wait runs
+  inside `pausingAgent { }` so the final edit is still labelled with the agent's name.
+- **Cost estimate:** 3k–6k input and 8k–20k output tokens at the Animation model's price at
+  first; after three animations, the average of the last ten (`AnimationCosts`) ×0.75–1.35.
+- Claude Opus 5.6 (`claude-opus-5-6`, $4/$20) and Sonnet 5.6 (`claude-sonnet-5-6`, $2/$10) were
+  added to the model list; the app's default model is still Opus 5.5.
+- Checked live with a stand-in Messages server: `make_animation` over 80–86 s gave a chart over
+  the video, it followed a cut (80.09 → 71.22 s) and came out right in a full export. Not yet
+  tried against the real Claude API.

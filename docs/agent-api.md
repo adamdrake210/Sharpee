@@ -271,7 +271,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 ### `get_overview`
 
-The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). Call this first.
+The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). AI animations have `type: "animation"` and `animation` (`request`, `placement`, `style`). Call this first.
 
 No arguments.
 
@@ -411,6 +411,33 @@ Returns `id`, `start`, `end`, `clip` (its title or tags), `source` (Pixabay / Co
 | `end` | number | yes | When it ends, seconds (keep cut-aways short: 3–6 s) |
 | `query` | string | yes | What the shot should show, 2–5 English words |
 | `start` | number | yes | When it starts, seconds |
+
+### `make_animation`
+
+Makes a short animation (a drawing, diagram, chart, map, list…) over the video from start to end (at most 20 s), in the user's animation style, and puts it on the Animations layer. Another AI writes it as an animated page and the app turns it into a clip, which takes about a minute and costs roughly $0.15–0.45 (the app's AI key and its Animation model). Describe exactly what it should show (the content, labels, numbers, what appears when). `over` draws on a transparent background with the speaker still in view; `full screen` fills the frame on its own background (the speaker is heard, not seen). Use it when the user asks for an animation; don't add them unasked.
+
+Returns `id`, `label`, `start`, `end` and `cost_usd`. Refused without a request, with times outside the video, for less than 1 s, or for an unknown placement or style.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `end` | number | yes | When it ends, seconds (at most 20 s after start) |
+| `placement` | string | no | `over` (default) or `full screen` |
+| `request` | string | yes | What the animation shows, in detail |
+| `start` | number | yes | When it starts, seconds |
+| `style` | string | no | An animation style's name (default: the user's default style) |
+
+### `change_animation`
+
+Changes an AI animation (an item whose overview entry has `animation`): describe the change ("thicker lines", "add a label for 2024") and the AI edits its page; or give a new placement or style to make it again for that. Costs about the same as making one. One undo step.
+
+Returns `id` and `cost_usd`. Refused for an unknown id, an item that isn't an AI animation, or when nothing to change is given.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `change` | string | no | What to change (leave out to only change placement or style) |
+| `id` | string | yes | The animation item's id |
+| `placement` | string | no | A new placement: `over` or `full screen` |
+| `style` | string | no | A new style's name |
 
 ### `add_title`
 

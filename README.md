@@ -701,7 +701,7 @@ Test take: −22.5 LUFS → −14.2 LUFS, true peak −1.4 dBTP, sound still exa
 ## API keys (Settings ▸ API Keys)
 - **Settings (⌘,) ▸ API Keys** lists every key the app uses. **AI provider** picks whose
   models do the AI work (command bar, New Short with AI, skills, markers, subtitle translation,
-  choosing B-roll): **Anthropic** (Claude: Opus, Sonnet or Haiku) or **OpenAI** (any chat model
+  choosing B-roll, animations): **Anthropic** (Claude: Opus, Sonnet or Haiku; animations can use their own model) or **OpenAI** (any chat model
   your key can use, listed from your account; **Refresh** asks again). Only the chosen
   provider's key and model are shown; each provider keeps its own key. With OpenAI, costs
   aren't shown in the app (see your usage on platform.openai.com). **Pixabay** and **Coverr**
@@ -773,6 +773,37 @@ pauses while you type and carries on when you press Return.
   from the project's edit log, so it works for videos edited before this existed too.
 - Settings has three tabs: **General** (library, vocabulary, zoom, loudness), **AI** (editing
   skills, agent API) and **API Keys** (see below).
+
+## AI animations (select words ▸ Animate)
+- Select some words in the transcript and click **Animate** in the popup. Describe what it
+  should show ("draw a rocket taking off, then label the stages", "a bar chart: 2022 12%, 2023
+  30%, 2024 55%"), pick a **placement** and a **style**, and press **Make Animation**.
+- **Over** draws on a transparent background with you still in view; **Full screen** fills the
+  frame on the style's background (you're heard, not seen). Headshot and side-by-side layouts
+  come later.
+- The AI writes the animation as a small web page (HTML, CSS, SVG); Sharpee plays it offscreen
+  and records it frame by frame (30 fps, at the video's size) into a transparent clip kept in
+  the project (`animations/`, with the page next to it). It goes on an **Animations** layer,
+  anchored to the words you selected, so it moves with your cuts; at most 20 s. The AI gets the
+  words' timings, but only syncs to them when that's what you asked for. Animations are offline
+  (no web fonts or pictures from the internet) and silent; pictures already in the project can
+  be used.
+- It takes about a minute; the toolbar's jobs list shows it while it's made. Sharpee checks the
+  page (nothing loaded from the web, no real clock, nothing drawn outside the frame, something
+  actually drawn) and sends it back once to be fixed if not.
+- The sheet shows **what it will likely cost** (e.g. "about $0.17–0.42 with Claude Opus 5.6"),
+  from the model's price at first and then from what your last animations cost. With OpenAI no
+  cost is shown.
+- Select it on the timeline: the inspector shows what was asked, **Change it…** (say what to
+  change and the AI edits its page), **Regenerate**, and **Placement** / **Style** pickers (it's
+  made again). Each is one undo step.
+- **Animation styles** (Settings ▸ AI ▸ Animation styles): name, 1–4 colours, a font, a solid
+  background or transparent, motion (calm, snappy, playful) and notes for the AI ("always
+  hand-drawn lines"). One is the default; "Clean" (black, green and white) is built in. Each
+  style is a Markdown file in `~/Library/Application Support/VideoEditor/Animation Styles`.
+- **Animation model** (Settings ▸ API Keys): which Claude model writes animations, apart from
+  the one for everything else (default: the same). Claude Opus 5.6 is recommended.
+- Agents can make and change animations too (`make_animation`, `change_animation`).
 
 ## Ask Claude (⌘K)
 
