@@ -510,6 +510,13 @@ enum LaunchOptions {
         if defaults.string(forKey: "testBrollSearch") != nil {
             app.session.openBrollSearch(at: Double(defaults.string(forKey: "testBrollSearchAt") ?? ""))
         }
+        // -testAnimate "a bar chart…" -testAnimateAt 80-86 [-testAnimatePlacement "full screen"]
+        // [-testAnimateMake YES]: opens the Animate sheet over those seconds, filled in, and makes
+        // it (with -AssistantURL pointing at a stand-in AI).
+        if defaults.string(forKey: "testAnimate") != nil, let at = defaults.string(forKey: "testAnimateAt") {
+            let t = at.split(separator: "-").compactMap { Double($0) }
+            if t.count == 2 { app.session.animateRequest = AnimateRequest(range: TimeRange(t[0], t[1])) }
+        }
         // -testAudioSearch "whoosh" [-testAudioSearchKind sound] [-testAudioSearchAt 12]
         // [-testAudioSearchPick 0]: opens Insert Music… (or Sound Effect…) there and searches.
         if defaults.string(forKey: "testAudioSearch") != nil {
