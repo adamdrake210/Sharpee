@@ -778,9 +778,12 @@ pauses while you type and carries on when you press Return.
 - Select some words in the transcript and click **Animate** in the popup. Describe what it
   should show ("draw a rocket taking off, then label the stages", "a bar chart: 2022 12%, 2023
   30%, 2024 55%"), pick a **placement** and a **style**, and press **Make Animation**.
-- **Over** draws on a transparent background with you still in view; **Full screen** fills the
-  frame on the style's background (you're heard, not seen). Headshot and side-by-side layouts
-  come later.
+- **Placement:** **Over** draws on a transparent background with you still in view; **Full
+  screen** fills the frame on the style's background (you're heard, not seen); **Full screen +
+  headshot** fills it too, with you in a circle in the bottom-right corner; **Side by side,
+  speaker left / right** puts you in one half and the animation in the other. For the last two
+  you glide into place over 0.4 s at the start and back at the end. Side by side needs a
+  landscape video (in a Short use the others).
 - The AI writes the animation as a small web page (HTML, CSS, SVG); Sharpee plays it offscreen
   and records it frame by frame (30 fps, at the video's size) into a transparent clip kept in
   the project (`animations/`, with the page next to it). It goes on an **Animations** layer,

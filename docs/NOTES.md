@@ -1045,3 +1045,21 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
 - Checked live with a stand-in Messages server: `make_animation` over 80–86 s gave a chart over
   the video, it followed a cut (80.09 → 71.22 s) and came out right in a full export. Not yet
   tried against the real Claude API.
+
+## Headshot and side-by-side animations (2026-12-29)
+
+- **The speaker is moved in the compositor, not by the AI.** The page never sees the video: a
+  headshot page is a full-frame page told where the circle goes (keep that corner clear), and a
+  side-by-side page is made at half the width (`AnimationPlacement.pageSize`) and placed in the
+  other half like any layer item. The compositor lays the scene's picture out around it
+  (`LayerOverlays.Overlay.stage`): side by side, the picture narrows to one half before the
+  layers are drawn (same size, the middle of the frame, which is where a speaker usually
+  is); for a headshot, the scene's picture is drawn again *after* the animation's layer, into
+  the circle. Layers below the animation (B-roll) still draw over the narrowed speaker.
+- **The glide is geometry only** (`AnimationPlacement.progress`, smoothstep over 0.4 s, at most
+  a quarter of the animation each way): the speaker's box and the sliding panel always meet,
+  so nothing behind shows; the headshot goes from the whole frame to the circle, its corners
+  rounding and the ring thickening as it goes.
+- The headshot shows a fixed square a little above the middle of the picture, not a tracked
+  face (the face tracks are made only for Shorts that follow the face).
+- `Canvas` got a public init (the app builds one from the render size).
