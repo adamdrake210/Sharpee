@@ -128,7 +128,11 @@ extension EditorSession {
     /// and gives one more try (with what was wrong) if the checks fail. Shows a job meanwhile.
     private func produceAnimation(_ brief: AnimationBrief, jobName: String) async throws -> MadeAnimation {
         guard let packageURL else { throw AnimationFailure.noProject }
-        guard let key = AssistantClient.testURL != nil ? "test" : APIKeyStore.key else { throw AnimationFailure.noKey }
+        var endpoint: URL?
+        #if DEBUG
+        endpoint = animationEndpoint
+        #endif
+        guard let key = AssistantClient.testURL != nil || endpoint != nil ? "test" : APIKeyStore.key else { throw AnimationFailure.noKey }
         let jobID = UUID()
         let title = "Animation · " + String(jobName.prefix(40))
         makingAnimations[jobID] = AnimationJob(name: title, progress: 0.05)
@@ -136,7 +140,7 @@ extension EditorSession {
         let folder = packageURL.appending(path: "animations")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        let writer = AnimationWriter(apiKey: key)
+        let writer = AnimationWriter(apiKey: key, endpoint: endpoint)
         var brief = brief
         var cost = 0.0
         var triedAgain = false

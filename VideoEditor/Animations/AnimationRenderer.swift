@@ -170,7 +170,8 @@ final class AnimationRenderer: NSObject, WKNavigationDelegate {
         config.userContentController.addUserScript(errors)
         if let rules = try? await WKContentRuleListStore.default().compileContentRuleList(
             forIdentifier: "SharpeeAnimationOffline",
-            encodedContentRuleList: #"[{"trigger":{"url-filter":"^(https?|wss?|ftp):"},"action":{"type":"block"}}]"#) {
+            // (Content rules have no "a|b" in their patterns, hence one rule per scheme.)
+            encodedContentRuleList: #"[{"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}},{"trigger":{"url-filter":"^wss?:"},"action":{"type":"block"}},{"trigger":{"url-filter":"^ftp:"},"action":{"type":"block"}}]"#) {
             config.userContentController.add(rules)
         }
         let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: config)

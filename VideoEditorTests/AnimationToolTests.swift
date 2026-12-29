@@ -1,0 +1,159 @@
+import Foundation
+import Testing
+import EditorCore
+@testable import VideoEditor
+
+/// AI animations (ANIM-001, ANIM-003): the make_animation and change_animation tools, with a
+/// stand-in for the AI (`AnimationStub`) and the real renderer (WebKit → HEVC with alpha).
+@MainActor @Suite(.serialized) struct AnimationToolTests {
+    static let endpoint = URL(string: "https://animation.stub/v1/messages")!
+
+    /// A page that follows the rules: a green dot moving across a dark frame.
+    static let goodPage = """
+        <!DOCTYPE html><html><head><style>
+        html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:#111111}
+        #d{position:absolute;left:100px;top:500px;width:80px;height:80px;border-radius:50%;background:#2ECC40;
+           animation:m 1s linear forwards}
+        @keyframes m{to{transform:translateX(1500px)}}
+        </style></head><body><div id="d"></div></body></html>
+        """
+
+    @Test func makingOneRefusesUnclearRequests() async {
+        let s = sampleSession()
+        #expect(await refusal(s, "make_animation", ["start": 1, "end": 3])?.contains("what the animation should show") == true)
+        #expect(await refusal(s, "make_animation", ["request": "a dot", "start": -1, "end": 3])?.contains("inside the video") == true)
+        #expect(await refusal(s, "make_animation", ["request": "a dot", "start": 2, "end": 2.5])?.contains("at least 1 s") == true)
+        #expect(await refusal(s, "make_animation", ["request": "a dot", "start": 1, "end": 3, "placement": "sideways"])?.contains("full screen") == true)
+        #expect(await refusal(s, "make_animation", ["request": "a dot", "start": 1, "end": 3, "style": "No such style"])?.contains("No animation style") == true)
+    }
+
+    @Test func changingOneRefusesWhatIsntAnAnimation() async throws {
+        let s = sampleSession()
+        #expect(await refusal(s, "change_animation", ["id": UUID().uuidString, "change": "red"])?.contains("Unknown item") == true)
+        let title = try #require(s.video.layers.flatMap(\.items).first { if case .title = $0.content { true } else { false } })
+        #expect(await refusal(s, "change_animation", ["id": title.id.uuid.uuidString, "change": "red"])?.contains("isn't an AI animation") == true)
+    }
+
+    @Test func anAnimationIsWrittenRenderedPlacedAndChanged() async throws {
+        AnimationStub.reset(pages: [Self.goodPage, Self.goodPage.replacingOccurrences(of: "#2ECC40", with: "#FF0000")])
+        URLProtocol.registerClass(AnimationStub.self)
+        defer { URLProtocol.unregisterClass(AnimationStub.self) }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+
+        let made = try await callToolForObject(s, "make_animation", ["request": "a green dot crossing the frame",
+                                                                     "start": 1, "end": 3, "placement": "full screen"])
+        let id = try #require((made["id"] as? String).flatMap { UUID(uuidString: $0) }.map(ItemID.init))
+        let (item, layer) = try #require(s.video.item(id))
+        #expect(layer.name == EditorSession.animationLayerName)
+        let info = try #require(item.animation)
+        #expect(info.placement == .fullScreen)
+        #expect(info.request == "a green dot crossing the frame")
+        #expect(info.style == AnimationStyleStore.shared.defaultStyle.name)
+        guard case .media(let sourceID, _) = item.content, let source = s.project.source(sourceID) else { Issue.record("no source"); return }
+        #expect(source.kind == .clip)
+        #expect(source.pixelWidth == 1920 && source.pixelHeight == 1080)
+        #expect(source.duration > 1)
+        let package = try #require(s.packageURL)
+        #expect(FileManager.default.fileExists(atPath: package.appending(path: info.page).path))
+        #expect(MediaFiles.url(for: source, package: package) != nil)
+        // What the AI was told: the animation model, the full-screen rules, the words and timing.
+        let first = try #require(AnimationStub.requests.first)
+        #expect(first["model"] as? String == AssistantClient.animationModel.rawValue)
+        #expect((first["system"] as? String)?.contains("WHOLE frame") == true)
+        #expect(AnimationStub.userText(first).contains("a green dot crossing the frame"))
+        // The overview shows it as an animation.
+        let overview = try await callToolForObject(s, "get_overview")
+        let items = (overview["layers"] as? [[String: Any]] ?? []).flatMap { $0["items"] as? [[String: Any]] ?? [] }
+        #expect(items.contains { $0["type"] as? String == "animation" })
+
+        // Change it (as from the inspector): the AI gets its page and the note; the item shows the
+        // new video; undo goes back to the first one. (The agent's own edits are one undo step.)
+        try await s.remakeAnimation(id, change: "make the dot red")
+        let changed = try #require(s.video.item(id)?.item)
+        #expect(changed.content != item.content)
+        #expect(changed.animation?.page != info.page)
+        let second = try #require(AnimationStub.requests.last)
+        #expect(AnimationStub.userText(second).contains("make the dot red"))
+        #expect(AnimationStub.userText(second).contains("#2ECC40"))
+        s.undo()
+        #expect(s.video.item(id)?.item.content == item.content)
+    }
+
+    @Test func aPageThatBreaksTheRulesIsSentBackOnce() async throws {
+        let bad = Self.goodPage.replacingOccurrences(of: "</body>", with: "<script>requestAnimationFrame(()=>{})</script></body>")
+        AnimationStub.reset(pages: [bad, Self.goodPage])
+        URLProtocol.registerClass(AnimationStub.self)
+        defer { URLProtocol.unregisterClass(AnimationStub.self) }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+
+        _ = try await callToolForObject(s, "make_animation", ["request": "a dot", "start": 1, "end": 2.5])
+        #expect(AnimationStub.requests.count == 2)
+        let retry = AnimationStub.userText(AnimationStub.requests[1])
+        #expect(retry.contains("real clock"))
+        #expect(retry.contains("requestAnimationFrame"))
+    }
+
+    @Test func changeAnimationAsksForTheChange() async throws {
+        AnimationStub.reset(pages: [Self.goodPage, Self.goodPage])
+        URLProtocol.registerClass(AnimationStub.self)
+        defer { URLProtocol.unregisterClass(AnimationStub.self) }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+        let made = try await callToolForObject(s, "make_animation", ["request": "a dot", "start": 1, "end": 2.5])
+        let id = try #require(made["id"] as? String)
+        #expect(await refusal(s, "change_animation", ["id": id])?.contains("Say what to change") == true)
+        let changed = try await callToolForObject(s, "change_animation", ["id": id, "change": "slower", "placement": "full screen"])
+        #expect(changed["id"] as? String == id)
+        #expect(AnimationStub.userText(AnimationStub.requests[1]).contains("slower"))
+        let item = try #require(UUID(uuidString: id).flatMap { s.video.item(ItemID($0))?.item })
+        #expect(item.animation?.placement == .fullScreen)
+    }
+
+    @Test func theEstimateFollowsTheAnimationModel() {
+        let s = sampleSession()
+        let estimate = s.animationCostEstimate()
+        #expect(estimate?.hasPrefix("about $") == true)
+    }
+}
+
+/// A stand-in for Claude's Messages API that answers each animation request with the next page.
+nonisolated final class AnimationStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var requests: [[String: Any]] = []
+    nonisolated(unsafe) static var pages: [String] = []
+
+    static func reset(pages: [String]) { requests = []; self.pages = pages }
+
+    static func userText(_ body: [String: Any]) -> String {
+        ((body["messages"] as? [[String: Any]])?.first?["content"] as? String) ?? ""
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "animation.stub" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        var data = request.httpBody ?? Data()
+        if data.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 65536)
+            while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; data.append(buffer, count: n) }
+            stream.close()
+        }
+        let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        Self.requests.append(body)
+        let page = Self.pages.isEmpty ? "" : Self.pages.removeFirst()
+        let text = String(data: try! JSONSerialization.data(withJSONObject: ["name": "Green dot", "html": page]), encoding: .utf8)!
+        let answer: [String: Any] = ["content": [["type": "text", "text": text]], "stop_reason": "end_turn",
+                                     "usage": ["input_tokens": 3000, "output_tokens": 9000]]
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: answer))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}

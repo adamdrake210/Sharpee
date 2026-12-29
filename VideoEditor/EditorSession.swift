@@ -93,6 +93,10 @@ final class EditorSession {
     var animateRequest: AnimateRequest?
     /// AI animations being made: what each is called and how far along, for the Jobs list.
     var makingAnimations: [UUID: AnimationJob] = [:]
+    #if DEBUG
+    /// Tests: where animation requests go instead of the AI provider (no key needed).
+    @ObservationIgnored var animationEndpoint: URL?
+    #endif
     /// Music or sound-effect search: where the chosen file goes and what's searched for. Set to
     /// open the sheet; nil when closed.
     var audioSearch: AudioSearchRequest?

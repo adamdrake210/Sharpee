@@ -6,6 +6,8 @@ import EditorCore
 /// model chosen in Settings with Claude, or the chosen OpenAI model.
 nonisolated struct AnimationWriter {
     let apiKey: String
+    /// Where the request goes instead of the provider's API (tests); nil = the API.
+    var endpoint: URL? = nil
     var provider: AIProvider = .chosen
 
     enum Failure: LocalizedError {
@@ -38,7 +40,7 @@ nonisolated struct AnimationWriter {
 
         let data: Data
         do {
-            data = try await AssistantClient(apiKey: apiKey, provider: provider)
+            data = try await AssistantClient(apiKey: apiKey, provider: provider, endpoint: endpoint)
                 .send(try JSONSerialization.data(withJSONObject: body),
                       beta: AssistantClient.fallbackBeta(for: provider, model: claude), timeout: 600)
         } catch AssistantClient.Failure.http(let status, let message) {
