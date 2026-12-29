@@ -71,6 +71,7 @@ struct EditorRootView: View {
             .modifier(VideoPrompts(session: session))
             .modifier(ImageSearchPrompt(session: session))
             .modifier(BrollSearchPrompt(session: session))
+            .modifier(AnimatePrompt(session: session))
             .modifier(AudioSearchPrompt(session: session))
             .onAppear { arrows.start(session) }
             .onDisappear { arrows.stop() }

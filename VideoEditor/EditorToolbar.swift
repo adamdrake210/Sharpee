@@ -213,6 +213,7 @@ struct JobsIndicator: View {
         for (name, p) in session.copyingMedia.sorted(by: { $0.key < $1.key }) { list.append(("Copying off the card · \(name)", p)) }
         if let s = session.savingToLibrary { list.append(("Saving to library · \(s.name)", s.progress)) }
         for (_, p) in session.translating { list.append(("Translating subtitles", p)) }
+        for job in session.makingAnimations.values.sorted(by: { $0.name < $1.name }) { list.append((job.name, job.progress)) }
         for (id, p) in session.transcribing {
             list.append(("Transcribing · \(session.project.source(id)?.name ?? "recording")", p))
         }

@@ -140,6 +140,23 @@ enum AgentTools {
                               "end": number("When it ends, seconds (keep cut-aways short: 3–6 s)")],
                  required: ["query", "start", "end"],
                  status: { "Finding B-roll of \($0["query"] as? String ?? "something")…" }),
+            Tool(name: "make_animation",
+                 description: "Makes a short animation (a drawing, diagram, chart, map, list…) over the video from start to end (at most 20 s), in the user's animation style, and puts it on the Animations layer. Another AI writes it as an animated page and the app turns it into a clip, which takes about a minute and costs roughly $0.15–0.45. Describe exactly what it should show (the content, labels, numbers, what appears when). \"over\" draws on a transparent background with the speaker still in view; \"full screen\" fills the frame on its own background (the speaker is heard, not seen). Use it when the user asks for an animation; don't add them unasked.",
+                 properties: ["request": string("What the animation shows, in detail (e.g. \"draw the Charles Bridge from left to right, then label it\")"),
+                              "start": number("When it starts, seconds"),
+                              "end": number("When it ends, seconds (at most 20 s after start)"),
+                              "placement": ["type": "string", "enum": ["over", "full screen"], "description": "Where it goes (default over)"],
+                              "style": string("An animation style's name (default: the user's default style)")],
+                 required: ["request", "start", "end"],
+                 status: { "Making an animation…  \(($0["request"] as? String ?? "").prefix(40))" }),
+            Tool(name: "change_animation",
+                 description: "Changes an AI animation (an item whose overview entry has \"animation\"): describe the change (\"thicker lines\", \"add a label for 2024\") and the AI edits its page; or give a new placement or style to make it again for that. Costs about the same as making one.",
+                 properties: ["id": string("The animation item's id"),
+                              "change": string("What to change (leave out to only change placement or style)"),
+                              "placement": ["type": "string", "enum": ["over", "full screen"], "description": "A new placement"],
+                              "style": string("A new style's name")],
+                 required: ["id"],
+                 status: { _ in "Changing the animation…" }),
             Tool(name: "add_title",
                  description: "Adds a title (text over the video, a lower third by default) for a stretch of time. Titles also become YouTube chapters.",
                  properties: ["text": string("The title's text (\\n for a new line)"),
@@ -341,6 +358,8 @@ enum AgentTools {
             return "# \(skill.name)\n\(skill.body)"
         case "add_media": return try await addMedia(args, session: s)
         case "add_broll": return try await addBroll(args, session: s)
+        case "make_animation": return try await makeAnimation(args, session: s)
+        case "change_animation": return try await changeAnimation(args, session: s)
         case "add_title": return try addTitle(args, session: s)
         case "update_item": return try updateItem(args, session: s)
         case "delete_items":
@@ -475,6 +494,10 @@ enum AgentTools {
                 }
                 if let v = item.volume { d["volume"] = v }
                 if let c = item.comboName { d["combo"] = c }
+                if let a = item.animation {
+                    d["type"] = "animation"
+                    d["animation"] = ["request": a.request, "placement": a.placement.name.lowercased(), "style": a.style]
+                }
                 return d
              }]
         }
@@ -611,6 +634,60 @@ enum AgentTools {
         s.perform(ops, label: "Add \(source.name)")
         return ["id": item.id.uuid.uuidString, "start": round(start), "end": round(end),
                 "x": round(transform.x), "y": round(transform.y), "scale": round(transform.scale)]
+    }
+
+    private static func makeAnimation(_ args: [String: Any], session s: EditorSession) async throws -> Any {
+        guard let request = (args["request"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !request.isEmpty else {
+            throw Failure("Say what the animation should show.")
+        }
+        let duration = s.resolved.duration
+        guard let start = double(args["start"]), let end = double(args["end"]), start >= 0, start < duration else {
+            throw Failure("Give start and end in seconds, inside the video (0–\(round(duration)) s).")
+        }
+        let stop = min(end, duration, start + AnimationBrief.maxDuration)
+        guard stop - start >= 1 else { throw Failure("An animation needs at least 1 s (end after start).") }
+        let (placement, style) = try animationChoices(args)
+        let id: ItemID
+        do {
+            id = try await s.makeAnimation(request: request, range: TimeRange(start, stop),
+                                          placement: placement ?? .over, style: style ?? AnimationStyleStore.shared.defaultStyle)
+        } catch let e as Failure { throw e } catch { throw Failure(error.localizedDescription) }
+        guard let item = s.video.item(id)?.item, let t = s.resolved.itemTimes[id] else { throw Failure("The animation was made but then removed.") }
+        return ["id": id.uuid.uuidString, "label": TimelineData.label(for: item, project: s.project),
+                "start": round(t.start), "end": round(t.end), "cost_usd": round(item.animation?.cost ?? 0)]
+    }
+
+    private static func changeAnimation(_ args: [String: Any], session s: EditorSession) async throws -> Any {
+        guard let id = (args["id"] as? String).flatMap(itemID), let item = s.video.item(id)?.item else {
+            throw Failure("Unknown item id. Use the ids from get_overview.")
+        }
+        guard item.animation != nil else { throw Failure("That item isn't an AI animation.") }
+        let change = (args["change"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (placement, style) = try animationChoices(args)
+        guard !(change ?? "").isEmpty || placement != nil || style != nil else {
+            throw Failure("Say what to change, or give a new placement or style.")
+        }
+        do {
+            _ = try await s.remakeAnimation(id, change: (change ?? "").isEmpty ? nil : change, placement: placement, style: style)
+        } catch { throw Failure(error.localizedDescription) }
+        return ["id": id.uuid.uuidString, "cost_usd": round(s.video.item(id)?.item.animation?.cost ?? 0)]
+    }
+
+    /// The placement and style named in a tool call (nil = not given).
+    private static func animationChoices(_ args: [String: Any]) throws -> (AnimationPlacement?, AnimationStyle?) {
+        var placement: AnimationPlacement?
+        if let p = args["placement"] as? String {
+            guard let parsed = AnimationPlacement(key: p) else { throw Failure("placement is \"over\" or \"full screen\".") }
+            placement = parsed
+        }
+        var style: AnimationStyle?
+        if let name = args["style"] as? String, !name.isEmpty {
+            guard let found = AnimationStyleStore.shared.style(named: name) else {
+                throw Failure("No animation style called \"\(name)\". The styles are: \(AnimationStyleStore.shared.styles.map(\.name).joined(separator: ", ")).")
+            }
+            style = found
+        }
+        return (placement, style)
     }
 
     private static func addBroll(_ args: [String: Any], session s: EditorSession) async throws -> Any {

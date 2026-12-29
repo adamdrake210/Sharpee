@@ -12,7 +12,9 @@ struct MediaInspector: View {
 
     /// Pictures get green screen and size; sounds only a level.
     private var isVisual: Bool { !layer.kind.isAudio && source?.kind != .audio }
-    private var hasSound: Bool { source?.kind != .image }
+    private var hasSound: Bool { source?.kind != .image && item.animation == nil }
+    /// An AI animation: its own section; no blur, Ken Burns or green screen.
+    private var isAnimation: Bool { item.animation != nil }
 
     private var source: SourceMedia? {
         if case .media(let id, _) = item.content { return session.project.source(id) }
@@ -30,6 +32,7 @@ struct MediaInspector: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(Color(Theme.separatorSubtle)).frame(height: 1) }
             ScrollView {
                 VStack(spacing: 0) {
+                    if item.animation != nil { AnimationSection(session: session, item: item) }
                     // A searched image: who made it and its licence (OVL-009), and the credits copy.
                     if let credit = source?.credit { CreditSection(session: session, credit: credit) }
                     if let source, case .recorded = source.location {
@@ -45,9 +48,9 @@ struct MediaInspector: View {
                     }
                     // A camera over a screen recording: bubble, circle, full frame… (REC-006).
                     if isVisual, session.canUseLayout(item) { LayoutSection(session: session, item: item) }
-                    if isVisual, source?.kind.canBlurBackground == true { blurSection }
-                    if isVisual { kenBurnsSection }
-                    if isVisual {
+                    if isVisual, !isAnimation, source?.kind.canBlurBackground == true { blurSection }
+                    if isVisual, !isAnimation { kenBurnsSection }
+                    if isVisual, !isAnimation {
                     InspectorSection(title: "Green screen") {
                         Toggle("Remove green background", isOn: Binding(get: { item.chromaKey != nil }, set: { on in
                             change(on ? "Remove green background" : "Keep green background") { $0.chromaKey = on ? .green : nil }

@@ -27,6 +27,8 @@ struct SelectionPopup: View {
             }
             action("Record", icon: "rectangle.dashed.badge.record", key: nil,
                    help: "Record your screen over these words while they play") { session.recordScreenOverSelection() }
+            action("Animate", icon: "wand.and.stars", key: nil,
+                   help: "Have the AI make an animation over these words, in your animation style") { session.openAnimate() }
             combos
             divider
             action("Ask AI", icon: "sparkles", key: "⌘K", help: "Tell the AI what to do with these words") {

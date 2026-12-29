@@ -171,20 +171,23 @@ nonisolated struct AssistantClient {
 
     /// The Claude models to choose from (Settings ▸ API Keys ▸ Model).
     enum Model: String, CaseIterable, Identifiable {
+        case opus56 = "claude-opus-5-6", sonnet56 = "claude-sonnet-5-6"
         case opus = "claude-opus-5-5", sonnet = "claude-sonnet-5-5", haiku = "claude-haiku-5-5"
         var id: String { rawValue }
         var name: String {
             switch self {
-            case .opus: "Claude Opus 5.5 (best)"
-            case .sonnet: "Claude Sonnet 5.5 (half the price)"
+            case .opus56: "Claude Opus 5.6 (best)"
+            case .sonnet56: "Claude Sonnet 5.6 (half the price)"
+            case .opus: "Claude Opus 5.5"
+            case .sonnet: "Claude Sonnet 5.5"
             case .haiku: "Claude Haiku 5.5 (cheapest, simpler edits)"
             }
         }
         /// USD per million tokens (input, output), for the costs shown (NFR-007).
         var price: (input: Double, output: Double) {
             switch self {
-            case .opus: (4, 20)
-            case .sonnet: (2, 10)
+            case .opus56, .opus: (4, 20)
+            case .sonnet56, .sonnet: (2, 10)
             case .haiku: (0.1, 0.5)
             }
         }
@@ -207,17 +210,26 @@ nonisolated struct AssistantClient {
     /// the chosen model has that (with `fallbackBeta` as the request's beta header). Claude only.
     static var fallbackFields: [String: Any] { fallbackFields(for: .chosen) }
     static var fallbackBeta: String? { fallbackBeta(for: .chosen) }
-    static func fallbackFields(for provider: AIProvider) -> [String: Any] {
-        provider == .anthropic && chosen.hasFallbacks ? ["fallbacks": "default"] : [:]
+    static func fallbackFields(for provider: AIProvider, model: Model = chosen) -> [String: Any] {
+        provider == .anthropic && model.hasFallbacks ? ["fallbacks": "default"] : [:]
     }
-    static func fallbackBeta(for provider: AIProvider) -> String? {
-        provider == .anthropic && chosen.hasFallbacks ? "server-side-fallback-2026-07-01" : nil
+    static func fallbackBeta(for provider: AIProvider, model: Model = chosen) -> String? {
+        provider == .anthropic && model.hasFallbacks ? "server-side-fallback-2026-07-01" : nil
+    }
+
+    /// The Claude model that makes animations (Settings ▸ API Keys ▸ Animations): its own
+    /// choice, since animations gain most from the strongest model; "" = the main model.
+    static let animationModelKey = "AnimationModel"
+    static var animationModel: Model {
+        UserDefaults.app.string(forKey: animationModelKey).flatMap(Model.init(rawValue:)) ?? chosen
     }
 
     /// What a reply cost in USD, from its `usage`. Cache writes cost 1.25× input, cache reads 0.05×.
     /// 0 with OpenAI: the app doesn't know the prices of every OpenAI model, so no cost is shown.
-    static func cost(_ usage: [String: Any]?, provider: AIProvider = .chosen) -> Double {
+    /// `model`: whose prices (the chosen model unless given).
+    static func cost(_ usage: [String: Any]?, provider: AIProvider = .chosen, model: Model? = nil) -> Double {
         guard let usage, provider == .anthropic else { return 0 }
+        let price = (model ?? chosen).price
         func n(_ k: String) -> Double { (usage[k] as? NSNumber)?.doubleValue ?? 0 }
         let input = n("input_tokens") + 1.25 * n("cache_creation_input_tokens") + 0.05 * n("cache_read_input_tokens")
         return (input * price.input + n("output_tokens") * price.output) / 1_000_000

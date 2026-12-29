@@ -106,6 +106,7 @@ struct SettingsView: View {
             // AI: the editing skills the AI follows (AI-001) and the agent API.
             Form {
                 SkillsSettings()
+                AnimationStylesSettings()
                 AgentAPISettings()
             }
             .formStyle(.grouped)

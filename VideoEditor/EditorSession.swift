@@ -89,6 +89,10 @@ final class EditorSession {
     var imageSearchTime: Double?
     /// B-roll search (Pixabay): where the chosen clip goes. Set to open the sheet; nil when closed.
     var brollSearchTime: Double?
+    /// The Animate sheet (ANIM-001) for these words; nil when it's closed.
+    var animateRequest: AnimateRequest?
+    /// AI animations being made: what each is called and how far along, for the Jobs list.
+    var makingAnimations: [UUID: AnimationJob] = [:]
     /// Music or sound-effect search: where the chosen file goes and what's searched for. Set to
     /// open the sheet; nil when closed.
     var audioSearch: AudioSearchRequest?

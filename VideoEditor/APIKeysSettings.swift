@@ -32,6 +32,7 @@ struct APIKeysSettings: View {
                           read: { APIKeyStore.key(for: .anthropic) }, save: { APIKeyStore.save($0, for: .anthropic) })
                     .id("anthropic")
                 ClaudeModelPicker()
+                AnimationModelPicker()
             }
             APIKeyRow(name: "Pixabay (B-roll)", placeholder: "Pixabay API key",
                       usedFor: "Used by Insert B-roll… (⇧⌘B) to search free stock video. Your key is shown on Pixabay's API page once you're logged in.",
@@ -111,6 +112,24 @@ private struct ClaudeModelPicker: View {
             }
         } footer: {
             Text("The Claude model for every AI feature. Costs shown in the app follow it.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Which Claude model makes animations (`AssistantClient.animationModel`): animations gain
+/// most from the strongest model, so it can differ from the main one.
+private struct AnimationModelPicker: View {
+    @AppStorage(AssistantClient.animationModelKey, store: .app) private var model = ""
+
+    var body: some View {
+        Section {
+            Picker("Animation model", selection: $model) {
+                Text("Same as above").tag("")
+                ForEach(AssistantClient.Model.allCases) { Text($0.name).tag($0.rawValue) }
+            }
+        } footer: {
+            Text("The model that writes animations. They gain most from the best model (Opus 5.6).")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
     }
