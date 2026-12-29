@@ -69,6 +69,8 @@ extension EditorSession {
     /// Whether a layout can be used on this item: a camera (or other video) on a layer, not a
     /// screen recording or an image.
     func canUseLayout(_ item: Item) -> Bool {
+        // An AI animation is placed by its own placement, not a camera layout.
+        guard item.animation == nil else { return false }
         guard case .media(let id, _) = item.content, let source = project.source(id) else { return false }
         return source.kind == .camera || source.kind == .clip
     }
