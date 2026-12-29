@@ -618,6 +618,9 @@ public struct Item: Codable, Sendable, Identifiable, Hashable {
     /// Ken Burns (FX-004) on an image or video on a layer: a slow zoom or pan inside its box,
     /// over the time it shows. nil = still.
     public var kenBurns: KenBurns?
+    /// An AI animation (ANIM-001): what it was made from, so it can be changed or made again.
+    /// Its picture is the video made from the page (`content` is that source). nil = not one.
+    public var animation: AnimationInfo?
 
     public init(start: Anchor, end: Anchor, content: ItemContent,
                 transform: Transform = Transform(), groupID: GroupID? = nil, comboName: String? = nil) {
