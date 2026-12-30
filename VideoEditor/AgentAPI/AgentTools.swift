@@ -147,6 +147,7 @@ enum AgentTools {
                               "end": number("When it ends, seconds (at most 20 s after start)"),
                               "placement": ["type": "string", "enum": AnimationPlacement.allCases.map(\.key), "description": "Where it goes (default over). \"headshot\": full screen with the speaker in a circle in the bottom-right corner. \"speaker left\" / \"speaker right\": side by side, the speaker in that half and the animation in the other (landscape videos only). \"speaker top\" / \"speaker bottom\": stacked, for Shorts."],
                               "style": string("An animation style's name (default: the user's default style)"),
+                              "stock": string("Words for stock photos to use in it (Pixabay, e.g. \"Prague castle\"), fetched first; leave out for drawings, charts and text"),
                               "versions": ["type": "integer", "minimum": 1, "maximum": 3, "description": "How many different versions to make at once for the user to choose from (default 1; 3 costs three times as much). The first is shown; change_animation's version switches."]],
                  required: ["request", "start", "end"],
                  status: { "Making an animation…  \(($0["request"] as? String ?? "").prefix(40))" }),
@@ -660,7 +661,7 @@ enum AgentTools {
         do {
             id = try await s.makeAnimation(request: request, range: TimeRange(start, stop),
                                           placement: placement ?? .over, style: style ?? AnimationStyleStore.shared.defaultStyle,
-                                          versions: versions)
+                                          versions: versions, stock: args["stock"] as? String)
         } catch let e as Failure { throw e } catch { throw Failure(error.localizedDescription) }
         guard let item = s.video.item(id)?.item, let t = s.resolved.itemTimes[id] else { throw Failure("The animation was made but then removed.") }
         return ["id": id.uuid.uuidString, "label": TimelineData.label(for: item, project: s.project),

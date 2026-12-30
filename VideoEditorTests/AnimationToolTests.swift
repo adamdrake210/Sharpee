@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import EditorCore
@@ -216,6 +217,36 @@ import EditorCore
         #expect(item.animation?.currentVersion == 1)
     }
 
+    @Test func stockPicturesAreFetchedForTheAIAndKeptForChanges() async throws {
+        let page = Self.goodPage.replacingOccurrences(of: "<body>", with: #"<body><img src="stock/pixabay-7.png" style="position:absolute;left:0;top:0;width:400px;height:300px;object-fit:cover">"#)
+        AnimationStub.reset(pages: [page, page])
+        URLProtocol.registerClass(AnimationStub.self)
+        URLProtocol.registerClass(PixabayPictureStub.self)
+        UserDefaults.app.set("https://pixabay.stub/api/", forKey: "PixabayImagesURL")
+        defer {
+            URLProtocol.unregisterClass(AnimationStub.self)
+            URLProtocol.unregisterClass(PixabayPictureStub.self)
+            UserDefaults.app.removeObject(forKey: "PixabayImagesURL")
+        }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+
+        let made = try await callToolForObject(s, "make_animation", ["request": "Prague", "start": 1, "end": 3, "stock": "prague castle"])
+        let id = try #require((made["id"] as? String).flatMap { UUID(uuidString: $0) }.map(ItemID.init))
+        let package = try #require(s.packageURL)
+        #expect(FileManager.default.fileExists(atPath: package.appending(path: "animations/stock/pixabay-7.png").path))
+        #expect(PixabayPictureStub.searched == ["prague castle"])
+        let info = try #require(s.video.item(id)?.item.animation)
+        #expect(info.stock?.map(\.path) == ["stock/pixabay-7.png"])
+        #expect(AnimationStub.userText(AnimationStub.requests[0]).contains("stock/pixabay-7.png: castle, prague"))
+        // A change sends the same pictures (no new search).
+        try await s.remakeAnimation(id, change: "bigger photo")
+        #expect(AnimationStub.userText(AnimationStub.requests[1]).contains("stock/pixabay-7.png"))
+        #expect(PixabayPictureStub.searched.count == 1)
+        #expect(s.video.item(id)?.item.animation?.stock == info.stock)
+    }
+
     @Test func theEstimateFollowsTheAnimationModel() {
         let s = sampleSession()
         let estimate = s.animationCostEstimate()
@@ -257,5 +288,31 @@ nonisolated final class AnimationStub: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
+    override func stopLoading() {}
+}
+
+/// A stand-in for Pixabay's picture search: one hit, whose picture is a small PNG.
+nonisolated final class PixabayPictureStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var searched: [String] = []
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "pixabay.stub" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let data: Data
+        if url.path.hasPrefix("/img/") {
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 48, bitsPerSample: 8,
+                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                       bytesPerRow: 0, bitsPerPixel: 0)!
+            data = rep.representation(using: .png, properties: [:])!
+        } else {
+            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
+            Self.searched.append(q)
+            data = Data(#"{"hits":[{"id":7,"tags":"castle, prague","largeImageURL":"https://pixabay.stub/img/7.png","imageWidth":1920,"imageHeight":1280}]}"#.utf8)
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
     override func stopLoading() {}
 }

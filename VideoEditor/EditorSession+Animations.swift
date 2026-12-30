@@ -39,10 +39,12 @@ extension EditorSession {
     }
 
     /// Makes an animation in the background (the Animate sheet); problems show as a message.
-    func startAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle, versions: Int = 1) {
+    func startAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle,
+                        versions: Int = 1, stock: String? = nil) {
         startJob { [weak self] in
             guard let self else { return }
-            do { _ = try await self.makeAnimation(request: request, range: range, placement: placement, style: style, versions: versions) }
+            do { _ = try await self.makeAnimation(request: request, range: range, placement: placement, style: style,
+                                                  versions: versions, stock: stock) }
             catch is CancellationError {}
             catch { self.lastError = error.localizedDescription }
         }
@@ -53,16 +55,24 @@ extension EditorSession {
     /// tool waits for it; the sheet runs it as a background job).
     /// `versions`: how many to make at once (1–3, AI-017), each taking a different approach;
     /// the first is shown and the inspector switches between them.
+    /// `stock`: words to find stock pictures for (Pixabay), fetched first for the AI to use.
     @discardableResult
     func makeAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle,
-                       versions: Int = 1) async throws -> ItemID {
+                       versions: Int = 1, stock: String? = nil) async throws -> ItemID {
         guard placement.fits(video.canvas) else { throw AnimationFailure.doesntFit }
         let span = animationSpan(range)
         let size = placement.pageSize(canvas: video.canvas)
         // The wait isn't the agent's (see `pausingAgent`); the edit afterwards is.
-        let brief = AnimationBrief(request: request, style: style, placement: placement, width: size.width, height: size.height,
+        var brief = AnimationBrief(request: request, style: style, placement: placement, width: size.width, height: size.height,
                            duration: span.duration, words: timedWords(in: TimeRange(span.time, span.time + span.duration)),
                            images: projectImagePaths())
+        let stockWords = stock?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !stockWords.isEmpty {
+            guard let packageURL else { throw AnimationFailure.noProject }
+            brief.stock = try await pausingAgent {
+                try await StockPictures.fetch(stockWords, portrait: video.canvas.isVertical, package: packageURL)
+            }
+        }
         let count = max(1, min(3, versions))
         // Several at once: the AI writes them side by side (the waits overlap, each its own
         // task on the main actor); one that fails doesn't stop the others.
@@ -95,7 +105,8 @@ extension EditorSession {
                         transform: placement.transform)
         item.animation = AnimationInfo(request: request, style: style.name, placement: placement, page: made.page,
                                        cost: madeAll.reduce(0) { $0 + $1.cost },
-                                       versions: madeAll.count > 1 ? madeAll.map { .init(page: $0.page, source: $0.source.id, name: $0.name) } : nil)
+                                       versions: madeAll.count > 1 ? madeAll.map { .init(page: $0.page, source: $0.source.id, name: $0.name) } : nil,
+                                       stock: brief.stock.isEmpty ? nil : brief.stock)
         var ops: [EditOperation] = madeAll.map { .addSource($0.source) }
         let busy = TimeRange(span.time, span.time + span.duration)
         if let layer = video.layers.last(where: { $0.name == Self.animationLayerName && $0.kind == .video
@@ -131,10 +142,11 @@ extension EditorSession {
         let duration = min(times.end - times.start, AnimationBrief.maxDuration)
         // A change edits the page as it is; anything else starts from the request again.
         let previous = change == nil ? nil : packageURL.flatMap { try? String(contentsOf: $0.appending(path: info.page), encoding: .utf8) }
-        let brief = AnimationBrief(request: info.request, style: style, placement: placement,
+        var brief = AnimationBrief(request: info.request, style: style, placement: placement,
                                    width: size.width, height: size.height, duration: duration,
                                    words: timedWords(in: times, of: timing), images: projectImagePaths(),
                                    previousPage: previous, change: previous == nil ? nil : change)
+        brief.stock = info.stock ?? []
         let made = try await pausingAgent { try await produceAnimation(brief, jobName: wanted ?? change ?? info.request) }
         // It may have been deleted while it was being made.
         guard var current = project.video(targetID)?.item(itemID)?.item else { return itemID }
@@ -143,7 +155,7 @@ extension EditorSession {
         var versions = info.versions
         if let i = info.currentVersion { versions?[i] = .init(page: made.page, source: made.source.id, name: made.name) }
         current.animation = AnimationInfo(request: info.request, style: style.name, placement: placement, page: made.page,
-                                          cost: made.cost, versions: versions)
+                                          cost: made.cost, versions: versions, stock: info.stock)
         // A new placement puts it where that placement goes (otherwise it stays where it was moved).
         if placement != info.placement { current.transform = placement.transform }
         let label = wanted ?? (change != nil ? "Change animation" : placement != info.placement ? "Animation placement"

@@ -22,6 +22,7 @@ struct AnimateSheet: View {
     @State private var placement = AnimationPlacement.over
     @State private var styleName = AnimationStyleStore.shared.defaultStyle.name
     @State private var threeVersions = false
+    @State private var stock = ""
     @Environment(\.dismiss) private var dismiss
 
     private var styles: [AnimationStyle] { AnimationStyleStore.shared.styles }
@@ -43,6 +44,9 @@ struct AnimateSheet: View {
             Picker("Style", selection: $styleName) {
                 ForEach(styles) { Text($0.name).tag($0.name) }
             }
+            TextField("Stock pictures", text: $stock, prompt: Text("Stock pictures of… (optional, e.g. Prague castle)"))
+                .textFieldStyle(.roundedBorder)
+                .help("Photos from Pixabay (your Pixabay key) for the animation to use")
             Toggle("Make 3 versions to choose from", isOn: $threeVersions)
                 .help("Three different takes at once; switch between them in the inspector")
             HStack {
@@ -77,7 +81,8 @@ struct AnimateSheet: View {
     private func make() {
         let style = AnimationStyleStore.shared.style(named: styleName) ?? AnimationStyleStore.shared.defaultStyle
         session.startAnimation(request: request.trimmingCharacters(in: .whitespacesAndNewlines), range: range,
-                               placement: placement, style: style, versions: threeVersions ? 3 : 1)
+                               placement: placement, style: style, versions: threeVersions ? 3 : 1,
+                               stock: stock)
         dismiss()
     }
 }
