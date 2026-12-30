@@ -144,6 +144,13 @@ import Testing
         #expect(try! JSONDecoder().decode(AnimationInfo.self, from: Data(old.utf8)).versions == nil)
     }
 
+    @Test func stockPicturesAreListedForTheAI() {
+        var brief = AnimationBrief(request: "Prague at night", style: .clean, placement: .fullScreen, width: 1920, height: 1080, duration: 5, words: [])
+        #expect(!brief.user.contains("Stock photos"))
+        brief.stock = [StockPicture(path: "stock/pixabay-1.jpg", tags: "castle, prague, night", width: 1280, height: 853)]
+        #expect(brief.user.contains("- stock/pixabay-1.jpg: castle, prague, night (1280×853)"))
+    }
+
     @Test func theLayoutGlidesInAndOut() {
         #expect(AnimationPlacement.progress(at: 0, duration: 6) == 0)
         #expect(AnimationPlacement.progress(at: 0.2, duration: 6) == 0.5)

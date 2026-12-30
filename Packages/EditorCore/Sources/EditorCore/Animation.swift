@@ -163,6 +163,9 @@ public struct AnimationInfo: Codable, Sendable, Hashable {
     /// When several versions were made to choose from (AI-017): each one's page and clip, in
     /// order. The item shows the one whose page is `page`. nil = just the one.
     public var versions: [Version]?
+    /// Stock pictures fetched for it (Pixabay), as listed to the AI, so a change or a fresh
+    /// attempt gets the same ones. nil = none.
+    public var stock: [StockPicture]?
 
     /// One of the versions made: its page, its clip, and its label for the timeline.
     public struct Version: Codable, Sendable, Hashable {
@@ -173,13 +176,26 @@ public struct AnimationInfo: Codable, Sendable, Hashable {
     }
 
     public init(request: String, style: String, placement: AnimationPlacement, page: String, cost: Double = 0,
-                versions: [Version]? = nil) {
+                versions: [Version]? = nil, stock: [StockPicture]? = nil) {
         self.request = request; self.style = style; self.placement = placement; self.page = page; self.cost = cost
-        self.versions = versions
+        self.versions = versions; self.stock = stock
     }
 
     /// Which version shows (0-based), if there are several.
     public var currentVersion: Int? { versions?.firstIndex { $0.page == page } }
+}
+
+/// A stock picture an animation may use, downloaded into the project's animations folder.
+public struct StockPicture: Codable, Sendable, Hashable {
+    /// From the page ("stock/pixabay-123.jpg": the page is in the animations folder too).
+    public var path: String
+    /// What it shows, in Pixabay's tags ("castle, prague, night").
+    public var tags: String
+    public var width: Int
+    public var height: Int
+    public init(path: String, tags: String, width: Int, height: Int) {
+        self.path = path; self.tags = tags; self.width = width; self.height = height
+    }
 }
 
 /// A look for animations (ANIM-002): a few colours, a font, a background and how things move,
@@ -325,6 +341,8 @@ public struct AnimationBrief: Sendable {
     public var words: [TimedWord]
     /// Pictures the page may use, by their path relative to the page ("../media/logo512.png").
     public var images: [String]
+    /// Stock pictures fetched for this animation (AI-017).
+    public var stock: [StockPicture] = []
     /// For "Change it…": the page as it is and what to change.
     public var previousPage: String?
     public var change: String?
@@ -451,6 +469,13 @@ public struct AnimationBrief: Sendable {
         }
         if !images.isEmpty {
             parts.append("Pictures you may use (paths relative to the page):\n" + images.map { "- " + $0 }.joined(separator: "\n"))
+        }
+        if !stock.isEmpty {
+            parts.append("""
+            Stock photos fetched for this animation (paths relative to the page, then what they show and their size). \
+            Use one or more where they help tell it (e.g. as a background, a framed photo, or revealed in a shape), \
+            cropped with object-fit: cover; leave out any that don't fit:
+            """ + "\n" + stock.map { "- \($0.path): \($0.tags) (\($0.width)×\($0.height))" }.joined(separator: "\n"))
         }
         if !problems.isEmpty, let previousPage, change == nil {
             parts.append("Your last page had these problems; fix them:\n" + problems.map { "- " + $0 }.joined(separator: "\n"))
