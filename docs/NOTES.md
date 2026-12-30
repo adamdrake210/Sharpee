@@ -1063,3 +1063,26 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
 - The headshot shows a fixed square a little above the middle of the picture, not a tracked
   face (the face tracks are made only for Shorts that follow the face).
 - `Canvas` got a public init (the app builds one from the render size).
+
+## Animations slice 3: Shorts, versions, stock pictures (2026-12-30)
+
+- **`CIImage.settingAlphaOne(in:)` blacked out the frame.** To stop the speaker showing faintly
+  through a "solid" page (HEVC with alpha keeps solid at about 99%, alpha 253), the page was
+  made fully opaque with `settingAlphaOne(in: extent)`. On plain test colours that was fine,
+  but on the decoded frames of a half-height (stacked) page the speaker's half went black in
+  the preview and the export. Compositing the page over a black box its own size does the same
+  job with plain compositing and works. (Found by exporting the Short and reading frames: the
+  test window wouldn't open while the display was asleep, and exports work without one.)
+- **A new Short's animations are remade, not stretched.** `Shorts.make` copies items as they
+  are, so a landscape clip would sit in a vertical frame. `fitAnimations` runs after New Short:
+  each animation whose clip isn't the shape its placement needs there is changed by the AI
+  ("rework the layout for the new size"), one after another, side by side becoming stacked.
+  `remakeAnimation(in:)` works on a video that isn't open (its own `ResolvedVideo`).
+- **Versions run as separate main-actor `Task`s**, not a task group: the region-based
+  isolation checker rejected the group's closures ("pattern … does not understand"). Waiting on
+  each `task.result` inside `withTaskCancellationHandler` passes cancellation on. The AI calls
+  overlap; renders take turns on the main actor.
+- **Stock pictures, not clips:** a page is recorded by seeking it, and a `<video>` inside can't
+  be seeked frame-exactly (and the page checks refuse video elements anyway). Photos come from
+  Pixabay's image API with the B-roll key, `largeImageURL` (≤1280 px), into
+  `animations/stock/`, inside the read access the renderer already gives the page.

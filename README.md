@@ -782,8 +782,18 @@ pauses while you type and carries on when you press Return.
   screen** fills the frame on the style's background (you're heard, not seen); **Full screen +
   headshot** fills it too, with you in a circle in the bottom-right corner; **Side by side,
   speaker left / right** puts you in one half and the animation in the other. For the last two
-  you glide into place over 0.4 s at the start and back at the end. Side by side needs a
-  landscape video (in a Short use the others).
+  you glide into place over 0.4 s at the start and back at the end. In a Short, side by side
+  becomes **Stacked, speaker on top / below**.
+- **Shorts:** when you make a Short from the long video, the animations it brings along are
+  made again for the vertical frame in the background (the AI reworks each one's own page;
+  side by side becomes stacked). Each costs about as much as a change and is its own undo step.
+- **Make 3 versions to choose from** (a tick in the sheet, off by default): three different
+  takes at once, for three times the cost. The first goes on the timeline; the inspector's
+  **Version 1 / 2 / 3** switches between them for free. A change applies to the one showing.
+- **Stock pictures of…** (optional): photos from Pixabay (your Pixabay key, as for B-roll) are
+  downloaded into the project (`animations/stock/`) for the AI to use, e.g. "Prague castle" for
+  a map that zooms into a photo. No credit needed. Video clips can't go inside an animation
+  (it's recorded by stepping through it frame by frame); use B-roll for those.
 - The AI writes the animation as a small web page (HTML, CSS, SVG); Sharpee plays it offscreen
   and records it frame by frame (30 fps, at the video's size) into a transparent clip kept in
   the project (`animations/`, with the page next to it). It goes on an **Animations** layer,

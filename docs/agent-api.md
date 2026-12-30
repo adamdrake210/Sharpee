@@ -271,7 +271,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 ### `get_overview`
 
-The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). AI animations have `type: "animation"` and `animation` (`request`, `placement`, `style`). Call this first.
+The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). AI animations have `type: "animation"` and `animation` (`request`, `placement`, `style`, and `versions` / `version` when several were made). Call this first.
 
 No arguments.
 
@@ -414,23 +414,25 @@ Returns `id`, `start`, `end`, `clip` (its title or tags), `source` (Pixabay / Co
 
 ### `make_animation`
 
-Makes a short animation (a drawing, diagram, chart, map, list…) over the video from start to end (at most 20 s), in the user's animation style, and puts it on the Animations layer. Another AI writes it as an animated page and the app turns it into a clip, which takes about a minute and costs roughly $0.15–0.45 (the app's AI key and its Animation model). Describe exactly what it should show (the content, labels, numbers, what appears when). `over` draws on a transparent background with the speaker still in view; `full screen` fills the frame on its own background (the speaker is heard, not seen); `headshot` is full screen with the speaker in a circle in the bottom-right corner; `speaker left` / `speaker right` puts the speaker in that half and the animation in the other (landscape videos only). Use it when the user asks for an animation; don't add them unasked.
+Makes a short animation (a drawing, diagram, chart, map, list…) over the video from start to end (at most 20 s), in the user's animation style, and puts it on the Animations layer. Another AI writes it as an animated page and the app turns it into a clip, which takes about a minute and costs roughly $0.15–0.45 (the app's AI key and its Animation model). Describe exactly what it should show (the content, labels, numbers, what appears when). `over` draws on a transparent background with the speaker still in view; `full screen` fills the frame on its own background (the speaker is heard, not seen); `headshot` is full screen with the speaker in a circle in the bottom-right corner; `speaker left` / `speaker right` puts the speaker in that half and the animation in the other (landscape videos only); in a Short, `speaker top` / `speaker bottom` stacks them. `versions: 3` makes three different takes to choose from (three times the cost); `stock` fetches Pixabay photos for it to use. Animations in a new Short (create_short) are refitted to it in the background. Use it when the user asks for an animation; don't add them unasked.
 
-Returns `id`, `label`, `start`, `end` and `cost_usd`. Refused without a request, with times outside the video, for less than 1 s, or for an unknown placement or style.
+Returns `id`, `label`, `start`, `end`, `cost_usd` and `versions`. Refused without a request, with times outside the video, for less than 1 s, or for an unknown placement or style.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
 | `end` | number | yes | When it ends, seconds (at most 20 s after start) |
-| `placement` | string | no | `over` (default), `full screen`, `headshot`, `speaker left` or `speaker right` |
+| `placement` | string | no | `over` (default), `full screen`, `headshot`, `speaker left`, `speaker right`, `speaker top` or `speaker bottom` |
 | `request` | string | yes | What the animation shows, in detail |
 | `start` | number | yes | When it starts, seconds |
+| `stock` | string | no | Words for Pixabay stock photos to use in it (e.g. "Prague castle"); leave out for drawings, charts and text |
 | `style` | string | no | An animation style's name (default: the user's default style) |
+| `versions` | integer | no | 1 (default) to 3 different versions to choose from |
 
 ### `change_animation`
 
 Changes an AI animation (an item whose overview entry has `animation`): describe the change ("thicker lines", "add a label for 2024") and the AI edits its page; or give a new placement or style to make it again for that. Costs about the same as making one. One undo step.
 
-Returns `id` and `cost_usd`. Refused for an unknown id, an item that isn't an AI animation, or when nothing to change is given.
+Returns `id` and `cost_usd`; with `version`, `id`, `version` and `label` (switching is free). Refused for an unknown id, an item that isn't an AI animation, a version it doesn't have, or when nothing to change is given.
 
 | Argument | Type | Required | Meaning |
 |---|---|---|---|
@@ -438,6 +440,7 @@ Returns `id` and `cost_usd`. Refused for an unknown id, an item that isn't an AI
 | `id` | string | yes | The animation item's id |
 | `placement` | string | no | A new placement (as for `make_animation`) |
 | `style` | string | no | A new style's name |
+| `version` | integer | no | Show another of the versions made (1–3; get_overview's `animation` lists `versions` and the `version` showing) |
 
 ### `add_title`
 
