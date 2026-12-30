@@ -146,7 +146,8 @@ enum AgentTools {
                               "start": number("When it starts, seconds"),
                               "end": number("When it ends, seconds (at most 20 s after start)"),
                               "placement": ["type": "string", "enum": AnimationPlacement.allCases.map(\.key), "description": "Where it goes (default over). \"headshot\": full screen with the speaker in a circle in the bottom-right corner. \"speaker left\" / \"speaker right\": side by side, the speaker in that half and the animation in the other (landscape videos only). \"speaker top\" / \"speaker bottom\": stacked, for Shorts."],
-                              "style": string("An animation style's name (default: the user's default style)")],
+                              "style": string("An animation style's name (default: the user's default style)"),
+                              "versions": ["type": "integer", "minimum": 1, "maximum": 3, "description": "How many different versions to make at once for the user to choose from (default 1; 3 costs three times as much). The first is shown; change_animation's version switches."]],
                  required: ["request", "start", "end"],
                  status: { "Making an animation…  \(($0["request"] as? String ?? "").prefix(40))" }),
             Tool(name: "change_animation",
@@ -154,7 +155,8 @@ enum AgentTools {
                  properties: ["id": string("The animation item's id"),
                               "change": string("What to change (leave out to only change placement or style)"),
                               "placement": ["type": "string", "enum": AnimationPlacement.allCases.map(\.key), "description": "A new placement"],
-                              "style": string("A new style's name")],
+                              "style": string("A new style's name"),
+                              "version": ["type": "integer", "minimum": 1, "description": "Show another of the versions made (1, 2, 3; its overview entry lists them). Free, nothing is made."]],
                  required: ["id"],
                  status: { _ in "Changing the animation…" }),
             Tool(name: "add_title",
@@ -496,7 +498,12 @@ enum AgentTools {
                 if let c = item.comboName { d["combo"] = c }
                 if let a = item.animation {
                     d["type"] = "animation"
-                    d["animation"] = ["request": a.request, "placement": a.placement.key, "style": a.style]
+                    var entry: [String: Any] = ["request": a.request, "placement": a.placement.key, "style": a.style]
+                    if let versions = a.versions, let i = a.currentVersion {
+                        entry["versions"] = versions.count
+                        entry["version"] = i + 1
+                    }
+                    d["animation"] = entry
                 }
                 return d
              }]
@@ -647,21 +654,31 @@ enum AgentTools {
         let stop = min(end, duration, start + AnimationBrief.maxDuration)
         guard stop - start >= 1 else { throw Failure("An animation needs at least 1 s (end after start).") }
         let (placement, style) = try animationChoices(args)
+        let versions = (args["versions"] as? NSNumber)?.intValue ?? 1
+        guard (1...3).contains(versions) else { throw Failure("versions is 1, 2 or 3.") }
         let id: ItemID
         do {
             id = try await s.makeAnimation(request: request, range: TimeRange(start, stop),
-                                          placement: placement ?? .over, style: style ?? AnimationStyleStore.shared.defaultStyle)
+                                          placement: placement ?? .over, style: style ?? AnimationStyleStore.shared.defaultStyle,
+                                          versions: versions)
         } catch let e as Failure { throw e } catch { throw Failure(error.localizedDescription) }
         guard let item = s.video.item(id)?.item, let t = s.resolved.itemTimes[id] else { throw Failure("The animation was made but then removed.") }
         return ["id": id.uuid.uuidString, "label": TimelineData.label(for: item, project: s.project),
-                "start": round(t.start), "end": round(t.end), "cost_usd": round(item.animation?.cost ?? 0)]
+                "start": round(t.start), "end": round(t.end), "cost_usd": round(item.animation?.cost ?? 0),
+                "versions": item.animation?.versions?.count ?? 1]
     }
 
     private static func changeAnimation(_ args: [String: Any], session s: EditorSession) async throws -> Any {
         guard let id = (args["id"] as? String).flatMap(itemID), let item = s.video.item(id)?.item else {
             throw Failure("Unknown item id. Use the ids from get_overview.")
         }
-        guard item.animation != nil else { throw Failure("That item isn't an AI animation.") }
+        guard let info = item.animation else { throw Failure("That item isn't an AI animation.") }
+        if let number = (args["version"] as? NSNumber)?.intValue {
+            let count = info.versions?.count ?? 1
+            guard (1...count).contains(number) else { throw Failure("This animation has \(count) version\(count == 1 ? "" : "s").") }
+            s.useAnimationVersion(id, number - 1)
+            return ["id": id.uuid.uuidString, "version": number, "label": TimelineData.label(for: s.video.item(id)?.item ?? item, project: s.project)]
+        }
         let change = (args["change"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let (placement, style) = try animationChoices(args)
         guard !(change ?? "").isEmpty || placement != nil || style != nil else {

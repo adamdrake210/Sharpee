@@ -21,6 +21,7 @@ struct AnimateSheet: View {
     @State private var request = ""
     @State private var placement = AnimationPlacement.over
     @State private var styleName = AnimationStyleStore.shared.defaultStyle.name
+    @State private var threeVersions = false
     @Environment(\.dismiss) private var dismiss
 
     private var styles: [AnimationStyle] { AnimationStyleStore.shared.styles }
@@ -42,6 +43,8 @@ struct AnimateSheet: View {
             Picker("Style", selection: $styleName) {
                 ForEach(styles) { Text($0.name).tag($0.name) }
             }
+            Toggle("Make 3 versions to choose from", isOn: $threeVersions)
+                .help("Three different takes at once; switch between them in the inspector")
             HStack {
                 Text(costLine).font(.system(size: 11)).foregroundStyle(.secondary)
                 Spacer()
@@ -67,14 +70,14 @@ struct AnimateSheet: View {
 
     private var costLine: String {
         let model = AIProvider.chosen == .anthropic ? AssistantClient.animationModel.name.components(separatedBy: " (").first ?? "" : ""
-        if let estimate = session.animationCostEstimate() { return "Costs \(estimate) with \(model). Takes about a minute." }
+        if let estimate = session.animationCostEstimate(count: threeVersions ? 3 : 1) { return "Costs \(estimate) with \(model). Takes about a minute." }
         return "Cost shown on your OpenAI account. Takes about a minute."
     }
 
     private func make() {
         let style = AnimationStyleStore.shared.style(named: styleName) ?? AnimationStyleStore.shared.defaultStyle
         session.startAnimation(request: request.trimmingCharacters(in: .whitespacesAndNewlines), range: range,
-                               placement: placement, style: style)
+                               placement: placement, style: style, versions: threeVersions ? 3 : 1)
         dismiss()
     }
 }

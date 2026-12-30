@@ -172,6 +172,50 @@ import EditorCore
         #expect(s.fitAnimations(in: shortID) == nil)
     }
 
+    @Test func threeVersionsAreMadeAndSwitchedBetween() async throws {
+        let pages = ["#2ECC40", "#FF0000", "#0000FF", "#FFFF00"].map { Self.goodPage.replacingOccurrences(of: "#2ECC40", with: $0) }
+        AnimationStub.reset(pages: pages)
+        URLProtocol.registerClass(AnimationStub.self)
+        defer { URLProtocol.unregisterClass(AnimationStub.self) }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+        #expect(await refusal(s, "make_animation", ["request": "a dot", "start": 1, "end": 3, "versions": 4])?.contains("1, 2 or 3") == true)
+
+        let made = try await callToolForObject(s, "make_animation", ["request": "a dot", "start": 1, "end": 3, "versions": 3])
+        #expect(made["versions"] as? Int == 3)
+        let idText = try #require(made["id"] as? String)
+        let id = try #require(UUID(uuidString: idText).map(ItemID.init))
+        // Three requests, each told which version it is.
+        let texts = AnimationStub.requests.map(AnimationStub.userText)
+        #expect(texts.count == 3)
+        for n in 1...3 { #expect(texts.contains { $0.contains("version \(n) of 3") }) }
+        let info = try #require(s.video.item(id)?.item.animation)
+        let versions = try #require(info.versions)
+        #expect(versions.count == 3 && Set(versions.map(\.source)).count == 3)
+        #expect(info.currentVersion == 0)
+        for v in versions { #expect(s.project.source(v.source) != nil) }
+
+        // Switch to the second (free: no request), shown in the overview; then undo.
+        let switched = try await callToolForObject(s, "change_animation", ["id": idText, "version": 2])
+        #expect(switched["version"] as? Int == 2)
+        #expect(AnimationStub.requests.count == 3)
+        var item = try #require(s.video.item(id)?.item)
+        #expect(item.content == .media(versions[1].source, speechLocked: false))
+        let overview = try await callToolForObject(s, "get_overview")
+        let entries = (overview["layers"] as? [[String: Any]] ?? []).flatMap { $0["items"] as? [[String: Any]] ?? [] }
+        let entry = entries.first { $0["id"] as? String == idText }?["animation"] as? [String: Any]
+        #expect(entry?["versions"] as? Int == 3 && entry?["version"] as? Int == 2)
+        #expect(await refusal(s, "change_animation", ["id": idText, "version": 4])?.contains("3 versions") == true)
+
+        // A change applies to the version showing; the others stay.
+        try await s.remakeAnimation(id, change: "bigger")
+        item = try #require(s.video.item(id)?.item)
+        let after = try #require(item.animation?.versions)
+        #expect(after.count == 3 && after[0] == versions[0] && after[2] == versions[2] && after[1] != versions[1])
+        #expect(item.animation?.currentVersion == 1)
+    }
+
     @Test func theEstimateFollowsTheAnimationModel() {
         let s = sampleSession()
         let estimate = s.animationCostEstimate()

@@ -39,10 +39,10 @@ extension EditorSession {
     }
 
     /// Makes an animation in the background (the Animate sheet); problems show as a message.
-    func startAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle) {
+    func startAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle, versions: Int = 1) {
         startJob { [weak self] in
             guard let self else { return }
-            do { _ = try await self.makeAnimation(request: request, range: range, placement: placement, style: style) }
+            do { _ = try await self.makeAnimation(request: request, range: range, placement: placement, style: style, versions: versions) }
             catch is CancellationError {}
             catch { self.lastError = error.localizedDescription }
         }
@@ -51,8 +51,11 @@ extension EditorSession {
     /// Makes an animation of `request` over the words in `range` (at most 20 s) and puts it on
     /// the Animations layer, selected. Returns the new item. Waits until it's done (the agent
     /// tool waits for it; the sheet runs it as a background job).
+    /// `versions`: how many to make at once (1–3, AI-017), each taking a different approach;
+    /// the first is shown and the inspector switches between them.
     @discardableResult
-    func makeAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle) async throws -> ItemID {
+    func makeAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle,
+                       versions: Int = 1) async throws -> ItemID {
         guard placement.fits(video.canvas) else { throw AnimationFailure.doesntFit }
         let span = animationSpan(range)
         let size = placement.pageSize(canvas: video.canvas)
@@ -60,14 +63,40 @@ extension EditorSession {
         let brief = AnimationBrief(request: request, style: style, placement: placement, width: size.width, height: size.height,
                            duration: span.duration, words: timedWords(in: TimeRange(span.time, span.time + span.duration)),
                            images: projectImagePaths())
-        let made = try await pausingAgent { try await produceAnimation(brief, jobName: request) }
+        let count = max(1, min(3, versions))
+        // Several at once: the AI writes them side by side (the waits overlap, each its own
+        // task on the main actor); one that fails doesn't stop the others.
+        let tasks: [Task<MadeAnimation, Error>] = (1...count).map { n in
+            var numbered = brief
+            if count > 1 { numbered.version = (n, count) }
+            let one = numbered
+            let name = count > 1 ? "\(request) (\(n) of \(count))" : request
+            return Task { @MainActor in try await self.produceAnimation(one, jobName: name) }
+        }
+        let results: [Result<MadeAnimation, Error>] = await pausingAgent {
+            await withTaskCancellationHandler {
+                var all: [Result<MadeAnimation, Error>] = []
+                for task in tasks { all.append(await task.result) }
+                return all
+            } onCancel: {
+                for task in tasks { task.cancel() }
+            }
+        }
+        let madeAll = results.compactMap { try? $0.get() }
+        guard let made = madeAll.first else {
+            if case .failure(let error)? = results.first { throw error }
+            throw CancellationError()
+        }
+        if madeAll.count < count {
+            lastError = "\(count - madeAll.count) of the \(count) versions couldn't be made; the others are in the inspector."
+        }
 
-        var scratch = project
-        scratch.sources.append(made.source)
         var item = Item(start: span.start, end: span.end, content: .media(made.source.id, speechLocked: false),
                         transform: placement.transform)
-        item.animation = AnimationInfo(request: request, style: style.name, placement: placement, page: made.page, cost: made.cost)
-        var ops: [EditOperation] = [.addSource(made.source)]
+        item.animation = AnimationInfo(request: request, style: style.name, placement: placement, page: made.page,
+                                       cost: madeAll.reduce(0) { $0 + $1.cost },
+                                       versions: madeAll.count > 1 ? madeAll.map { .init(page: $0.page, source: $0.source.id, name: $0.name) } : nil)
+        var ops: [EditOperation] = madeAll.map { .addSource($0.source) }
         let busy = TimeRange(span.time, span.time + span.duration)
         if let layer = video.layers.last(where: { $0.name == Self.animationLayerName && $0.kind == .video
             && !$0.items.contains { resolved.itemTimes[$0.id]?.overlaps(busy) ?? false } }) {
@@ -110,13 +139,28 @@ extension EditorSession {
         // It may have been deleted while it was being made.
         guard var current = project.video(targetID)?.item(itemID)?.item else { return itemID }
         current.content = .media(made.source.id, speechLocked: false)
-        current.animation = AnimationInfo(request: info.request, style: style.name, placement: placement, page: made.page, cost: made.cost)
+        // With versions, the new page takes the place of the one that was showing.
+        var versions = info.versions
+        if let i = info.currentVersion { versions?[i] = .init(page: made.page, source: made.source.id, name: made.name) }
+        current.animation = AnimationInfo(request: info.request, style: style.name, placement: placement, page: made.page,
+                                          cost: made.cost, versions: versions)
         // A new placement puts it where that placement goes (otherwise it stays where it was moved).
         if placement != info.placement { current.transform = placement.transform }
         let label = wanted ?? (change != nil ? "Change animation" : placement != info.placement ? "Animation placement"
             : style.name != info.style ? "Animation style" : "Regenerate animation")
         perform([.addSource(made.source), .updateItem(targetID, current)], label: label)
         return itemID
+    }
+
+    /// Inspector ▸ Version: shows another of the versions made (`index` from 0). One undo step;
+    /// nothing is made, so it's free.
+    func useAnimationVersion(_ itemID: ItemID, _ index: Int) {
+        guard var item = video.item(itemID)?.item, var info = item.animation, let versions = info.versions,
+              versions.indices.contains(index), info.currentVersion != index else { return }
+        item.content = .media(versions[index].source, speechLocked: false)
+        info.page = versions[index].page
+        item.animation = info
+        perform(.updateItem(videoID, item), label: "Animation version \(index + 1)")
     }
 
     /// A new Short (or any video of another shape) brought animations made for the long video:

@@ -31,6 +31,15 @@ struct AnimationSection: View {
                         .help("A fresh attempt at the same request")
                     if busy { ProgressView().controlSize(.small) }
                 }
+                if let versions = info.versions, versions.count > 1 {
+                    // Switching is free (all of them were made); a change applies to the one showing.
+                    Picker("Version", selection: Binding(get: { info.currentVersion ?? 0 },
+                                                         set: { session.useAnimationVersion(item.id, $0) })) {
+                        ForEach(versions.indices, id: \.self) { Text("\($0 + 1)").tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(busy)
+                }
                 Picker("Placement", selection: Binding(get: { info.placement }, set: { p in remake(placement: p) })) {
                     ForEach(AnimationPlacement.allCases.filter { $0.fits(session.video.canvas) }) { Text($0.name).tag($0) }
                 }
