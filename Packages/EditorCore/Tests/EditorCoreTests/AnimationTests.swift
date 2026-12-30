@@ -98,17 +98,33 @@ import Testing
         #expect(AnimationPlacement.speakerRight.transform == Transform(x: 0, y: 0, scale: 0.5))
         #expect(!AnimationPlacement.speakerLeft.fits(.portrait))
         #expect(AnimationPlacement.headshot.fits(.portrait))
-        for placement in [AnimationPlacement.speakerLeft, .speakerRight] {
+        for placement in [AnimationPlacement.speakerLeft, .speakerRight, .speakerTop, .speakerBottom] {
             for p in stride(from: 0.0, through: 1, by: 0.1) {
-                let s = placement.sideBySide(progress: p)
-                // Speaker box and animation (half the frame wide) leave no gap and nothing outside.
-                let left = min(s.speakerX, s.animationX), right = max(s.speakerX + s.speakerWidth, s.animationX + 0.5)
-                #expect(left <= 1e-9 && right >= 1 - 1e-9)
-                #expect(abs((placement == .speakerLeft ? s.animationX - s.speakerWidth : s.speakerX - (s.animationX + 0.5))) < 1e-9)
+                let s = placement.split(progress: p)
+                // Speaker box and animation (half the frame) leave no gap and nothing outside.
+                let first = min(s.speakerStart, s.animationStart), last = max(s.speakerStart + s.speakerLength, s.animationStart + 0.5)
+                #expect(first <= 1e-9 && last >= 1 - 1e-9)
+                let speakerFirst = placement == .speakerLeft || placement == .speakerTop
+                #expect(abs(speakerFirst ? s.animationStart - s.speakerLength : s.speakerStart - (s.animationStart + 0.5)) < 1e-9)
             }
         }
-        #expect(AnimationPlacement.speakerLeft.sideBySide(progress: 1) == (0, 0.5, 0.5))
-        #expect(AnimationPlacement.speakerRight.sideBySide(progress: 1) == (0.5, 0.5, 0))
+        #expect(AnimationPlacement.speakerLeft.split(progress: 1) == (0, 0.5, 0.5))
+        #expect(AnimationPlacement.speakerRight.split(progress: 1) == (0.5, 0.5, 0))
+    }
+
+    @Test func aShortStacksWhatALandscapeVideoPutsSideBySide() {
+        #expect(AnimationPlacement.speakerTop.pageSize(canvas: .portrait) == (1080, 960))
+        #expect(AnimationPlacement.speakerTop.transform == Transform(x: 0, y: 0.5, scale: 1))
+        #expect(AnimationPlacement.speakerBottom.transform == Transform(x: 0, y: 0, scale: 1))
+        #expect(AnimationPlacement.speakerTop.fits(.portrait) && !AnimationPlacement.speakerTop.fits(.landscape))
+        #expect(AnimationPlacement.speakerLeft.fitted(to: .portrait) == .speakerTop)
+        #expect(AnimationPlacement.speakerRight.fitted(to: .portrait) == .speakerBottom)
+        #expect(AnimationPlacement.speakerBottom.fitted(to: .landscape) == .speakerRight)
+        #expect(AnimationPlacement.headshot.fitted(to: .portrait) == .headshot)
+        #expect(AnimationPlacement.speakerLeft.fitted(to: .landscape) == .speakerLeft)
+        #expect(AnimationPlacement(key: "stacked, speaker on top") == .speakerTop)
+        let brief = AnimationBrief(request: "a map", style: .clean, placement: .speakerTop, width: 1080, height: 960, duration: 5, words: [])
+        #expect(brief.system.contains("bottom half of the frame, below the speaker"))
     }
 
     @Test func theLayoutGlidesInAndOut() {

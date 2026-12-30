@@ -17,6 +17,10 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
     case speakerLeft
     /// Side by side: the speaker on the right half, the animation on the left.
     case speakerRight
+    /// Stacked (a Short): the speaker in the top half, the animation in the bottom half.
+    case speakerTop
+    /// Stacked (a Short): the animation on top, the speaker below.
+    case speakerBottom
 
     public var id: String { rawValue }
     public var name: String {
@@ -26,6 +30,8 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
         case .headshot: "Full screen + headshot"
         case .speakerLeft: "Side by side, speaker left"
         case .speakerRight: "Side by side, speaker right"
+        case .speakerTop: "Stacked, speaker on top"
+        case .speakerBottom: "Stacked, speaker below"
         }
     }
     /// The name the agent API uses ("full screen", "speaker left").
@@ -36,6 +42,8 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
         case .headshot: "headshot"
         case .speakerLeft: "speaker left"
         case .speakerRight: "speaker right"
+        case .speakerTop: "speaker top"
+        case .speakerBottom: "speaker bottom"
         }
     }
 
@@ -49,20 +57,42 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
         case "headshot", "fullscreenheadshot", "fullscreenwithheadshot", "corner", "bubble": self = .headshot
         case "speakerleft", "sidebysideleft", "sidebysidespeakerleft", "left": self = .speakerLeft
         case "speakerright", "sidebysideright", "sidebysidespeakerright", "right": self = .speakerRight
+        case "speakertop", "stackedtop", "stackedspeakerontop", "speakerontop", "speakerabove", "top": self = .speakerTop
+        case "speakerbottom", "stackedbottom", "stackedspeakerbelow", "speakerbelow", "speakeronbottom", "bottom": self = .speakerBottom
         default: return nil
         }
     }
 
-    /// Whether it puts the speaker beside the animation (each gets half of the frame).
+    /// Whether it puts the speaker beside the animation (each gets half of the frame's width).
     public var isSideBySide: Bool { self == .speakerLeft || self == .speakerRight }
+    /// Whether it puts the speaker above or below the animation (half the height each).
+    public var isStacked: Bool { self == .speakerTop || self == .speakerBottom }
+    /// Side by side or stacked: the frame shared between the speaker and the animation.
+    public var isSplit: Bool { isSideBySide || isStacked }
     /// Whether the speaker's picture is moved while it plays (and glides there and back).
-    public var movesSpeaker: Bool { self == .headshot || isSideBySide }
-    /// Side by side needs a landscape frame (stacked layouts for Shorts come later).
-    public func fits(_ canvas: Canvas) -> Bool { !(isSideBySide && canvas.isVertical) }
+    public var movesSpeaker: Bool { self == .headshot || isSplit }
+    /// Side by side needs a landscape frame, stacked a vertical one (a Short).
+    public func fits(_ canvas: Canvas) -> Bool {
+        isSideBySide ? !canvas.isVertical : isStacked ? canvas.isVertical : true
+    }
+    /// The same idea for a frame of another shape: side by side becomes stacked in a Short
+    /// (speaker left → on top) and back.
+    public func fitted(to canvas: Canvas) -> AnimationPlacement {
+        guard !fits(canvas) else { return self }
+        switch self {
+        case .speakerLeft: return .speakerTop
+        case .speakerRight: return .speakerBottom
+        case .speakerTop: return .speakerLeft
+        case .speakerBottom: return .speakerRight
+        default: return self
+        }
+    }
 
-    /// The page's size in pixels for a frame of `canvas`: half the width side by side.
+    /// The page's size in pixels for a frame of `canvas`: half the width side by side, half
+    /// the height stacked.
     public func pageSize(canvas: Canvas) -> (width: Int, height: Int) {
-        isSideBySide ? (canvas.width / 2, canvas.height) : (canvas.width, canvas.height)
+        isSideBySide ? (canvas.width / 2, canvas.height)
+            : isStacked ? (canvas.width, canvas.height / 2) : (canvas.width, canvas.height)
     }
 
     /// Where the animation's clip sits once it's in place.
@@ -70,6 +100,8 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
         switch self {
         case .speakerLeft: Transform(x: 0.5, y: 0, scale: 0.5)
         case .speakerRight: Transform(x: 0, y: 0, scale: 0.5)
+        case .speakerTop: Transform(x: 0, y: 0.5, scale: 1)
+        case .speakerBottom: Transform(x: 0, y: 0, scale: 1)
         default: Transform(x: 0, y: 0, scale: 1)
         }
     }
@@ -87,13 +119,14 @@ public enum AnimationPlacement: String, Codable, Sendable, CaseIterable, Identif
         return p * p * (3 - 2 * p)
     }
 
-    /// Side by side at `progress`: the speaker's box (left edge and width, fractions of the
-    /// frame's width) and the animation's left edge. The speaker's box narrows from the whole
-    /// frame to half as the animation slides in beside it, so between them they always cover
-    /// the frame.
-    public func sideBySide(progress p: Double) -> (speakerX: Double, speakerWidth: Double, animationX: Double) {
-        let w = 1 - 0.5 * p
-        return self == .speakerRight ? (1 - w, w, 1 - w - 0.5) : (0, w, w)
+    /// Side by side or stacked at `progress`, along the split (across for side by side, down
+    /// for stacked, as fractions of the frame): where the speaker's box starts and how long it
+    /// is, and where the animation (half the frame) starts. The speaker's box shrinks from the
+    /// whole frame to half as the animation slides in beside it, so between them they always
+    /// cover the frame.
+    public func split(progress p: Double) -> (speakerStart: Double, speakerLength: Double, animationStart: Double) {
+        let l = 1 - 0.5 * p
+        return self == .speakerRight || self == .speakerBottom ? (1 - l, l, 1 - l - 0.5) : (0, l, l)
     }
 
     /// The headshot's circle, in pixels from the top-left of a frame of `canvas`.
@@ -319,11 +352,15 @@ public struct AnimationBrief: Sendable {
             bottom-right corner: a circle \(Int(box.size)) px across whose box starts at x \(Int(box.x)), \
             y \(Int(box.y)). Keep that corner empty (nothing important within about 40 px of the circle).
             """
-        case .speakerLeft, .speakerRight:
-            let side = placement == .speakerLeft ? "left" : "right"
-            let own = placement == .speakerLeft ? "right" : "left"
+        case .speakerLeft, .speakerRight, .speakerTop, .speakerBottom:
+            let (side, own) = switch placement {
+            case .speakerLeft: ("left", "right")
+            case .speakerRight: ("right", "left")
+            case .speakerTop: ("top", "bottom")
+            default: ("bottom", "top")
+            }
             placementRules = """
-            It fills the \(own) half of the frame, beside the speaker (who is in the \(side) half). \
+            It fills the \(own) half of the frame, \(placement.isStacked ? (own == "top" ? "above" : "below") : "beside") the speaker (who is in the \(side) half). \
             The page is that half: paint an opaque background over every pixel (\(background)). \
             The panel slides in from the \(own) edge at the start, so don't add your own entrance \
             for the whole panel; start the content after about 0.4 s.
