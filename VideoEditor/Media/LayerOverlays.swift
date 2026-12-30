@@ -43,6 +43,10 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         /// An animation that moves the speaker (headshot or side by side): the scene's picture
         /// is laid out around it while it plays, gliding there and back.
         var stage: AnimationPlacement? = nil
+        /// A page that paints every pixel (any placement but Over): shown fully solid. HEVC
+        /// with alpha keeps "solid" at about 99% (alpha 253 of 255), which let a bright picture
+        /// behind show through faintly.
+        var solid = false
     }
 
     /// Back to front.
@@ -100,6 +104,9 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
                 let d = o.time.duration.seconds
                 picture = Self.kenBurns(picture, kenBurns, progress: d > 0 ? (time - o.time.start).seconds / d : 0)
             }
+            // Over black of its own size, so it's fully solid. (Not `settingAlphaOne(in:)`: on the
+            // decoded HEVC frames of a half-height page it blacked out the rest of the frame.)
+            if o.solid { picture = picture.composited(over: CIImage(color: .black).cropped(to: picture.extent)) }
             if let key = o.chromaKey { picture = ChromaKeyFilter.apply(key, to: picture) }
             if let shape = o.shape { picture = Self.shaped(picture, shape) }
             // Scale to its width on the frame, and place its top-left corner (the model's y
@@ -109,10 +116,12 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
             let s = o.transform.scale * canvas.width / e.width
             let w = e.width * s, h = e.height * s
             var x = o.transform.x * canvas.width
-            let y = canvas.height - o.transform.y * canvas.height - h
-            // Side by side: the panel slides in beside the speaker (and out again at the end).
-            if let stage = o.stage, stage.isSideBySide {
-                x = stage.sideBySide(progress: Self.progress(of: o, at: time)).animationX * canvas.width
+            var y = canvas.height - o.transform.y * canvas.height - h
+            // Side by side or stacked: the panel slides in beside the speaker (and out again at
+            // the end).
+            if let stage = o.stage, stage.isSplit {
+                let start = stage.split(progress: Self.progress(of: o, at: time)).animationStart
+                if stage.isStacked { y = canvas.height - start * canvas.height - h } else { x = start * canvas.width }
             }
             picture = picture.transformed(by: CGAffineTransform(translationX: -e.minX, y: -e.minY)
                 .concatenating(CGAffineTransform(scaleX: s, y: s))
@@ -131,15 +140,25 @@ nonisolated final class LayerOverlays: @unchecked Sendable {
         return result.cropped(to: CGRect(origin: .zero, size: canvas))
     }
 
-    /// The scene's picture beside a side-by-side animation: in a box that narrows from the whole
-    /// frame to one half as `progress` goes from 0 to 1. The speaker keeps their size; the box
-    /// shows the middle of the picture (where a speaker usually is).
-    static func sideBySide(_ speaker: CIImage, _ placement: AnimationPlacement, progress: Double, canvas: CGSize) -> CIImage {
-        let s = placement.sideBySide(progress: progress)
-        let box = CGRect(x: s.speakerX * canvas.width, y: 0, width: s.speakerWidth * canvas.width, height: canvas.height)
-        let shift = (s.speakerX + s.speakerWidth / 2 - 0.5) * canvas.width
+    /// The scene's picture beside a side-by-side or stacked animation: in a box that shrinks
+    /// from the whole frame to one half as `progress` goes from 0 to 1. The speaker keeps their
+    /// size; side by side the box shows the middle of the picture, stacked the part a little
+    /// above the middle (where a speaker's face usually is in a vertical video).
+    static func split(_ speaker: CIImage, _ placement: AnimationPlacement, progress: Double, canvas: CGSize) -> CIImage {
+        let s = placement.split(progress: progress)
         let black = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: canvas))
-        return speaker.transformed(by: CGAffineTransform(translationX: shift, y: 0)).cropped(to: box).composited(over: black)
+        // How far to move the picture along the split (a fraction of the frame), keeping the
+        // point of interest in the middle of the box but never uncovering the box.
+        let focus = placement.isStacked ? 0.42 : 0.5
+        let shift = min(s.speakerStart, max(s.speakerStart + s.speakerLength - 1, s.speakerStart + s.speakerLength / 2 - focus))
+        if placement.isStacked {
+            // The model measures down from the top; Core Image's y runs up.
+            let box = CGRect(x: 0, y: canvas.height * (1 - s.speakerStart - s.speakerLength),
+                             width: canvas.width, height: s.speakerLength * canvas.height)
+            return speaker.transformed(by: CGAffineTransform(translationX: 0, y: -shift * canvas.height)).cropped(to: box).composited(over: black)
+        }
+        let box = CGRect(x: s.speakerStart * canvas.width, y: 0, width: s.speakerLength * canvas.width, height: canvas.height)
+        return speaker.transformed(by: CGAffineTransform(translationX: shift * canvas.width, y: 0)).cropped(to: box).composited(over: black)
     }
 
     /// The scene's picture as the headshot over a full-screen animation: from the whole frame

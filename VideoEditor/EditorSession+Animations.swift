@@ -85,33 +85,64 @@ extension EditorSession {
     /// placement or style (made again for it). The item keeps its place; its picture is
     /// replaced in one undo step.
     @discardableResult
+    /// `in`: another video of the project than the open one (a new Short's animations are
+    /// fitted to it in the background, `fitAnimations`).
     func remakeAnimation(_ itemID: ItemID, change: String? = nil, placement: AnimationPlacement? = nil,
-                         style: AnimationStyle? = nil) async throws -> ItemID {
-        guard let item = video.item(itemID)?.item, let info = item.animation, let times = resolved.itemTimes[itemID] else {
+                         style: AnimationStyle? = nil, in otherVideo: VideoID? = nil, label wanted: String? = nil) async throws -> ItemID {
+        let targetID = otherVideo ?? videoID
+        guard let target = project.video(targetID) else { throw AnimationFailure.notAnAnimation }
+        let timing = targetID == videoID ? resolved : ResolvedVideo(project: project, video: target)
+        guard let item = target.item(itemID)?.item, let info = item.animation, let times = timing.itemTimes[itemID] else {
             throw AnimationFailure.notAnAnimation
         }
         let style = style ?? AnimationStyleStore.shared.style(named: info.style) ?? AnimationStyleStore.shared.defaultStyle
         let placement = placement ?? info.placement
-        guard placement.fits(video.canvas) else { throw AnimationFailure.doesntFit }
-        let size = placement.pageSize(canvas: video.canvas)
+        guard placement.fits(target.canvas) else { throw AnimationFailure.doesntFit }
+        let size = placement.pageSize(canvas: target.canvas)
         let duration = min(times.end - times.start, AnimationBrief.maxDuration)
         // A change edits the page as it is; anything else starts from the request again.
         let previous = change == nil ? nil : packageURL.flatMap { try? String(contentsOf: $0.appending(path: info.page), encoding: .utf8) }
         let brief = AnimationBrief(request: info.request, style: style, placement: placement,
                                    width: size.width, height: size.height, duration: duration,
-                                   words: timedWords(in: times), images: projectImagePaths(),
+                                   words: timedWords(in: times, of: timing), images: projectImagePaths(),
                                    previousPage: previous, change: previous == nil ? nil : change)
-        let made = try await pausingAgent { try await produceAnimation(brief, jobName: change ?? info.request) }
+        let made = try await pausingAgent { try await produceAnimation(brief, jobName: wanted ?? change ?? info.request) }
         // It may have been deleted while it was being made.
-        guard var current = video.item(itemID)?.item else { return itemID }
+        guard var current = project.video(targetID)?.item(itemID)?.item else { return itemID }
         current.content = .media(made.source.id, speechLocked: false)
         current.animation = AnimationInfo(request: info.request, style: style.name, placement: placement, page: made.page, cost: made.cost)
         // A new placement puts it where that placement goes (otherwise it stays where it was moved).
         if placement != info.placement { current.transform = placement.transform }
-        let label = change != nil ? "Change animation" : placement != info.placement ? "Animation placement"
-            : style.name != info.style ? "Animation style" : "Regenerate animation"
-        perform([.addSource(made.source), .updateItem(videoID, current)], label: label)
+        let label = wanted ?? (change != nil ? "Change animation" : placement != info.placement ? "Animation placement"
+            : style.name != info.style ? "Animation style" : "Regenerate animation")
+        perform([.addSource(made.source), .updateItem(targetID, current)], label: label)
         return itemID
+    }
+
+    /// A new Short (or any video of another shape) brought animations made for the long video:
+    /// each is made again for its frame in the background, from its own page ("make it fit"),
+    /// side by side becoming stacked. One at a time, each its own undo step. Returns the job.
+    @discardableResult
+    func fitAnimations(in targetID: VideoID) -> Task<Void, Never>? {
+        guard let target = project.video(targetID) else { return nil }
+        let items = target.layers.flatMap(\.items).filter { item in
+            guard let info = item.animation, case .media(let id, _) = item.content, let source = project.source(id) else { return false }
+            // Made for another shape of frame (its clip isn't the shape this placement needs here).
+            let size = info.placement.fitted(to: target.canvas).pageSize(canvas: target.canvas)
+            return abs(Double(source.pixelWidth) / Double(max(1, source.pixelHeight)) - Double(size.width) / Double(size.height)) > 0.02
+        }
+        guard !items.isEmpty else { return nil }
+        let canvas = target.canvas
+        return startJob { [weak self] in
+            for item in items {
+                guard let self, let info = item.animation else { return }
+                let placement = info.placement.fitted(to: canvas)
+                let note = "This animation is now in a \(canvas.isVertical ? "vertical Short" : "video") (\(placement.name.lowercased())). Rework the layout for the new size, keeping the same content, look and timing."
+                do { _ = try await self.remakeAnimation(item.id, change: note, placement: placement, in: targetID, label: "Fit animation to \(target.name)") }
+                catch is CancellationError { return }
+                catch { self.lastError = "An animation couldn't be fitted to \(target.name): \(error.localizedDescription)"; return }
+            }
+        }
     }
 
     enum AnimationFailure: LocalizedError {
@@ -121,7 +152,7 @@ extension EditorSession {
             case .noProject: "Open or create a project first."
             case .noKey: "Add your \(AIProvider.chosen.name) API key in Settings (⌘,) ▸ API Keys to make animations."
             case .notAnAnimation: "That isn't an AI animation."
-            case .doesntFit: "Side by side needs a landscape video; in a Short use Over, Full screen or Full screen + headshot."
+            case .doesntFit: "Side by side is for landscape videos and stacked for Shorts."
             case .problems(let list): "The animation didn't come out right: " + list.joined(separator: " ")
             }
         }
@@ -219,8 +250,9 @@ extension EditorSession {
     }
 
     /// The words spoken in `range`, timed from its start (for beats on words).
-    private func timedWords(in range: TimeRange) -> [AnimationBrief.TimedWord] {
-        resolved.keptWords.compactMap { id in
+    private func timedWords(in range: TimeRange, of timing: ResolvedVideo? = nil) -> [AnimationBrief.TimedWord] {
+        let resolved = timing ?? self.resolved
+        return resolved.keptWords.compactMap { id in
             guard let t = resolved.wordTimes[id], t.start >= range.start - 0.01, t.start < range.end,
                   let word = project.word(id)?.word else { return nil }
             return AnimationBrief.TimedWord(text: word.text, time: max(0, t.start - range.start))

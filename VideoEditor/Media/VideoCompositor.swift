@@ -153,11 +153,11 @@ final class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
         // Videos, images, titles and captions on layers, layer by layer from the back, so a
         // picture on a layer in front of the captions covers them (QUICK-010).
         let layers = instruction?.layers, captions = instruction?.captions
-        // A side-by-side animation moves the speaker into one half; a headshot animation draws
+        // A side-by-side or stacked animation moves the speaker into one half; a headshot animation draws
         // the speaker over itself, in a corner (AI-015).
         let speaker = image
-        if let stage = layers?.stage(at: time), stage.placement.isSideBySide {
-            image = LayerOverlays.sideBySide(image, stage.placement, progress: stage.progress, canvas: canvas)
+        if let stage = layers?.stage(at: time), stage.placement.isSplit {
+            image = LayerOverlays.split(image, stage.placement, progress: stage.progress, canvas: canvas)
         }
         for depth in (layers?.depths ?? []).union(captions?.depths ?? []).sorted() {
             if let layers {

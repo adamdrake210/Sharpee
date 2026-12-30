@@ -62,6 +62,8 @@ extension EditorSession {
         perform(ops, label: "New Short \"\(short.name)\"")
         guard project.video(short.id) != nil else { return nil }
         switchVideo(short.id)
+        // Animations from the long video are made again for the vertical frame (AI-015).
+        fitAnimations(in: short.id)
         return short.id
     }
 

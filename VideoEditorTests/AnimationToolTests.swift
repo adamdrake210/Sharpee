@@ -142,6 +142,36 @@ import EditorCore
         #expect((AnimationStub.requests[1]["system"] as? String)?.contains("bottom-right corner") == true)
     }
 
+    @Test func aNewShortRefitsItsAnimationsStacked() async throws {
+        let half = Self.goodPage.replacingOccurrences(of: "width:1920px", with: "width:960px")
+            .replacingOccurrences(of: "1500px", with: "700px")
+        let stacked = Self.goodPage.replacingOccurrences(of: "width:1920px;height:1080px", with: "width:1080px;height:960px")
+            .replacingOccurrences(of: "1500px", with: "800px").replacingOccurrences(of: "top:500px", with: "top:400px")
+        AnimationStub.reset(pages: [half, stacked])
+        URLProtocol.registerClass(AnimationStub.self)
+        defer { URLProtocol.unregisterClass(AnimationStub.self) }
+        let s = try savedSession(SampleProject.make().project)
+        defer { removeProject(s) }
+        s.animationEndpoint = Self.endpoint
+
+        _ = try await callToolForObject(s, "make_animation", ["request": "a dot", "start": 1, "end": 3, "placement": "speaker left"])
+        let shortID = try #require(s.newShort(ranges: [TimeRange(0, 5)]))
+        // The Short got a copy, made again for its frame in the background.
+        func copy() -> Item? { s.project.video(shortID)?.layers.flatMap(\.items).first { $0.animation != nil } }
+        for _ in 0..<200 where copy()?.animation?.placement != .speakerTop { try await Task.sleep(for: .milliseconds(100)) }
+        let item = try #require(copy())
+        #expect(item.animation?.placement == .speakerTop)
+        #expect(item.transform == Transform(x: 0, y: 0.5, scale: 1))
+        guard case .media(let sourceID, _) = item.content, let source = s.project.source(sourceID) else { Issue.record("no source"); return }
+        #expect(source.pixelWidth == 1080 && source.pixelHeight == 960)
+        let refit = try #require(AnimationStub.requests.last)
+        #expect(AnimationStub.userText(refit).contains("vertical Short"))
+        #expect(AnimationStub.userText(refit).contains("width:960px"))           // its own page, to rework
+        #expect((refit["system"] as? String)?.contains("below the speaker") == true)
+        // Making a Short again from a Short (same shape) doesn't remake anything.
+        #expect(s.fitAnimations(in: shortID) == nil)
+    }
+
     @Test func theEstimateFollowsTheAnimationModel() {
         let s = sampleSession()
         let estimate = s.animationCostEstimate()
