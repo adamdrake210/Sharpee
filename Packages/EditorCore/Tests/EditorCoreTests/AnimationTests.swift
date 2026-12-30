@@ -127,6 +127,23 @@ import Testing
         #expect(brief.system.contains("bottom half of the frame, below the speaker"))
     }
 
+    @Test func versionsTakeDifferentApproachesAndTheShownOneIsKnown() {
+        var brief = AnimationBrief(request: "a map", style: .clean, placement: .over, width: 1920, height: 1080, duration: 5, words: [])
+        #expect(!brief.user.contains("version"))
+        brief.version = (2, 3)
+        #expect(brief.user.contains("version 2 of 3") && brief.user.contains("different approach"))
+        let a = SourceID(), b = SourceID()
+        var info = AnimationInfo(request: "a map", style: "Clean", placement: .over, page: "animations/B.html",
+                                 versions: [.init(page: "animations/A.html", source: a, name: "A"),
+                                            .init(page: "animations/B.html", source: b, name: "B")])
+        #expect(info.currentVersion == 1)
+        info.versions = nil
+        #expect(info.currentVersion == nil)
+        // Older files (no versions) still read.
+        let old = #"{"request":"a","style":"Clean","placement":"over","page":"p.html","cost":0}"#
+        #expect(try! JSONDecoder().decode(AnimationInfo.self, from: Data(old.utf8)).versions == nil)
+    }
+
     @Test func theLayoutGlidesInAndOut() {
         #expect(AnimationPlacement.progress(at: 0, duration: 6) == 0)
         #expect(AnimationPlacement.progress(at: 0.2, duration: 6) == 0.5)

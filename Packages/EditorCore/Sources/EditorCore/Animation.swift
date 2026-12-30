@@ -160,10 +160,26 @@ public struct AnimationInfo: Codable, Sendable, Hashable {
     public var page: String
     /// What it cost to make (USD, the latest request and any fix), 0 when unknown.
     public var cost: Double
+    /// When several versions were made to choose from (AI-017): each one's page and clip, in
+    /// order. The item shows the one whose page is `page`. nil = just the one.
+    public var versions: [Version]?
 
-    public init(request: String, style: String, placement: AnimationPlacement, page: String, cost: Double = 0) {
-        self.request = request; self.style = style; self.placement = placement; self.page = page; self.cost = cost
+    /// One of the versions made: its page, its clip, and its label for the timeline.
+    public struct Version: Codable, Sendable, Hashable {
+        public var page: String
+        public var source: SourceID
+        public var name: String
+        public init(page: String, source: SourceID, name: String) { self.page = page; self.source = source; self.name = name }
     }
+
+    public init(request: String, style: String, placement: AnimationPlacement, page: String, cost: Double = 0,
+                versions: [Version]? = nil) {
+        self.request = request; self.style = style; self.placement = placement; self.page = page; self.cost = cost
+        self.versions = versions
+    }
+
+    /// Which version shows (0-based), if there are several.
+    public var currentVersion: Int? { versions?.firstIndex { $0.page == page } }
 }
 
 /// A look for animations (ANIM-002): a few colours, a font, a background and how things move,
@@ -314,6 +330,9 @@ public struct AnimationBrief: Sendable {
     public var change: String?
     /// For a second try after the checks failed: what was wrong.
     public var problems: [String] = []
+    /// When several versions are made at once (AI-017): which one this is and how many, so
+    /// each takes a different approach.
+    public var version: (number: Int, of: Int)?
 
     public init(request: String, style: AnimationStyle, placement: AnimationPlacement, width: Int, height: Int,
                 duration: Double, words: [TimedWord], images: [String] = [], previousPage: String? = nil, change: String? = nil) {
@@ -413,6 +432,12 @@ public struct AnimationBrief: Sendable {
             parts.append("The current page:\n\(previousPage)")
         } else {
             parts.append("Make an animation of: \(request)")
+            if let version, version.of > 1 {
+                let approach = ["the most straightforward way to show it",
+                                "a clearly different approach from the obvious one (another layout, metaphor or way of building it up)",
+                                "a bold, surprising take (still clear and in the style)"]
+                parts.append("This is version \(version.number) of \(version.of), made side by side for the user to choose from: use \(approach[min(version.number - 1, approach.count - 1)]).")
+            }
         }
         parts.append(String(format: "Size: %d×%d. Length: %.2f s. Placement: %@.", width, height, duration, placement.name.lowercased()))
         if !words.isEmpty {
