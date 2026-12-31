@@ -517,6 +517,10 @@ enum LaunchOptions {
             let t = at.split(separator: "-").compactMap { Double($0) }
             if t.count == 2 { app.session.animateRequest = AnimateRequest(range: TimeRange(t[0], t[1])) }
         }
+        // -testAnimationPlan "mostly full screen" [-testAnimationPlanMake YES]: opens Plan
+        // Animations, asks for a plan with that guidance, and makes it once it's back (with
+        // -AssistantURL pointing at a stand-in AI).
+        if defaults.string(forKey: "testAnimationPlan") != nil { app.session.openAnimationPlan() }
         // -testAudioSearch "whoosh" [-testAudioSearchKind sound] [-testAudioSearchAt 12]
         // [-testAudioSearchPick 0]: opens Insert Music… (or Sound Effect…) there and searches.
         if defaults.string(forKey: "testAudioSearch") != nil {

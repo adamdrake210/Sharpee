@@ -816,7 +816,22 @@ pauses while you type and carries on when you press Return.
   style is a Markdown file in `~/Library/Application Support/VideoEditor/Animation Styles`.
 - **Animation model** (Settings ▸ API Keys): which Claude model writes animations, apart from
   the one for everything else (default: the same). Claude Opus 5.6 is recommended.
-- Agents can make and change animations too (`make_animation`, `change_animation`).
+- **A whole video at once: Insert ▸ Plan Animations…** Say what you'd like ("mostly full
+  screen, about 8, a map whenever a place comes up") and press **Suggest**. The AI reads the
+  whole transcript, plus your markers still to do (drop markers like "full: map of Prague"
+  while watching), and suggests animations: where each goes, its placement and what it shows.
+  Change the words, the placement or the stock pictures, untick or remove rows, click a time to
+  go there, then **Make**. They're made three at a time in the background, each its own undo
+  step, and a row from a marker marks it done. Asking for a plan costs a few cents; the sheet
+  shows the total for the animations before you make them. Closing it keeps the plan.
+- **A style for each project:** pick it at the top of Plan Animations, or tick "Use … for every
+  animation in this project" in the Animate sheet. Projects without one use the default.
+- **Style from a picture:** in the style editor, **From a Picture…**, **Paste Picture**, or drop a
+  screenshot of your app, website or thumbnail on it. The AI fills in the colours, a font you
+  have installed, the background, the motion and notes; check them and Save (about a cent).
+- Agents can make and change animations too (`make_animation`, `change_animation`), plan them
+  (`plan_animations`, which opens the plan for you to check) and set the project's style
+  (`set_animation_style`).
 
 ## Ask Claude (⌘K)
 

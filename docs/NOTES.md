@@ -1086,3 +1086,38 @@ Preparing to open-source Sharpee: the code assumed one speaker who talks English
   be seeked frame-exactly (and the page checks refuse video elements anyway). Photos come from
   Pixabay's image API with the B-roll key, `largeImageURL` (≤1280 px), into
   `animations/stock/`, inside the read access the renderer already gives the page.
+
+## Animation plans, project styles, style from a picture (2026-12-31)
+
+- **The plan asks for times, then snaps them to words.** The AI reads the transcript as short
+  timed lines ("[83.2–87.9] …", broken at pauses and sentence ends) and answers with seconds.
+  Words are what animations anchor to, so each row is snapped to the words it covers and keeps
+  their ids; when it's made, its time comes from those words, so cuts made in between move it
+  (and a row whose words were cut is reported, not made). Overlaps, rows under 2 s and markers
+  used twice are tidied away in `AnimationPlan.parse`.
+- **Plans use the main model; animations keep the animation model.** Planning reads a lot (the
+  whole transcript) and writes little, so the cheaper default model is fine; it's about $0.05
+  for a 10-minute video with Opus.
+- **Three at a time, by workers on the main actor.** `makePlannedAnimations` starts three
+  main-actor tasks that each take the next row from a small main-actor queue, so the AI calls
+  and renders overlap without a task group (which the region checker rejected before, see
+  slice 3). Each animation is its own undo step; the marker it came from is marked done in
+  that same step (`makeAnimation(marker:)`).
+- **The plan lives on the session, not in the project.** It's a draft to check, so it isn't
+  saved or undone; closing the sheet keeps it until the project closes or it's made or discarded.
+- **A project's style is stored by name** (`Project.animationStyle`), like the default. If the
+  style file is deleted or renamed, the project falls back to the default rather than failing.
+- **Style from a picture sends a PNG at most 1,500 px** on its long side with the list of
+  installed font families (the hidden "." ones left out), so the font it picks is one the
+  renderer has; an unknown one becomes the closest name or Clean's.
+- **App tests read the user's real animation styles.** `UserDefaults.app` under tests pointed
+  projects, library and skills at a temporary folder but not the styles, so the store read (and
+  could have created) `~/Library/Application Support/VideoEditor/Animation Styles`. It now gets
+  `AnimationStylesFolder` in the test folder too.
+- **Two suites sharing one URLProtocol stand-in must not run side by side.** The plan tests
+  first ran in parallel with the animation tests and took each other's canned answers; they're
+  nested in `AnimationToolTests` (serialized) now.
+- **The test copy's window doesn't show** (as before), and SwiftUI doesn't run a sheet's
+  `onAppear` without one, so `-testAnimationPlan` only works with a visible window; the live
+  check used `plan_animations` over the agent API instead.
+

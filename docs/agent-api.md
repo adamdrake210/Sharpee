@@ -196,6 +196,11 @@ The user writes **skills**: Markdown notes on how they want particular kinds of 
 **Look first.** `get_overview` → `get_transcript` (or a stretch of it) → `list_library` if
 you need media, combos or styles → `list_skills` / `read_skill`.
 
+**Animations through a whole video.** Call `plan_animations` with what the user asked for
+("mostly full screen, about 8"); the plan opens for them to check and make. Don't make many
+with `make_animation` one after another: each takes about a minute, and the user can't see
+the plan first. If they want another look for this project, `set_animation_style` first.
+
 **Make a Short from the long-form.** Read the long-form's transcript (`get_transcript`,
 `video: "<long-form name>"` if a Short is open). Pick whole sentences, and optionally a strong
 line from later as a hook. Then call `create_short` with `stretches` as word numbers in play
@@ -271,7 +276,7 @@ numbers come from `get_transcript`; item ids from `get_overview`.
 
 ### `get_overview`
 
-The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). AI animations have `type: "animation"` and `animation` (`request`, `placement`, `style`, and `versions` / `version` when several were made). Call this first.
+The open project: video length, canvas, playhead, what the user has selected, the scenes, and every layer with its items (id, kind, label, start/end in seconds, position). AI animations have `type: "animation"` and `animation` (`request`, `placement`, `style`, and `versions` / `version` when several were made); `animation_style` is the style this project's animations use and `animation_styles` lists the user's styles. Call this first.
 
 No arguments.
 
@@ -427,6 +432,26 @@ Returns `id`, `label`, `start`, `end`, `cost_usd` and `versions`. Refused withou
 | `stock` | string | no | Words for Pixabay stock photos to use in it (e.g. "Prague castle"); leave out for drawings, charts and text |
 | `style` | string | no | An animation style's name (default: the user's default style) |
 | `versions` | integer | no | 1 (default) to 3 different versions to choose from |
+
+### `plan_animations`
+
+Plans animations for the whole video: another AI reads the transcript and the user's markers still to do and suggests where animations go, how each is placed and what it shows. The plan opens in the user's Plan Animations window to check, change and make (three at a time); nothing is made yet, so tell the user to look at it. Use it when the user asks for animations through the video or a plan of them, rather than calling `make_animation` many times. Asking costs a few cents (the main model).
+
+Returns `shown_to_user`, `cost_usd`, `style` and `animations` (each `start`, `end`, `placement`, `request`, and `stock` / `from_marker` when set). Refused when there's no transcript, or when the plan comes back empty.
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `guidance` | string | no | What the user wants, in their words (e.g. "mostly full screen, about 8, a map whenever a place comes up") |
+
+### `set_animation_style`
+
+Sets the animation style this project's animations use (`get_overview` lists them as `animation_styles`; `animation_style` is the one in use). An empty style goes back to the user's default. One undo step.
+
+Returns `animation_style` and `project_style` ("" for the default). Refused for a style that doesn't exist (the message lists them).
+
+| Argument | Type | Required | Meaning |
+|---|---|---|---|
+| `style` | string | yes | A style's name, or "" for the default |
 
 ### `change_animation`
 

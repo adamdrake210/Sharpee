@@ -74,6 +74,11 @@ struct AnimationPlanSheet: View {
         }
         .padding(18)
         .frame(width: 680)
+        #if DEBUG
+        .onChange(of: plan.planning) { _, planning in
+            if !planning, UserDefaults.app.bool(forKey: "testAnimationPlanMake") { session.makePlannedAnimations() }
+        }
+        #endif
         .onAppear {
             #if DEBUG
             // -testAnimationPlan "…": ask for a plan with this guidance (live tests).
