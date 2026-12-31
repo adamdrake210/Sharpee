@@ -160,6 +160,16 @@ enum AgentTools {
                               "version": ["type": "integer", "minimum": 1, "description": "Show another of the versions made (1, 2, 3; its overview entry lists them). Free, nothing is made."]],
                  required: ["id"],
                  status: { _ in "Changing the animation…" }),
+            Tool(name: "plan_animations",
+                 description: "Plans animations for the whole video: another AI reads the transcript and the user's markers still to do and suggests where animations go, how each is placed (over, full screen, headshot, side by side or stacked) and what it shows. The plan opens in the Plan Animations window for the user to check, change and make (several at a time); nothing is made yet, so tell the user to look at it. Use it when the user asks for animations through the video or a plan of them, rather than calling make_animation many times. Asking costs a few cents.",
+                 properties: ["guidance": string("What the user wants, in their words (e.g. \"mostly full screen, about 8, a map whenever a place comes up\"); leave out for the AI's own judgement")],
+                 required: [],
+                 status: { _ in "Planning animations…" }),
+            Tool(name: "set_animation_style",
+                 description: "Sets the animation style this project's animations use (get_overview lists the styles as animation_styles; animation_style is the one in use). Give an empty style to go back to the user's default style.",
+                 properties: ["style": string("A style's name, or \"\" for the default")],
+                 required: ["style"],
+                 status: { _ in "Setting the animation style…" }),
             Tool(name: "add_title",
                  description: "Adds a title (text over the video, a lower third by default) for a stretch of time. Titles also become YouTube chapters.",
                  properties: ["text": string("The title's text (\\n for a new line)"),
@@ -363,6 +373,18 @@ enum AgentTools {
         case "add_broll": return try await addBroll(args, session: s)
         case "make_animation": return try await makeAnimation(args, session: s)
         case "change_animation": return try await changeAnimation(args, session: s)
+        case "plan_animations": return try await planAnimations(args, session: s)
+        case "set_animation_style":
+            let name = (args["style"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+            if name.isEmpty {
+                s.setProjectAnimationStyle(nil)
+            } else {
+                guard let style = AnimationStyleStore.shared.style(named: name) else {
+                    throw Failure("No animation style called \"\(name)\". The styles are: \(AnimationStyleStore.shared.styles.map(\.name).joined(separator: ", ")).")
+                }
+                s.setProjectAnimationStyle(style.name)
+            }
+            return ["animation_style": s.animationStyle.name, "project_style": s.project.animationStyle ?? ""]
         case "add_title": return try addTitle(args, session: s)
         case "update_item": return try updateItem(args, session: s)
         case "delete_items":
@@ -522,6 +544,9 @@ enum AgentTools {
                 "markers_to_do": s.markersToDo]
         // A link back to this project (and video), for open_project later.
         if let background = s.video.background { result["background"] = background.key }   // set_background
+        // The style animations use here, and the ones there are (set_animation_style).
+        result["animation_style"] = s.animationStyle.name
+        result["animation_styles"] = AnimationStyleStore.shared.styles.map(\.name)
         if let package = s.packageURL { result["link"] = ProjectLink.make(package: package, id: s.project.id, video: s.video.name) }
         return result
     }
@@ -660,13 +685,34 @@ enum AgentTools {
         let id: ItemID
         do {
             id = try await s.makeAnimation(request: request, range: TimeRange(start, stop),
-                                          placement: placement ?? .over, style: style ?? AnimationStyleStore.shared.defaultStyle,
+                                          placement: placement ?? .over, style: style ?? s.animationStyle,
                                           versions: versions, stock: args["stock"] as? String)
         } catch let e as Failure { throw e } catch { throw Failure(error.localizedDescription) }
         guard let item = s.video.item(id)?.item, let t = s.resolved.itemTimes[id] else { throw Failure("The animation was made but then removed.") }
         return ["id": id.uuid.uuidString, "label": TimelineData.label(for: item, project: s.project),
                 "start": round(t.start), "end": round(t.end), "cost_usd": round(item.animation?.cost ?? 0),
                 "versions": item.animation?.versions?.count ?? 1]
+    }
+
+    private static func planAnimations(_ args: [String: Any], session s: EditorSession) async throws -> Any {
+        guard s.hasWords else { throw Failure("There's no transcript to plan from yet.") }
+        let guidance = (args["guidance"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let plan: (entries: [AnimationPlan.Entry], cost: Double)
+        do { plan = try await s.askForAnimationPlan(guidance: guidance) } catch { throw Failure(error.localizedDescription) }
+        guard !plan.entries.isEmpty else { throw Failure("The plan came back empty. Try other guidance.") }
+        var draft = AnimationPlanDraft()
+        draft.guidance = guidance
+        draft.entries = plan.entries
+        draft.cost = plan.cost
+        s.animationPlan = draft
+        s.animationPlanShown = true
+        return ["shown_to_user": true, "cost_usd": round(plan.cost), "style": s.animationStyle.name,
+                "animations": plan.entries.map { e -> [String: Any] in
+                    var row: [String: Any] = ["start": round(e.start), "end": round(e.end), "placement": e.placement.key, "request": e.request]
+                    if !e.stock.isEmpty { row["stock"] = e.stock }
+                    if e.marker != nil { row["from_marker"] = true }
+                    return row
+                }]
     }
 
     private static func changeAnimation(_ args: [String: Any], session s: EditorSession) async throws -> Any {

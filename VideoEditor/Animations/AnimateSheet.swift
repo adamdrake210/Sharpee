@@ -20,8 +20,9 @@ struct AnimateSheet: View {
     let range: TimeRange
     @State private var request = ""
     @State private var placement = AnimationPlacement.over
-    @State private var styleName = AnimationStyleStore.shared.defaultStyle.name
+    @State private var styleName = ""
     @State private var threeVersions = false
+    @State private var forProject = false
     @State private var stock = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -44,6 +45,9 @@ struct AnimateSheet: View {
             Picker("Style", selection: $styleName) {
                 ForEach(styles) { Text($0.name).tag($0.name) }
             }
+            if styleName != session.animationStyle.name {
+                Toggle("Use \(styleName) for every animation in this project", isOn: $forProject)
+            }
             TextField("Stock pictures", text: $stock, prompt: Text("Stock pictures of… (optional, e.g. Prague castle)"))
                 .textFieldStyle(.roundedBorder)
                 .help("Photos from Pixabay (your Pixabay key) for the animation to use")
@@ -61,6 +65,7 @@ struct AnimateSheet: View {
         .padding(18)
         .frame(width: 480)
         .onAppear {
+            styleName = session.animationStyle.name
             #if DEBUG
             // -testAnimate "…": fill in the request and make it (live tests).
             if let text = UserDefaults.app.string(forKey: "testAnimate") {
@@ -79,7 +84,8 @@ struct AnimateSheet: View {
     }
 
     private func make() {
-        let style = AnimationStyleStore.shared.style(named: styleName) ?? AnimationStyleStore.shared.defaultStyle
+        let style = AnimationStyleStore.shared.style(named: styleName) ?? session.animationStyle
+        if forProject, style.name != session.animationStyle.name { session.setProjectAnimationStyle(style.name) }
         session.startAnimation(request: request.trimmingCharacters(in: .whitespacesAndNewlines), range: range,
                                placement: placement, style: style, versions: threeVersions ? 3 : 1,
                                stock: stock)

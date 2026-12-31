@@ -92,14 +92,18 @@ struct AnimationStyleEditor: View {
     @State private var motion = AnimationStyle.Motion.snappy
     @State private var notes = ""
     @State private var error: String?
+    @State private var reading = false
+    @State private var readNote: String?
+    @State private var dropTargeted = false
     @Environment(\.dismiss) private var dismiss
 
-    /// Font families installed on this Mac, for the font menu.
-    private static let families = NSFontManager.shared.availableFontFamilies
+    /// Font families installed on this Mac, for the font menu (not the system's hidden ones).
+    private static let families = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(draft.original == nil ? "New Animation Style" : "Edit Animation Style").font(.system(size: 15, weight: .semibold))
+            pictureRow
             Form {
                 TextField("Name", text: $name, prompt: Text("e.g. Bold green"))
                 LabeledContent("Colours") {
@@ -152,6 +156,21 @@ struct AnimationStyleEditor: View {
         }
         .padding(18)
         .frame(width: 560)
+        // A picture dropped anywhere on the editor fills it in too.
+        .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted) { providers in
+            guard let provider = providers.first else { return false }
+            if provider.canLoadObject(ofClass: NSImage.self) {
+                _ = provider.loadObject(ofClass: NSImage.self) { object, _ in
+                    guard let image = object as? NSImage else { return }
+                    Task { @MainActor in read(image) }
+                }
+                return true
+            }
+            return false
+        }
+        .overlay {
+            if dropTargeted { RoundedRectangle(cornerRadius: 10).stroke(Color(Theme.accent), lineWidth: 3) }
+        }
         .onAppear {
             let style = draft.original ?? AnimationStyle(name: "", colours: AnimationStyle.clean.colours, font: AnimationStyle.clean.font,
                                                          background: AnimationStyle.clean.background, motion: .snappy)
@@ -162,6 +181,58 @@ struct AnimationStyleEditor: View {
             background = Color(nsColor: NSColor(hex: style.background ?? "#111111"))
             motion = style.motion
             notes = style.notes
+        }
+    }
+
+    /// "From a Picture…" / "Paste Picture": the AI suggests the style from a screenshot.
+    private var pictureRow: some View {
+        HStack(spacing: 8) {
+            Button("From a Picture…") { choosePicture() }
+                .disabled(reading)
+            Button("Paste Picture") { if let image = NSImage(pasteboard: .general) { read(image) } }
+                .disabled(reading || !NSImage.canInit(with: .general))
+            if reading {
+                ProgressView().controlSize(.small)
+                Text("Looking at the picture…").font(.system(size: 11)).foregroundStyle(.secondary)
+            } else {
+                Text(readNote ?? "A screenshot of your app, website or thumbnail: the AI picks the colours, font and feel.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+    }
+
+    private func choosePicture() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose a screenshot of your app, website or a thumbnail"
+        guard panel.runModal() == .OK, let url = panel.url, let image = NSImage(contentsOf: url) else { return }
+        read(image)
+    }
+
+    /// Sends the picture to the AI and fills in the form with its suggestion (the name only
+    /// if there isn't one yet).
+    private func read(_ image: NSImage) {
+        guard let key = AssistantClient.testURL != nil ? "test" : APIKeyStore.key else {
+            error = "Add your \(AIProvider.chosen.name) API key in Settings ▸ API Keys to make a style from a picture."
+            return
+        }
+        reading = true
+        error = nil
+        Task {
+            defer { reading = false }
+            do {
+                let (style, cost) = try await StylePictureReader(apiKey: key).read(image, fonts: Self.families)
+                if name.trimmingCharacters(in: .whitespaces).isEmpty { name = style.name }
+                colours = style.colours.map { Color(nsColor: NSColor(hex: $0)) }
+                font = style.font
+                solidBackground = style.background != nil
+                if let bg = style.background { background = Color(nsColor: NSColor(hex: bg)) }
+                motion = style.motion
+                notes = style.notes
+                readNote = "Filled in from the picture" + (cost > 0 ? String(format: " ($%.2f)", cost) : "") + ". Check it, then Save."
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 

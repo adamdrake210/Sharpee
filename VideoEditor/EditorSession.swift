@@ -91,6 +91,11 @@ final class EditorSession {
     var brollSearchTime: Double?
     /// The Animate sheet (ANIM-001) for these words; nil when it's closed.
     var animateRequest: AnimateRequest?
+    /// The animation plan for the whole video (ANIM-005): kept while the project is open, so
+    /// closing the Plan Animations sheet doesn't lose it; nil = none yet.
+    var animationPlan: AnimationPlanDraft?
+    /// Whether the Plan Animations sheet is showing.
+    var animationPlanShown = false
     /// AI animations being made: what each is called and how far along, for the Jobs list.
     var makingAnimations: [UUID: AnimationJob] = [:]
     #if DEBUG

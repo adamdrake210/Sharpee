@@ -24,6 +24,20 @@ extension EditorSession {
     /// What earlier animations cost (USD, newest last), for the estimate (ANIM-004).
     static let animationCostsKey = "AnimationCosts"
 
+    /// The style this project's animations use: the project's own (ANIM-002), else the
+    /// default from Settings.
+    var animationStyle: AnimationStyle {
+        let store = AnimationStyleStore.shared
+        return project.animationStyle.flatMap { name in store.styles.first { $0.name == name } } ?? store.defaultStyle
+    }
+
+    /// Makes `style` this project's animation style (nil: back to the default from Settings).
+    /// One undo step.
+    func setProjectAnimationStyle(_ name: String?) {
+        guard name != project.animationStyle else { return }
+        perform(.setAnimationStyle(name), label: name == nil ? "Default animation style" : "Animation style: \(name!)")
+    }
+
     /// Selection popup ▸ Animate: opens the Animate sheet for the selected words.
     func openAnimate() {
         guard let range = selectedWordsTime else { NSSound.beep(); return }
@@ -57,8 +71,10 @@ extension EditorSession {
     /// the first is shown and the inspector switches between them.
     /// `stock`: words to find stock pictures for (Pixabay), fetched first for the AI to use.
     @discardableResult
+    /// `marker`: the marker it carries out (a plan's row), set to done in the same undo step.
+    /// `select`: select it afterwards (not when a plan makes several).
     func makeAnimation(request: String, range: TimeRange, placement: AnimationPlacement, style: AnimationStyle,
-                       versions: Int = 1, stock: String? = nil) async throws -> ItemID {
+                       versions: Int = 1, stock: String? = nil, marker: MarkerID? = nil, select: Bool = true) async throws -> ItemID {
         guard placement.fits(video.canvas) else { throw AnimationFailure.doesntFit }
         let span = animationSpan(range)
         let size = placement.pageSize(canvas: video.canvas)
@@ -116,8 +132,13 @@ extension EditorSession {
             let layer = Layer(name: Self.animationLayerName, kind: .video)
             ops += [.addLayer(videoID, layer), .insertItem(videoID, layer.id, item)]
         }
+        if let marker, var m = video.marker(marker) {
+            m.status = .done
+            m.reply = "Animation: \(made.name)"
+            ops.append(.updateMarker(videoID, m))
+        }
         perform(ops, label: "Animation: \(made.name)")
-        if video.item(item.id) != nil { select(items: [item.id]) }
+        if select, video.item(item.id) != nil { self.select(items: [item.id]) }
         return item.id
     }
 
@@ -135,7 +156,7 @@ extension EditorSession {
         guard let item = target.item(itemID)?.item, let info = item.animation, let times = timing.itemTimes[itemID] else {
             throw AnimationFailure.notAnAnimation
         }
-        let style = style ?? AnimationStyleStore.shared.style(named: info.style) ?? AnimationStyleStore.shared.defaultStyle
+        let style = style ?? AnimationStyleStore.shared.styles.first(where: { $0.name == info.style }) ?? animationStyle
         let placement = placement ?? info.placement
         guard placement.fits(target.canvas) else { throw AnimationFailure.doesntFit }
         let size = placement.pageSize(canvas: target.canvas)

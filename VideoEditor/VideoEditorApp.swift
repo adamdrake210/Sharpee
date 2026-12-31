@@ -72,6 +72,7 @@ struct EditorRootView: View {
             .modifier(ImageSearchPrompt(session: session))
             .modifier(BrollSearchPrompt(session: session))
             .modifier(AnimatePrompt(session: session))
+            .modifier(AnimationPlanPrompt(session: session))
             .modifier(AudioSearchPrompt(session: session))
             .onAppear { arrows.start(session) }
             .onDisappear { arrows.stop() }
@@ -213,6 +214,9 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("b", modifiers: [.command, .shift])
                 .disabled(session.packageURL == nil)
             // Free music and sound effects (Openverse), at the playhead.
+            // AI animations for the whole video, suggested and checked first (ANIM-005).
+            Button("Plan Animations…") { session.openAnimationPlan() }
+                .disabled(session.packageURL == nil || !session.hasWords)
             Button("Insert Music…") { session.openAudioSearch(.music) }
                 .disabled(session.packageURL == nil)
             Button("Insert Sound Effect…") { session.openAudioSearch(.soundEffect) }

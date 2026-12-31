@@ -258,8 +258,10 @@ import EditorCore
 nonisolated final class AnimationStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var requests: [[String: Any]] = []
     nonisolated(unsafe) static var pages: [String] = []
+    /// Answers given as they are (a plan, a style) before any page.
+    nonisolated(unsafe) static var answers: [String] = []
 
-    static func reset(pages: [String]) { requests = []; self.pages = pages }
+    static func reset(pages: [String], answers: [String] = []) { requests = []; self.pages = pages; self.answers = answers }
 
     static func userText(_ body: [String: Any]) -> String {
         ((body["messages"] as? [[String: Any]])?.first?["content"] as? String) ?? ""
@@ -278,8 +280,13 @@ nonisolated final class AnimationStub: URLProtocol, @unchecked Sendable {
         }
         let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         Self.requests.append(body)
-        let page = Self.pages.isEmpty ? "" : Self.pages.removeFirst()
-        let text = String(data: try! JSONSerialization.data(withJSONObject: ["name": "Green dot", "html": page]), encoding: .utf8)!
+        let text: String
+        if !Self.answers.isEmpty {
+            text = Self.answers.removeFirst()
+        } else {
+            let page = Self.pages.isEmpty ? "" : Self.pages.removeFirst()
+            text = String(data: try! JSONSerialization.data(withJSONObject: ["name": "Green dot", "html": page]), encoding: .utf8)!
+        }
         let answer: [String: Any] = ["content": [["type": "text", "text": text]], "stop_reason": "end_turn",
                                      "usage": ["input_tokens": 3000, "output_tokens": 9000]]
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
