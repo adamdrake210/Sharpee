@@ -33,6 +33,9 @@ public struct Project: Codable, Sendable {
     public var transcripts: [Transcript] = []
     /// The long-form video plus any Shorts (PROJ-001). V1 uses just the first one.
     public var videos: [Video] = []
+    /// The animation style this project's AI animations use (ANIM-002), by name; nil = the
+    /// default style from Settings. (Older project files don't have it: nil.)
+    public var animationStyle: String?
 
     public init(name: String) { self.name = name }
 

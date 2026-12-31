@@ -11,6 +11,9 @@ public enum EditOperation: Codable, Sendable, Hashable {
     case correctWord(WordID, text: String)                          // TXT-006: text only, never cuts
     case setLanguage(from: WordID, through: WordID, Language)       // override detection
 
+    // Project-wide
+    case setAnimationStyle(String?)                                 // ANIM-002: the project's animation style; nil = the default
+
     // Spine (per video)
     case deleteWords(VideoID, from: WordID, through: WordID)        // TXT-002: cut by text
     case restore(VideoID, source: SourceID, range: TimeRange)       // click a cut marker
@@ -134,6 +137,10 @@ extension Project {
 
         case .setLanguage(let from, let through, let language):
             try updateWords(from: from, through: through) { $0.language = language }
+
+        case .setAnimationStyle(let name):
+            let clean = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            animationStyle = clean.isEmpty ? nil : clean
 
         case .deleteWords(let videoID, let from, let through):
             try editVideo(videoID) { video, project in
